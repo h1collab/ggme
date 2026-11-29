@@ -330,6 +330,7 @@ func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float
 		mat.emission_enabled = true
 		mat.emission = Color.WHITE
 		mat.emission_texture = face
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		mat.emission_energy_multiplier = glow
 		sign_materials[slug] = mat
 	var height := width*0.1875
@@ -338,7 +339,7 @@ func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float
 	var right := Vector3.RIGHT.rotated(Vector3.UP,yaw)
 	box_at(pos,outer,"steel",yaw)
 	for side in [-1,1]:
-		box_at(pos+right*(side*width*0.415)-normal*0.087,Vector3(0.21,0.22,0.32),"brass",yaw)
+		box_at(pos+right*(side*width*0.415)-normal*0.104,Vector3(0.21,0.22,0.26),"brass",yaw)
 		box_at(pos+right*(side*width*0.478)+normal*0.076+Vector3.UP*(height*0.41),Vector3(0.052,0.047,0.035),"brass",yaw)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(width,height)
