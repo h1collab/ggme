@@ -2,7 +2,10 @@ extends Node3D
 
 const Page = preload("res://ferry/intro_page.gd")
 const Clerk = preload("res://ferry/intro_actor.gd")
-const DURATION := 11.8
+const DURATION := 15.65
+const VANISH := 5.27
+const RADIO_SHOT := 10.27
+const PLAYER_SHOT := 14.64
 const BOOK := Vector3(-.78,.950,.22)
 var ledger: Page
 var paper_view: SubViewport
@@ -18,6 +21,8 @@ var actor_mark := Vector3(1.57,0,-1.98)
 var mat := {}
 var elapsed := 0.0
 var shot := 0
+var vanished := false
+var radio_glow: OmniLight3D
 
 func build(depot: Node3D) -> void:
 	position=Vector3(176,0,0)
@@ -57,6 +62,7 @@ func build(depot: Node3D) -> void:
 	for y in [.944,.951,.957]:
 		_block(Vector3(BOOK.x,y,BOOK.z+.351),Vector3(1.133,.003,.002),"spine")
 	_create_ledger()
+	_create_opening_radio()
 	# A compact brass lamp physically lights the desk and open pages.
 	var base:=CylinderMesh.new()
 	base.top_radius=.086
@@ -82,6 +88,34 @@ func build(depot: Node3D) -> void:
 	_create_fog()
 	hide()
 	paper_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _create_opening_radio() -> void:
+	var at:=Vector3(-2.65,.855,1.03)
+	_block(at,Vector3(1.44,.14,.95),"desk")
+	for x in [-.60,.60]:
+		for z in [-.34,.34]:
+			_block(Vector3(at.x+x,.39,at.z+z),Vector3(.078,.78,.078),"trim")
+	var body:=at+Vector3(0,.27,-.015)
+	# Wall dispatch set: slotted speaker, two dials and an amber pilot lamp.
+	_block(body,Vector3(.64,.26,.30),"pipe")
+	_block(body+Vector3(0,0,.154),Vector3(.58,.213,.036),"trim")
+	for i in 6:
+		_block(body+Vector3(-.125,-.076+i*.028,.177),Vector3(.263,.010,.014),"ink")
+	var dial:=CylinderMesh.new()
+	dial.top_radius=.046
+	dial.bottom_radius=.046
+	dial.height=.036
+	for y in [-.055,.055]:
+		_mesh(dial,body+Vector3(.192,y,.187),"brass").rotation.x=PI*.5
+	_block(body+Vector3(.11,.072,.184),Vector3(.045,.018,.018),"amber")
+	_block(body+Vector3(-.245,.205,-.087),Vector3(.012,.19,.015),"pipe").rotation.z=.32
+	radio_glow=OmniLight3D.new()
+	radio_glow.position=body+Vector3(.06,.11,.27)
+	radio_glow.light_color=Color("#ffb658")
+	radio_glow.omni_range=2.55
+	radio_glow.light_energy=.10
+	add_child(radio_glow)
+	_light(body+Vector3(.42,.49,.21),Color("#82aeab"),.56,3.1)
 
 func _create_ledger() -> void:
 	paper_view=SubViewport.new()
@@ -192,6 +226,7 @@ func _create_fog() -> void:
 
 func start(camera: Camera3D) -> void:
 	show()
+	vanished=false
 	paper_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	ledger.set_erase(0.0)
 	if figure_anim:
@@ -203,15 +238,18 @@ func start(camera: Camera3D) -> void:
 func sample(at: float,camera:Camera3D) -> void:
 	elapsed=at
 	fog.hide()
-	figure.visible=at<5.74
+	# Latch while the fog is still dense, not when its tail exits the frame.
+	if at>=VANISH: vanished=true
+	figure.visible=not vanished
 	var step:=smoothstep(3.15,4.55,at)
 	figure.position=actor_mark+Vector3(-.63*(1.0-step),0,-1.00*(1.0-step))
 	figure.rotation.y=.55-.32*smoothstep(4.10,4.74,at)
 	if real_clerk and figure.visible:
 		real_clerk.animate(at)
+		real_clerk.pin_walk(self,actor_mark,at)
 	elif figure_anim and at>=3.32 and figure.visible:
 		figure_anim.seek(.45+clampf(at-3.32,0.0,1.2)*.56,true)
-	var shadow_weight:=1.0-smoothstep(5.34,5.74,at)
+	var shadow_weight:=1.0-smoothstep(5.08,VANISH,at)
 	shadow_contact.visible=figure.visible
 	shadow_contact.position=Vector3(figure.position.x,.007,figure.position.z+.095)
 	shadow_mat.set_shader_parameter("strength",.55*shadow_weight)
@@ -231,12 +269,17 @@ func sample(at: float,camera:Camera3D) -> void:
 			fog.show()
 			fog_mat.set_shader_parameter("phase",clampf((at-4.45)/1.83,0.0,1.0))
 			fog_mat.set_shader_parameter("strength",.68+.62*smoothstep(4.61,5.39,at))
-	else:
+	elif at<RADIO_SHOT:
 		shot=2
 		var k:=smoothstep(6.42,10.0,at)
 		var pos_:Vector3=Vector3(-.78,2.08,.62).lerp(Vector3(-.46,1.67,.55),k)
 		var focus:=BOOK+Vector3(.12+(.24*k),.032,.073+k*.062)
 		_aim(camera,pos_,focus,37.5-k*3.8)
+	else:
+		shot=3
+		var beat:=smoothstep(RADIO_SHOT,14.31,at)
+		_aim(camera,Vector3(-1.90,1.50,2.60).lerp(Vector3(-2.27,1.40,2.11),beat),Vector3(-2.65,1.115,1.04),39.0-beat*4.0)
+	radio_glow.light_energy=.17+(0.8 if at>=10.63 and at<13.80 else 0.0)
 
 func stop() -> void:
 	hide()

@@ -6,6 +6,7 @@ const TAPES := [Vector2i(3,11),Vector2i(14,10),Vector2i(4,3)]
 const RADIO := Vector2i(13,3)
 const EXIT := Vector2i(9,1)
 const BEACON := Vector2i(10,2)
+const DISPATCH := Vector2i(8,2)
 const EVIDENCE := [Vector2i(16,12), Vector2i(3,2), Vector2i(3,8)]
 const GHOST := Vector2i(9,5)
 const HIDES := [Vector2i(5,12),Vector2i(6,5),Vector2i(12,5),Vector2i(13,12)]
@@ -25,6 +26,7 @@ var ghost_player: AnimationPlayer
 var switch_light: OmniLight3D
 var beacon_light: OmniLight3D
 var beacon_spill: OmniLight3D
+var dispatch_lamp: MeshInstance3D
 var beacon_indicator: MeshInstance3D
 var evidence_nodes: Array[Node3D] = []
 var cube: BoxMesh
@@ -120,6 +122,7 @@ func init_depot() -> void:
 	model_at("container",pos(Vector2i(2,10))+Vector3(0,0,.78),1.97,PI*.5)
 	_dress_terminal()
 	_dress_evidence()
+	_dress_dispatch()
 	_gate()
 	_ghost()
 	_flush()
@@ -531,6 +534,23 @@ func _dress_terminal() -> void:
 	var e := pos(EXIT)
 	for sx in [-.75,-.45,-.15,.15,.45,.75]:
 		box(e+Vector3(sx,.014,.83),Vector3(.14,.028,.37),"band")
+
+func _dress_dispatch() -> void:
+	var at:=pos(DISPATCH)+Vector3(-1.140,1.37,.04)
+	box(at,Vector3(.14,.56,.42),"trim")
+	box(at+Vector3(.074,.004,0),Vector3(.042,.51,.37),"pipe")
+	for i in 5:
+		box(at+Vector3(.103,.115+i*.023,-.084),Vector3(.028,.011,.125),"ink")
+	box(at+Vector3(.097,-.035,.106),Vector3(.082,.249,.068),"ink")
+	for y in [.097,-.166]:
+		box(at+Vector3(.129,y,.106),Vector3(.09,.072,.094),"rubber")
+	for i in 3:
+		box(at+Vector3(.102,-.152,-.10+i*.057),Vector3(.032,.038,.033),"bone")
+	dispatch_lamp=mesh(_part(Vector3(.034,.032,.048)),at+Vector3(.102,.191,.045),"ink")
+	plate(5,at+Vector3(.103,.421,0),.70,PI*.5)
+
+func set_dispatch(state:int) -> void:
+	dispatch_lamp.material_override=materials[["ink","amber","cool"][clampi(state,0,2)]]
 
 func _dress_evidence() -> void:
 	for i in EVIDENCE.size():

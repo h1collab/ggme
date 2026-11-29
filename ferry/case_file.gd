@@ -9,3 +9,10 @@ const TEXT := [
 	"If you see me walking the terminal, don't come looking for me. The circuit keeps copying my last inspection. I'm out on the launch with the passengers, listening. Take the ferry if you have to. If you can, give us one clean light to follow home. — Mara"
 ]
 const DISCOVERY := ["A passenger list was left open at 03:17.", "The carbon copy describes an emergency recall circuit.", "The Watchman leaves a note signed Mara Venn."]
+
+const DISPATCH_TITLE := "THE RETURN LINE"
+const DISPATCH_LOG := [
+	"The return line is silent. Its handset is on the left wall of the corridor before Pier 04. Reconstruct the radio call to power it.",
+	"DISPATCH, 03:17: Forty-one on the list. Close the return ledger.\nMARA: I'm off the list, not off the boat. Don't answer with a count. Answer with my name.",
+	"YOU: Mara Venn. Forty-one passengers. Pier Four is clear.\nMARA: That's the first time the line has let me answer. Keep it open. We're coming ashore."
+]

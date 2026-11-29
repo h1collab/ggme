@@ -108,3 +108,55 @@ func _add_look(index:int,angle:float) -> void:
 	var up: Vector3=(rest_parent.inverse()*(skeleton.global_basis.inverse()*Vector3.UP)).normalized()
 	var original:=skeleton.get_bone_pose_rotation(index)
 	skeleton.set_bone_pose_rotation(index,(Quaternion(up,angle)*original).normalized())
+
+# Pin the two independent foot roots to stage-space contacts, then solve the
+# visible thigh/calf chain back to each ankle. Deterministic for any frame rate.
+func pin_walk(stage: Node3D, mark: Vector3, at: float) -> void:
+	var left_a:=mark+Vector3(-.394,.073,-.972)
+	var left_b:=mark+Vector3(.137,.073,-.146)
+	var right_a:=mark+Vector3(-.939,.073,-1.165)
+	var right_b:=mark+Vector3(-.426,.073,-.343)
+	var right_c:=mark+Vector3(-.128,.073,-.036)
+	var left:=_swing(left_a+Vector3(.018,0,.038),left_a,at,3.12,3.305,.052)
+	if at>=3.305: left=_swing(left_a,left_b,at,3.80,4.230,.091)
+	var right:=_swing(right_a,right_b,at,3.32,3.730,.094)
+	if at>=3.91: right=_swing(right_b,right_c,at,4.220,4.650,.077)
+	_plant("l",skeleton.to_local(stage.to_global(left)))
+	_plant("r",skeleton.to_local(stage.to_global(right)))
+
+func _swing(a:Vector3,b:Vector3,t:float,from:float,to:float,lift:float) -> Vector3:
+	var u:=clampf((t-from)/(to-from),0.0,1.0)
+	return a.lerp(b,smoothstep(0.0,1.0,u))+Vector3.UP*(sin(u*PI)*lift)
+
+func _plant(side:String, target:Vector3) -> void:
+	var ankle:=skeleton.find_bone("foot_"+side)
+	var knee:=skeleton.find_bone("calf_"+side)
+	var hip:=skeleton.find_bone("thigh_"+side)
+	var h:=skeleton.get_bone_global_pose(hip).origin
+	var k:=skeleton.get_bone_global_pose(knee).origin
+	var a:=skeleton.get_bone_global_pose(ankle).origin
+	var u:=k-h
+	var v:=a-k
+	var len_a:=u.length()
+	var len_b:=v.length()
+	if len_a<.001 or len_b<.001: return
+	var axis:=(target-h).normalized()
+	var reach:=clampf(target.distance_to(h),absf(len_a-len_b)+.001,len_a+len_b-.002)
+	var projection:=(len_a*len_a+reach*reach-len_b*len_b)/(2.0*reach)
+	var bend:=(u-axis*u.dot(axis)).normalized()
+	if bend.length_squared()<.1: return
+	var wanted_knee:=h+axis*projection+bend*sqrt(maxf(0,len_a*len_a-projection*projection))
+	var upper_delta:=Quaternion(u.normalized(),(wanted_knee-h).normalized())
+	_apply_world_twist(hip,upper_delta)
+	var lower_delta:=Quaternion((upper_delta*v.normalized()).normalized(),(target-wanted_knee).normalized())
+	_apply_world_twist(knee,lower_delta)
+	var parent:=skeleton.get_bone_parent(ankle)
+	var pin:=target if parent<0 else skeleton.get_bone_global_pose(parent).affine_inverse()*target
+	skeleton.set_bone_pose_position(ankle,pin)
+
+func _apply_world_twist(bone:int,delta:Quaternion) -> void:
+	var parent:=skeleton.get_bone_parent(bone)
+	var basis:=skeleton.get_bone_global_pose(parent).basis.orthonormalized() if parent>=0 else Basis.IDENTITY
+	var relative:=basis.get_rotation_quaternion()
+	var pose:=skeleton.get_bone_pose_rotation(bone)
+	skeleton.set_bone_pose_rotation(bone,(relative.inverse()*delta*relative*pose).normalized())

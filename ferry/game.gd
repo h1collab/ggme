@@ -33,6 +33,7 @@ var broadcast := false
 var evidence := [false,false,false]
 var archive_synced := false
 var beacon_on := false
+var dispatch_stage := 0
 var outcome := ""
 var case_page := -1
 var case_return := Mode.PAUSE
@@ -116,7 +117,7 @@ func _capture() -> void:
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-title.png")
 	set_process(false)
 	_start()
-	for frame in [[2.78,"book"],[4.20,"actor"],[5.24,"mist"],[7.21,"name"],[9.54,"erased"]]:
+	for frame in [[2.78,"book"],[4.20,"actor"],[5.24,"mist"],[5.91,"after-mist"],[7.21,"name"],[9.54,"erased"],[11.52,"return-line"]]:
 		_sample_opening(float(frame[0]))
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -185,6 +186,8 @@ func _reset_round() -> void:
 	evidence=[false,false,false]
 	archive_synced=false
 	beacon_on=false
+	dispatch_stage=0
+	depot.set_dispatch(0)
 	outcome=""
 	case_page=-1
 	case_return=Mode.PAUSE
@@ -265,10 +268,12 @@ func _mode(value: Mode) -> void:
 			_button(actions,"OPEN",_keypad_submit,Vector2(120,45))
 			_button(actions,"BACK",func():_mode(Mode.PLAY),Vector2(120,45))
 		Mode.WIN:
-			var resolved := outcome=="home"
-			_line(modal,"ENDING 02 / BEACON HOME" if resolved else "ENDING 01 / OUTBOUND",19,Color("#d4ad7e"))
-			_headline(modal,"THE HARBOR ANSWERED" if resolved else "THE CLOCK MOVED",57,Color("#f3e9d2"))
+			var resolved := outcome!="outbound"
+			var recovered := outcome=="return_line"
+			_line(modal,("ENDING 03 / RETURN LINE" if recovered else "ENDING 02 / BEACON HOME") if resolved else "ENDING 01 / OUTBOUND",19,Color("#d4ad7e"))
+			_headline(modal,("ALL NAMES ACCOUNTED FOR" if recovered else "THE HARBOR ANSWERED") if resolved else "THE CLOCK MOVED",57,Color("#f3e9d2"))
 			var epilogue := "03:18. Two lights answered from the fog. Mara read forty-one names aloud. When the last passenger stepped ashore, the Watchman's footsteps stopped." if resolved else "03:18. The terminal slipped away behind the boat. From across the water, you heard the departure bell ring at 03:17 one more time."
+			if recovered: epilogue="03:19. Mara signed the line herself. You let the transmitter stay open until the last set of footsteps reached the quay. Back at the desk, the ink on line 42 was still wet."
 			_prose(modal,epilogue,24,Color("#d5e1d7"),640)
 			_line(modal,"TIME  /  %02d:%02d     CAUGHT  /  %d" % [int(attempt_time)/60,int(attempt_time)%60,catches],17,Color("#e8af77"))
 			_button(modal,"PLAY AGAIN",_start)
@@ -285,11 +290,12 @@ func _draw_case() -> void:
 	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation",8)
 	modal.add_child(tabs)
-	_button(tabs,("•  " if case_page==-1 else "")+"INDEX",func():_open_case(-1,case_return),Vector2(143,43))
+	_button(tabs,("•  " if case_page==-1 else "")+"INDEX",func():_open_case(-1,case_return),Vector2(119,43))
 	for i in CaseFile.TABS.size():
 		var tag: String=CaseFile.TABS[i]
 		var mark := "•  " if i==case_page else ""
-		_button(tabs,mark+tag,func():_open_case(i,case_return),Vector2(143,43))
+		_button(tabs,mark+tag,func():_open_case(i,case_return),Vector2(119,43))
+	_button(tabs,("•  " if case_page==3 else "")+"DISPATCH",func():_open_case(3,case_return),Vector2(119,43))
 	var frame:=PanelContainer.new()
 	frame.custom_minimum_size=Vector2(660,258)
 	var sheet:=_style(Color("#122729"),Color("#527069"))
@@ -312,6 +318,10 @@ func _draw_case() -> void:
 		if evidence.count(true)==3:
 			detail="The beacon is lit. Board at Pier 04 when you're ready." if beacon_on else ("The side circuit is ready. Open the pier gate and use the red switch on the right wall before boarding." if archive_synced else "The documents point to a side circuit. Bring them to the radio after recovering the tapes.")
 		_prose(page,detail,21,Color("#b8d0c4"),610)
+	elif case_page==3:
+		_headline(page,CaseFile.DISPATCH_TITLE,35,Color("#e9d5ac"))
+		_prose(page,CaseFile.DISPATCH_LOG[dispatch_stage],22,Color("#d7e2d9"),610)
+		if dispatch_stage==1: _prose(page,"When the beacon answers, try the handset again.",19,Color("#b8d0c4"),610)
 	else:
 		_headline(page,CaseFile.TITLES[case_page] if evidence[case_page] else "UNRECOVERED DOCUMENT",35,Color("#e9d5ac"))
 		_prose(page,CaseFile.TEXT[case_page] if evidence[case_page] else CaseFile.LOCATIONS[case_page],22,Color("#d7e2d9"),610)
@@ -340,13 +350,15 @@ func _process(dt: float) -> void:
 	if previous<4.60 and opening_elapsed>=4.60: _cue(.34,-12)
 	if previous<6.42 and opening_elapsed>=6.42: _cue(.83,-20)
 	if previous<8.22 and opening_elapsed>=8.22: _cue(1.21,-26)
+	if previous<10.66 and opening_elapsed>=10.66: _cue(.79,-16)
+	if previous<12.54 and opening_elapsed>=12.54: _cue(.48,-20)
 	if opening_elapsed>=OpeningStage.DURATION:
 		_finish_opening()
 	else:
 		_sample_opening(opening_elapsed)
 
 func _sample_opening(at: float) -> void:
-	if at<10.73:
+	if at<OpeningStage.PLAYER_SHOT:
 		opening.sample(at,camera)
 	else:
 		camera.fov=71
@@ -357,7 +369,9 @@ func _sample_opening(at: float) -> void:
 		darkness=maxf(darkness,1.0-absf(at-3.32)/(.22 if at<3.32 else .36))
 	if at>=6.19 and at<6.74:
 		darkness=maxf(darkness,1.0-absf(at-6.42)/(.23 if at<6.42 else .32))
-	darkness=maxf(darkness,smoothstep(9.96,10.66,at)*(1.0-smoothstep(10.76,11.80,at)))
+	if at>=10.05 and at<10.60:
+		darkness=maxf(darkness,1.0-absf(at-OpeningStage.RADIO_SHOT)/(.22 if at<OpeningStage.RADIO_SHOT else .33))
+	darkness=maxf(darkness,smoothstep(13.98,14.56,at)*(1.0-smoothstep(14.69,OpeningStage.DURATION,at)))
 	opening_fade.color=Color(.009,.014,.017,clampf(darkness,0.0,1.0))
 	opening_meter.value=at
 	if at<3.32:
@@ -366,8 +380,12 @@ func _sample_opening(at: float) -> void:
 		opening_caption.text="ONE MINUTE BEFORE DEPARTURE"
 	elif at<9.52:
 		opening_caption.text="ITEM 42  /  PASSENGER REGISTER"
-	elif at<10.71:
+	elif at<10.55:
 		opening_caption.text="THERE WAS ONE MORE NAME."
+	elif at<12.53:
+		opening_caption.text="MARA / PIER FOUR, CAN YOU STILL HEAR ME?"
+	elif at<14.41:
+		opening_caption.text="DISPATCH / FORTY-ONE. CLOSE THE RETURN LEDGER."
 	else:
 		opening_caption.text=""
 
@@ -376,7 +394,7 @@ func _finish_opening() -> void:
 	opening.stop()
 	camera.fov=71
 	_camera(1.0)
-	_note("03:17 / The tannoy calls yesterday's departure. Find the three night-shift recordings.",8)
+	_note("03:17 / One voice is still calling Pier Four. Find the three night-shift recordings.",8)
 	_mode(Mode.PLAY)
 
 func _toggle_audio() -> void:
@@ -557,6 +575,7 @@ func _find_target() -> void:
 	for i in Depot.EVIDENCE.size():
 		if not evidence[i]: best=_near("document",i,depot.pos(Depot.EVIDENCE[i]),best)
 	best=_near("radio",0,depot.pos(Depot.RADIO),best)
+	if broadcast: best=_near("dispatch",0,depot.pos(Depot.DISPATCH),best)
 	if archive_synced and not beacon_on and depot.gate.position.y>2.35:
 		best=_near("beacon",0,depot.pos(Depot.BEACON),best)
 	_near("gate",0,depot.pos(Depot.EXIT),best)
@@ -588,8 +607,18 @@ func _interact() -> void:
 		"beacon":
 			beacon_on=true
 			depot.set_beacon(true)
-			_note("MARA, ON THE RADIO / I see it. Keep the lamp steady. We're coming in.",7)
+			depot.set_dispatch(1 if dispatch_stage<2 else 2)
+			_note("MARA / I see the light. The return-line handset is ringing on the left wall.",8)
 			_cue(1.23,-11)
+		"dispatch":
+			if dispatch_stage==0:
+				dispatch_stage=1
+				depot.set_dispatch(1)
+			elif beacon_on:
+				dispatch_stage=2
+				depot.set_dispatch(2)
+			_cue(.78,-17)
+			_open_case(3,Mode.PLAY)
 		"battery":
 			batteries[target_index]=true
 			depot.battery_nodes[target_index].hide()
@@ -610,6 +639,7 @@ func _interact() -> void:
 				_note("The radio needs all three logs to reconstruct the message.",5)
 			else:
 				broadcast=true
+				depot.set_dispatch(2 if dispatch_stage==2 else 1)
 				if evidence.count(true)==3 and not archive_synced:
 					archive_synced=true
 					_note("RADIO / The side circuit answers. At Pier 04, open the gate, then power the red switch on the right wall.",9)
@@ -623,7 +653,7 @@ func _interact() -> void:
 				_note("The pier is sealed. Restore the radio message first.",5)
 			elif code_entry==CODE:
 				if depot.gate.position.y>2.35:
-					outcome="home" if beacon_on else "outbound"
+					outcome=("return_line" if dispatch_stage==2 else "home") if beacon_on else "outbound"
 					_mode(Mode.WIN)
 					_cue(1.48,-12)
 				else:
@@ -711,9 +741,11 @@ func _set_hud() -> void:
 	meters.text="FLASHLIGHT %02d%%   /   %s" % [roundi(battery),"HIDDEN" if hidden else ("CROUCH" if crouch else "STANDING")]
 	if broadcast and archive_synced and not beacon_on and code_entry==CODE:
 		objective.text="RELIGHT THE BEACON  /  OR BOARD AT PIER 04"
+	if beacon_on and dispatch_stage<2:
+		objective.text="ANSWER THE RETURN LINE  /  OR BOARD"
 	danger_text.text="HEARD" if chase>.55 else ""
 	_find_target()
-	var labels:={"tape":"TAKE LOG","document":"READ DOCUMENT","beacon":"RESTORE BEACON","battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
+	var labels:={"tape":"TAKE LOG","document":"READ DOCUMENT","beacon":"RESTORE BEACON","dispatch":("ANSWER RETURN CALL" if beacon_on else "LISTEN TO DISPATCH"),"battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
 	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
 	_touch_feedback()
 
