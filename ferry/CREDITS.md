@@ -4,6 +4,6 @@
 - [Old Wooden Crate - Game Ready Prop](https://sketchfab.com/3d-models/old-wooden-crate-game-ready-prop-b9c75a04e6c6464ea63965b7001779fa), Reinaw13, CC BY 4.0. Resized and instanced.
 - [Free Low Poly Cargo Container Box](https://sketchfab.com/3d-models/free-low-poly-cargo-container-box-game-ready-50e5be656edc49439e0f00ebf33bec7b), wErTT, CC BY 4.0. Resized and relit.
 - [Low-poly Man](https://sketchfab.com/3d-models/low-poly-man-7b93db2d46d847f191cf5e841b322856), razvansavescu, CC BY 4.0. Re-shaded into the watchman's silhouette; walk animation reused.
-- [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel, CC0. Cropped/downsampled for terminal wall, floor and pipe materials.
+- [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel, CC0. Albedo, roughness and normal map downsampled for terminal wall, floor and pipe materials. The terminal signage atlas is an original aged artwork baked by `tools/bake_ferry_signs.py`; sign brackets, shutters, booths and gate panel are original modeled geometry.
 
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.

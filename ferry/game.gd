@@ -48,6 +48,8 @@ var screen: Control
 var hud: Control
 var overlay: ColorRect
 var modal: VBoxContainer
+var menu: Control
+var grade: ColorRect
 var prompt: Label
 var objective: Label
 var log_line: Label
@@ -163,6 +165,13 @@ func _mode(value: Mode) -> void:
 	drag_right=-1
 	touch_axis=Vector2.ZERO
 	overlay.visible=mode!=Mode.PLAY
+	menu.visible=mode==Mode.MENU
+	grade.visible=mode==Mode.MENU
+	overlay.color=Color(0,0,0,0) if mode==Mode.MENU else Color(.026,.048,.055,.89)
+	if mode==Mode.MENU:
+		camera.position=depot.pos(Depot.SPAWN)+Vector3(-1.81,1.49,.57)
+		camera.rotation=Vector3(-.036,.22,0)
+		torch.hide()
 	hud.visible=mode==Mode.PLAY
 	if not touch_mode and DisplayServer.get_name()!="headless":
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if mode==Mode.PLAY else Input.MOUSE_MODE_VISIBLE
@@ -174,13 +183,6 @@ func _mode(value: Mode) -> void:
 		modal.remove_child(child)
 		child.queue_free()
 	match mode:
-		Mode.MENU:
-			_line(modal,"T E R M I N A L   0 4   /   A   N I G H T   H O R R O R",15,Color("#a9d0ce"))
-			_line(modal,"LAST FERRY",64,Color("#f3e9d2"))
-			_line(modal,"03 : 17",38,Color("#e8af77"))
-			_line(modal,"The ferry left yesterday. The radio says it is still waiting.",18,Color("#c0d1cf"))
-			_line(modal,"Left thumb to move   ·   Right swipe to look" if touch_mode else "WASD move   ·   Mouse look   ·   E interact   ·   F light   ·   C crouch",14,Color("#8eafb3"))
-			_button(modal,"ENTER THE TERMINAL",_start)
 		Mode.PAUSE:
 			_line(modal,"TERMINAL 04 // PAUSED",39,Color("#f3e9d2"))
 			var notes := PackedStringArray()
@@ -544,19 +546,19 @@ func _build_ui() -> void:
 	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	objective=_line(hud,"",20,Color("#e8ede0"))
 	_pin(objective,Control.PRESET_TOP_LEFT,Vector2(32,29))
-	var title:=_line(hud,"LAST FERRY  /  03:17",17,Color("#beccc6"))
-	_pin(title,Control.PRESET_TOP_RIGHT,Vector2(-30,29))
 	meters=_line(hud,"",15,Color("#e4c79e"))
 	_pin(meters,Control.PRESET_BOTTOM_LEFT,Vector2(28,-20 if not touch_mode else -151))
 	danger_text=_line(hud,"",22,Color("#f89a82"))
-	_pin(danger_text,Control.PRESET_CENTER_TOP,Vector2(-54,64))
-	var sight_dot:=_line(hud,"·",26,Color("#e6ded1"))
-	_pin(sight_dot,Control.PRESET_CENTER,Vector2.ZERO)
+	danger_text.custom_minimum_size.x=170
+	danger_text.size.x=170
+	_pin(danger_text,Control.PRESET_CENTER_TOP,Vector2(0,27))
 	prompt=_line(hud,"",18,Color("#dfeadd"))
 	prompt.custom_minimum_size.x=420
-	_pin(prompt,Control.PRESET_CENTER_BOTTOM,Vector2(0,-124))
+	prompt.size.x=420
+	_pin(prompt,Control.PRESET_CENTER_BOTTOM,Vector2(0,-106))
 	log_line=_line(hud,"",16,Color("#e6cfb5"))
-	log_line.custom_minimum_size.x=970
+	log_line.custom_minimum_size.x=760
+	log_line.size.x=760
 	log_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_pin(log_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-77))
 	if touch_mode:
@@ -564,7 +566,7 @@ func _build_ui() -> void:
 			var pad:=Panel.new()
 			pad.size=Vector2(89,58)
 			pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			pad.add_theme_stylebox_override("panel",_style(Color(0.05,.10,.11,.73),Color("#527274")))
+			pad.add_theme_stylebox_override("panel",_style(Color(.033,.065,.067,.66),Color(.54,.66,.64,.54)))
 			hud.add_child(pad)
 			_pin(pad,Control.PRESET_BOTTOM_RIGHT,row[1])
 			var tag:=_line(pad,row[0],13,Color("#deebe0"))
@@ -585,6 +587,49 @@ func _build_ui() -> void:
 	modal.add_theme_constant_override("separation",12)
 	modal.alignment=BoxContainer.ALIGNMENT_CENTER
 	center.add_child(modal)
+	grade=ColorRect.new()
+	overlay.add_child(grade)
+	grade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var shade := ShaderMaterial.new()
+	shade.shader=preload("res://ferry/menu_grade.gdshader")
+	grade.material=shade
+	menu=Control.new()
+	overlay.add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_build_title()
+
+func _build_title() -> void:
+	var identity := _line(menu,"P O R T   A U T H O R I T Y     /     0 4",15,Color("#aec3ba"))
+	_pin(identity,Control.PRESET_TOP_LEFT,Vector2(78,66))
+	var keyline := ColorRect.new()
+	keyline.color=Color("#bd9262")
+	keyline.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	menu.add_child(keyline)
+	keyline.size=Vector2(48,3)
+	_pin(keyline,Control.PRESET_CENTER_LEFT,Vector2(79,-248))
+	var last := _line(menu,"LAST",91,Color("#ece5d4"))
+	_pin(last,Control.PRESET_CENTER_LEFT,Vector2(72,-189))
+	var ferry := _line(menu,"FERRY",101,Color("#ece5d4"))
+	_pin(ferry,Control.PRESET_CENTER_LEFT,Vector2(67,-114))
+	var stamp := _line(menu,"0 3 : 1 7",30,Color("#e9a46e"))
+	_pin(stamp,Control.PRESET_CENTER_LEFT,Vector2(81,4))
+	var intro := _line(menu,"The ferry left yesterday.\nThe radio says it is still waiting.",20,Color("#bacac3"))
+	intro.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	_pin(intro,Control.PRESET_CENTER_LEFT,Vector2(80,63))
+	var enter := VBoxContainer.new()
+	menu.add_child(enter)
+	_pin(enter,Control.PRESET_CENTER_LEFT,Vector2(80,155))
+	_button(enter,"ENTER THE TERMINAL    ›",_start,Vector2(268,53))
+	var guide := _line(menu,"TOUCH  /  MOVE LEFT  ·  LOOK RIGHT" if touch_mode else "WASD  /  MOVE     E  /  INTERACT     F  /  LIGHT",13,Color("#92aaa3"))
+	var guide_band := ColorRect.new()
+	guide_band.color=Color(.45,.57,.53,.45)
+	menu.add_child(guide_band)
+	guide_band.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	guide_band.size=Vector2(284,1)
+	_pin(guide_band,Control.PRESET_BOTTOM_LEFT,Vector2(80,-67))
+	_pin(guide,Control.PRESET_BOTTOM_LEFT,Vector2(80,-40))
 
 func _pin(a:Control,b:int,c:Vector2) -> void:
 	a.set_anchors_and_offsets_preset(b,Control.PRESET_MODE_KEEP_SIZE)
@@ -607,7 +652,7 @@ func _style(col: Color,border: Color) -> StyleBoxFlat:
 	box.bg_color=col
 	box.border_color=border
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(7)
+	box.set_corner_radius_all(3)
 	return box
 
 func _button(node: Control,title:String,action:Callable,extent:=Vector2(298,49)) -> void:
@@ -615,9 +660,9 @@ func _button(node: Control,title:String,action:Callable,extent:=Vector2(298,49))
 	b.text=title
 	b.custom_minimum_size=extent
 	b.add_theme_font_size_override("font_size",16)
-	b.add_theme_stylebox_override("normal",_style(Color("#264143"),Color("#668b83")))
-	b.add_theme_stylebox_override("hover",_style(Color("#3a5958"),Color("#add4c2")))
-	b.add_theme_stylebox_override("pressed",_style(Color("#526f68"),Color("#d9e8c8")))
+	b.add_theme_stylebox_override("normal",_style(Color("#15282a"),Color("#81968a")))
+	b.add_theme_stylebox_override("hover",_style(Color("#304845"),Color("#d0ddc4")))
+	b.add_theme_stylebox_override("pressed",_style(Color("#52655d"),Color("#d9e8c8")))
 	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(action)
 	node.add_child(b)

@@ -23,6 +23,7 @@ var ghost_player: AnimationPlayer
 var switch_light: OmniLight3D
 var cube: BoxMesh
 var batch := {}
+var signs := 0
 
 func init_depot() -> void:
 	cube = BoxMesh.new()
@@ -56,15 +57,14 @@ func init_depot() -> void:
 		box(p+Vector3.UP*2.96,Vector3(.25,.13,1.18),"trim")
 		box(p+Vector3.UP*2.88,Vector3(.18,.037,1.04),"amber" if j==14 or j==8 else "cool")
 		light(p+Vector3.UP*2.63,Color("#ffd1a3") if j==14 or j==8 else Color("#a1d7dd"),1.35,7.9)
-	notice("TERMINAL 04",pos(SPAWN)+Vector3(0,2.30,-4.39),.0085,Color("#d7ded2"))
-	notice("03 : 17",pos(SPAWN)+Vector3(0,2.71,-4.37),.005,Color("#d6a063"))
-	notice("PUMP // C",pos(Vector2i(4,4))+Vector3(0,1.95,-.88),.008,Color("#c5d8d4"))
-	notice("FREIGHT // A",pos(Vector2i(3,12))+Vector3(0,1.98,-1.1),.008,Color("#d2b08e"))
-	notice("TICKETS // B",pos(Vector2i(14,11))+Vector3(0,1.98,-1.1),.008,Color("#d2b08e"))
-	notice("CONTROL  /  RADIO",pos(Vector2i(13,3))+Vector3(0.38,2.33,-1.31),.0059,Color("#b5d9d1"))
-	notice("← FREIGHT     /     TICKETS →",pos(Vector2i(9,11))+Vector3(0,2.24,-.68),.007,Color("#cab08e"))
-	notice("← PUMP     /     CONTROL →",pos(Vector2i(9,5))+Vector3(0,2.24,-.70),.007,Color("#a7cbc8"))
-	notice("PIER 04    /    GATE",pos(EXIT)+Vector3(0,2.57,.61),.009,Color("#dce4c9"))
+	_portal(pos(Vector2i(9,12))+Vector3(0,0,.81),0,true)
+	_portal(pos(Vector2i(9,11))+Vector3(0,0,-.68),6)
+	_portal(pos(Vector2i(9,5))+Vector3(0,0,-.70),7)
+	plate(2,pos(Vector2i(4,2))+Vector3(0,1.96,-1.16),1.27)
+	plate(3,pos(Vector2i(2,10))+Vector3(-1.177,1.76,-.38),1.24,PI*.5)
+	plate(4,pos(Vector2i(16,10))+Vector3(1.176,1.88,0),1.27,-PI*.5)
+	plate(5,pos(RADIO)+Vector3(2.02,2.00,-3.768),1.49)
+	plate(8,pos(EXIT)+Vector3(0,2.66,.36),1.36)
 	for i in TAPES.size():
 		var p := pos(TAPES[i])
 		box(p+Vector3(.8,.53,-.46),Vector3(.78,1.06,.63),"trim")
@@ -75,7 +75,7 @@ func init_depot() -> void:
 		var p := pos(c)
 		box(p+Vector3(-.81,1.15,-.88),Vector3(.25,2.3,.83),"trim")
 		box(p+Vector3(-.19,1.15,-1.15),Vector3(1.24,2.3,.22),"trim")
-		notice("HIDE",p+Vector3(-.25,1.62,-1.01),.006,Color("#5c6e69"))
+		plate(9,p+Vector3(-.25,1.62,-1.003),.47)
 	for i in BATTERIES.size():
 		var p := pos(BATTERIES[i])
 		var n := Node3D.new()
@@ -162,12 +162,12 @@ func _environment() -> void:
 	env.background_color = Color("#101b22")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#9baeb4")
-	env.ambient_light_energy = .52
+	env.ambient_light_energy = .42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.35
 	env.fog_enabled = true
 	env.fog_light_color = Color("#172930")
-	env.fog_density = .031
+	env.fog_density = .023
 	env.fog_sky_affect = .7
 	env.glow_enabled = true
 	env.glow_intensity = .39
@@ -181,12 +181,15 @@ func _materials() -> void:
 		var s := ShaderMaterial.new()
 		s.shader = preload("res://ferry/station.gdshader")
 		s.set_shader_parameter("rough_metal",preload("res://harbor/streetscape/paint_wear.webp"))
+		s.set_shader_parameter("metal_normal",preload("res://ferry/art/metal-normal.webp"))
+		s.set_shader_parameter("photo_rough",preload("res://harbor/streetscape/paint_rough.webp"))
+		s.set_shader_parameter("is_floor",p[0]=="floor")
 		s.set_shader_parameter("tint",Color(p[1]))
 		s.set_shader_parameter("roughness",p[2])
 		s.set_shader_parameter("worn",p[3])
 		s.set_shader_parameter("tiled",p[0]=="floor" or p[0]=="wall")
 		materials[p[0]] = s
-	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0]]:
+	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0],["hazard","#ab8348",0.0],["window","#233c40",.17],["stone","#54534b",0.0],["brass","#7d694c",0.0],["rubber","#1d2324",0.0],["socket","#1d3433",0.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(row[1])
 		m.roughness = .68
@@ -233,26 +236,90 @@ func light(at: Vector3,tone: Color,power: float,radius: float) -> OmniLight3D:
 	lamps.append(n)
 	return n
 
-func notice(title: String,at: Vector3,scale_px:float,tone: Color) -> void:
-	var is_hide := title=="HIDE"
-	var scaled := scale_px*.63 if not is_hide else scale_px*.56
-	var width := maxf(.45,title.length()*scaled*53*.61+.24)
-	var height := scaled*52+.15
-	box(at+Vector3(0,0,-.038),Vector3(width,height,.084),"trim")
-	box(at+Vector3(0,-height*.5,-.014),Vector3(width,.026,.078),"band")
+func plate(idx: int,at: Vector3,width: float,yaw: float=0.0) -> void:
+	var height := width*(144.0/496.0)
+	var turn := Basis(Vector3.UP,yaw)
+	var panel := BoxMesh.new()
+	panel.size=Vector3(width+.014,height+.014,.048)
+	mesh(panel,at-turn*Vector3(0,0,.028),"trim",Vector3(0,yaw,0))
+	var face := QuadMesh.new()
+	face.size=Vector2(width,height)
+	var n := MeshInstance3D.new()
+	n.mesh=face
+	n.position=at
+	n.rotation.y=yaw
+	var mat := ShaderMaterial.new()
+	mat.shader=preload("res://ferry/plate.gdshader")
+	mat.set_shader_parameter("atlas",preload("res://ferry/art/terminal-plates.webp"))
+	mat.set_shader_parameter("region",Vector4((idx%4*512.0+8.5)/2048.0,(floori(idx/4.0)*160.0+8.5)/640.0,495.0/2048.0,143.0/640.0))
+	mat.set_shader_parameter("backlight",.67 if idx==1 else .041)
+	n.material_override=mat
+	add_child(n)
+	signs+=1
 	for side in [-1,1]:
-		box(at+Vector3(width*.464*side,0,.006),Vector3(.054,.047,.030),"pipe")
-		if not is_hide and title!="03 : 17":
-			var length := maxf(.14,3.0-at.y-height*.5)
-			box(at+Vector3(width*.37*side,height*.5+length*.5,-.045),Vector3(.037,length,.037),"pipe")
-	var sign := Label3D.new()
-	sign.text=title
-	sign.position=at+Vector3(0,0,.012)
-	sign.pixel_size=scaled
-	sign.font_size=53
-	sign.outline_size=1
-	sign.modulate=tone
-	add_child(sign)
+		var fastener := CylinderMesh.new()
+		fastener.top_radius=.016
+		fastener.bottom_radius=.016
+		fastener.height=.01
+		fastener.radial_segments=6
+		mesh(fastener,at+turn*Vector3(width*.477*side,0,.008),"pipe",Vector3(PI*.5,yaw,0))
+
+func _portal(p: Vector3,id: int,clock_above:=false) -> void:
+	var z := p.z
+	var y := 2.43 if clock_above else (2.20 if id==6 else 2.33)
+	var w := 2.01 if clock_above else 2.50
+	box(Vector3(p.x,y-.04,z-.10),Vector3(w+.27,w*(144.0/496.0)+.08,.27),"pipe")
+	for x in [-1,1]:
+		box(Vector3(p.x+x*w*.43,2.71,z-.16),Vector3(.066,.60,.09),"pipe")
+		box(Vector3(p.x+x*w*.52,y-.035,z-.03),Vector3(.06,.39,.23),"trim")
+	plate(id,Vector3(p.x,y-.04,z+.045),w)
+	if clock_above:
+		box(Vector3(p.x,2.895,z-.069),Vector3(.87,.27,.26),"ink")
+		plate(1,Vector3(p.x,2.895,z+.075),.80)
+
+func _shutter(at: Vector3,yaw: float,tag: int) -> void:
+	var root := Node3D.new()
+	root.position=at
+	root.rotation.y=yaw
+	add_child(root)
+	mesh(_part(Vector3(2.22,1.72,.12)),Vector3(0,1.57,0),"ink",Vector3.ZERO,root)
+	for i in 13:
+		mesh(_part(Vector3(2.15,.092,.048)),Vector3(0,.91+i*.108,.081),"pipe",Vector3.ZERO,root)
+	for x in [-1.12,1.12]:
+		mesh(_part(Vector3(.093,1.84,.22)),Vector3(x,1.58,.097),"trim",Vector3.ZERO,root)
+	mesh(_part(Vector3(2.48,.13,.41)),Vector3(0,.79,.175),"stone",Vector3.ZERO,root)
+	mesh(_part(Vector3(2.39,.22,.33)),Vector3(0,2.49,.07),"pipe",Vector3.ZERO,root)
+	plate(tag,at+Basis(Vector3.UP,yaw)*Vector3(0,1.86,.126),.86,yaw)
+
+func _part(size: Vector3) -> BoxMesh:
+	var part := BoxMesh.new()
+	part.size=size
+	return part
+
+func _glass(at: Vector3,yaw: float) -> void:
+	var root := Node3D.new()
+	root.position=at
+	root.rotation.y=yaw
+	add_child(root)
+	mesh(_part(Vector3(2.25,1.33,.105)),Vector3(0,1.94,0),"ink",Vector3.ZERO,root)
+	for i in range(-9,10):
+		mesh(_part(Vector3(.105,1.15,.045)),Vector3(i*.112,1.94,.049),"window" if i%3 else "pipe",Vector3.ZERO,root)
+	for i in 12:
+		mesh(_part(Vector3(2.15,.021,.021)),Vector3(0,1.39+i*.097,.077),"socket",Vector3.ZERO,root)
+	for i in [-1,0,1]:
+		mesh(_part(Vector3(.055,1.34,.081)),Vector3(i*1.08,1.94,.09),"trim",Vector3.ZERO,root)
+	for y in [1.28,1.94,2.60]:
+		mesh(_part(Vector3(2.24,.061,.10)),Vector3(0,y,.083),"pipe",Vector3.ZERO,root)
+	mesh(_part(Vector3(2.36,.09,.28)),Vector3(0,1.245,.103),"stone",Vector3.ZERO,root)
+
+func _barrier(at: Vector3) -> void:
+	for sx in [-1.82,1.82]:
+		box(at+Vector3(sx,.70,0),Vector3(.08,1.40,.10),"pipe")
+		box(at+Vector3(sx,.035,0),Vector3(.29,.07,.24),"trim")
+	for y in [.79,1.30]:
+		box(at+Vector3(0,y,0),Vector3(3.72,.056,.069),"pipe")
+	for i in range(-5,6):
+		box(at+Vector3(i*.31,1.30,.038),Vector3(.13,.058,.013),"hazard")
 
 func _bench(origin:Vector3,yaw:float=0.0) -> void:
 	var root := Node3D.new()
@@ -264,7 +331,75 @@ func _bench(origin:Vector3,yaw:float=0.0) -> void:
 		shape.size=row[1]
 		mesh(shape,row[0],row[2],Vector3.ZERO,root)
 
+func _bollard(p: Vector3) -> void:
+	box(p+Vector3.UP*.025,Vector3(.29,.05,.29),"trim")
+	var steel := CylinderMesh.new()
+	steel.top_radius=.062
+	steel.bottom_radius=.070
+	steel.height=1.01
+	steel.radial_segments=10
+	mesh(steel,p+Vector3.UP*.54,"pipe")
+	var cap := SphereMesh.new()
+	cap.radius=.064
+	cap.height=.105
+	mesh(cap,p+Vector3.UP*1.03,"brass")
+	var belt := CylinderMesh.new()
+	belt.top_radius=.065
+	belt.bottom_radius=.065
+	belt.height=.115
+	belt.radial_segments=10
+	mesh(belt,p+Vector3.UP*.89,"hazard")
+
+func _service_units(p: Vector3) -> void:
+	# Wall-mounted switch gear, vents and conductor lines around the radio desk.
+	box(p+Vector3(0,1.41,0),Vector3(1.13,1.20,.32),"trim")
+	box(p+Vector3(0,1.43,.153),Vector3(1.03,1.10,.060),"pipe")
+	for row in range(5):
+		box(p+Vector3(-.28,1.15+row*.075,.201),Vector3(.31,.030,.022),"ink")
+	for col in range(3):
+		box(p+Vector3(-.21+col*.20,1.74,.196),Vector3(.072,.057,.028),"socket")
+		box(p+Vector3(-.21+col*.20,1.75,.217),Vector3(.036,.018,.017),"red" if col==1 else "cool")
+	plate(12,p+Vector3(.17,1.44,.20),.48)
+	for x in [-.37,-.23,.32]:
+		box(p+Vector3(x,2.52,.04),Vector3(.043,1.03,.056),"pipe")
+		box(p+Vector3(x,2.64,.055),Vector3(.072,.048,.072),"trim")
+		box(p+Vector3(x,.47,.036),Vector3(.041,.76,.059),"pipe")
+
 func _dress_terminal() -> void:
+	_glass(pos(Vector2i(8,13))+Vector3(-1.174,0,0),PI*.5)
+	_shutter(pos(Vector2i(10,13))+Vector3(1.174,0,0),-PI*.5,10)
+	_shutter(pos(Vector2i(16,12))+Vector3(1.174,0,0),-PI*.5,10)
+	_glass(pos(Vector2i(13,2))+Vector3(0,0,-1.174),0)
+	_glass(pos(Vector2i(10,7))+Vector3(1.174,0,0),-PI*.5)
+	var control_wall := pos(Vector2i(15,2))+Vector3(0,0,-1.12)
+	_service_units(control_wall)
+	_service_units(pos(Vector2i(12,2))+Vector3(-.19,0,-1.10))
+	for i in [-1,1]:
+		_bollard(pos(Vector2i(9,13))+Vector3(i*1.73,0,-.62))
+		_bollard(pos(Vector2i(9,10))+Vector3(i*1.72,0,-.64))
+	var span := pos(Vector2i(9,13))
+	for x in [-3.55,3.55]:
+		box(span+Vector3(x,1.16,-.40),Vector3(.15,2.32,.34),"pipe")
+		box(span+Vector3(x,2.34,-.40),Vector3(.24,.13,.38),"trim")
+		box(span+Vector3(x,.57,-.52),Vector3(.21,.09,.57),"rubber")
+	for z in [3,7,10,13]:
+		var ceiling := pos(Vector2i(9,z))
+		box(ceiling+Vector3(0,2.975,.43),Vector3(7.46,.13,.21),"pipe")
+		box(ceiling+Vector3(-2.53,2.87,.43),Vector3(.87,.14,.34),"trim")
+		box(ceiling+Vector3(2.53,2.87,.43),Vector3(.87,.14,.34),"trim")
+	plate(14,pos(Vector2i(8,14))+Vector3(-1.175,1.71,-.43),1.12,PI*.5)
+	plate(12,pos(RADIO)+Vector3(.49,.67,-.012),.53)
+	for z in range(2,15):
+		var f := pos(Vector2i(9,z))
+		for sx in [-1,1]:
+			box(f+Vector3(sx*1.85,.006,0),Vector3(.038,.012,2.53),"hazard")
+		for k in range(-4,5):
+			box(f+Vector3(k*.27,.011,-.74),Vector3(.17,.018,.055),"trim")
+	# Title-screen dressing is all in the same playable terminal.
+	var booth := pos(Vector2i(10,12))
+	_barrier(booth+Vector3(.82,0,-.93))
+	light(pos(Vector2i(9,13))+Vector3(1.7,2.23,-.65),Color("#62aebb"),1.45,8.0)
+	light(pos(Vector2i(10,12))+Vector3(-.5,1.95,-.68),Color("#e98e53"),1.20,6.1)
 	for st in [Vector2i(8,13),Vector2i(10,13),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:
 		var p := pos(st)
 		var side:= -1.0 if st.x<=8 else 1.0
@@ -314,7 +449,16 @@ func _gate() -> void:
 	box(p+Vector3(0,2.72,.19),Vector3(2.6,.20,.28),"pipe")
 	box(p+Vector3(-2.62,1.50,.16),Vector3(2.46,3.00,.20),"wall")
 	box(p+Vector3(2.62,1.50,.16),Vector3(2.46,3.00,.20),"wall")
-	box(p+Vector3(.87,1.12,.47),Vector3(.25,.36,.10),"red")
+	box(p+Vector3(.94,1.19,.37),Vector3(.42,.53,.21),"pipe")
+	plate(11,p+Vector3(.94,1.31,.487),.36)
+	for row in range(3):
+		for col in range(3):
+			box(p+Vector3(.86+col*.076,1.09+row*.047,.492),Vector3(.041,.026,.022),"bone")
+	box(p+Vector3(.94,1.42,.487),Vector3(.11,.028,.022),"red")
+	for i in range(12):
+		var rib := _part(Vector3(2.22,.033,.041))
+		mesh(rib,Vector3(0,.28+i*.168,.10),"pipe",Vector3.ZERO,gate)
+	plate(13,p+Vector3(-1.52,1.76,.279),.50)
 	switch_light = light(p+Vector3(0,2.52,.77),Color("#ff6355"),1.43,5.7)
 
 func _load_models() -> void:

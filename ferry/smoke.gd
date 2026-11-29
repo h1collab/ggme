@@ -12,7 +12,11 @@ func _run()->void:
 	await scene_changed
 	var g:=current_scene as Node3D
 	g.set_physics_process(false)
-	check(g.mode==g.Mode.MENU,"starts on the horror title screen")
+	check(g.mode==g.Mode.MENU and g.menu.visible,"starts on the cinematic horror title screen")
+	check(g.depot.signs>=15 and g.depot.find_children("*","Label3D",true,false).is_empty(),"signage uses opaque printed mesh faces, not floating Label3D text")
+	var enter: Button = g.menu.find_children("*","Button",true,false)[0]
+	check("ENTER THE TERMINAL" in enter.text,"main menu exposes a button")
+
 	check(ProjectSettings.get_setting("display/window/handheld/orientation")==DisplayServer.SCREEN_SENSOR_LANDSCAPE,"Android sensor landscape")
 	if "--require-real" in OS.get_cmdline_user_args():
 		for id in ["radio","crate","container","walker"]:
@@ -20,7 +24,8 @@ func _run()->void:
 		check(g.depot.ghost_player!=null,"watchman has the source walking rig")
 	for c in g.Depot.TAPES+[g.Depot.RADIO,g.Depot.EXIT]+g.Depot.HIDES:
 		check(not g.depot.route(g.Depot.SPAWN,c).is_empty(),"terminal tile is reachable: "+str(c))
-	g._start()
+	enter.pressed.emit()
+	check(g.mode==g.Mode.PLAY and not g.menu.visible,"main menu button starts the playable terminal")
 	var move:=InputEventScreenTouch.new()
 	move.index=4
 	move.position=Vector2(190,492)
