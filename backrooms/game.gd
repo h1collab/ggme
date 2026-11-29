@@ -1,5 +1,6 @@
 extends Node3D
 
+const Studio=preload("res://backrooms/studio_ident.gd")
 const Title=preload("res://backrooms/title_front.gd")
 const Survey=preload("res://backrooms/survey_map.gd")
 const Loading = preload("res://backrooms/loading_board.gd")
@@ -26,9 +27,12 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO }
 
-var state:=State.TITLE
+var state:=State.STUDIO
+var studio:Studio
+var studio_armed:=false
+var studio_skipped:=false
 var zone:=0
 var survey:Survey
 var layout_seed:=0
@@ -159,9 +163,26 @@ func _ready() -> void:
 	add_child(sound)
 	sound.mute(not selected_music)
 	_interface()
-	_build(0,false,false,true)
-	sound.ambient(1)
-	_mode(State.TITLE)
+	torch.hide()
+	_mode(State.STUDIO)
+	studio.begin(reduced)
+
+func _studio_tick(t:float)->void:
+	var handoff:=Studio.STILL_TRANSFER if reduced else Studio.TRANSFER_AT
+	var done:=Studio.STILL_END if reduced else Studio.END_AT
+	if not studio_armed and (t>=handoff or studio_skipped):
+		studio_armed=true
+		_build(0,false,false,true)
+		_title_camera()
+	if t>=done or studio_skipped:
+		studio.dismiss()
+		sound.ambient(1)
+		_mode(State.TITLE)
+	else:
+		studio.frame(t,selected_music)
+
+func _skip_studio()->void:
+	studio_skipped=true
 
 func _mobile_budget() -> void:
 	var vp:=get_viewport()
@@ -377,6 +398,8 @@ func _mode(m: int) -> void:
 	for c in core.get_children():
 		core.remove_child(c); c.queue_free()
 	match state:
+		State.STUDIO:
+			shade.color=Color(0,0,0,0)
 		State.TITLE:
 			shade.color=Color(.063,.049,.031,.075)
 			_title_camera()
@@ -605,6 +628,7 @@ func _interface() -> void:
 	ui.move_child(dim,-1)
 	loading=Loading.new();_fill(loading,ui)
 	survey=Survey.new();_fill(survey,ui);survey.hide()
+	studio=Studio.new();_fill(studio,ui)
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -657,6 +681,7 @@ func _notification(what: int) -> void:
 			if state in [State.PLAY,State.MAP]: _mode(State.PAUSE)
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
+			State.STUDIO: _skip_studio()
 			State.TITLE: title_front.go_back()
 			State.MAP: _close_survey()
 			State.PLAY: _mode(State.PAUSE)
@@ -669,6 +694,11 @@ static func _pointer_press(event:InputEvent)->bool:
 	return (event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
 
 func _input(event: InputEvent) -> void:
+	if state==State.STUDIO:
+		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]) or (_pointer_press(event) and studio.skip_hit(event.position)):
+			_skip_studio()
+		get_viewport().set_input_as_handled()
+		return
 	if state==State.MAP:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]) or (_pointer_press(event) and survey.close_hit(event.position)):
 			_close_survey()
@@ -772,6 +802,7 @@ func _process(dt: float) -> void:
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
 	match state:
+		State.STUDIO: _studio_tick(state_time)
 		State.TITLE: _title_camera()
 		State.INTRO: _intro(state_time)
 		State.CHASE_INTRO: _chase_intro_tick(state_time)

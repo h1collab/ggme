@@ -19,11 +19,19 @@ func check(value: bool, message: String) -> void:
 		push_error(message)
 
 func run() -> void:
+	await verify_brand_skip()
 	game=Scene.instantiate()
 	root.add_child(game)
 	game.set_physics_process(false);game.set_process(false)
 	await process_frame
-	check(game.state==Game.State.TITLE,"Boot must show the title")
+	check(game.state==Game.State.STUDIO and game.studio.visible and game.world==null,"Real application startup shows the studio ident before creating the 3D world")
+	check(game.studio.CREDIT=="Made By Zorix Game Team" and game.studio.targets.size()>730,"The supplied logo is assembled from a dense particle mask")
+	game._studio_tick(2.68)
+	check(game.studio.logo.modulate.a>.99 and not game.title_front.visible and game.world==null,"Completed logo is held before handing off")
+	game._studio_tick(3.75)
+	check(game.state==Game.State.STUDIO and game.world.is_title_set and game.studio.modulate.a<1.,"The ident fades into the live title scene")
+	game._studio_tick(4.5)
+	check(game.state==Game.State.TITLE and not game.studio.visible,"Boot finishes on the title exactly once")
 	check(game.title_front.visible and not game.archive_ui.visible,"Title has the field-recording layout")
 	check(game.world.is_title_set and game.world.zero_event==null,"Title uses a compact live 3D set, not the whole campaign map")
 	game.age=0.
@@ -503,6 +511,25 @@ func run() -> void:
 	game.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
+
+func verify_brand_skip()->void:
+	var instance:Game=Scene.instantiate()
+	root.add_child(instance)
+	instance.set_physics_process(false)
+	instance.set_process(false)
+	await process_frame
+	instance.studio.begin(true)
+	instance.reduced=true
+	instance._studio_tick(.41)
+	check(instance.studio.steady and not instance.studio.played and instance.studio.logo.modulate.a>.99 and instance.world==null,"Reduced-motion startup is still and silent")
+	var click:=InputEventScreenTouch.new()
+	click.pressed=true
+	click.position=instance.studio.get_global_transform_with_canvas()*instance.studio._skip_rect().get_center()
+	instance._input(click)
+	instance._studio_tick(.42)
+	check(instance.studio_skipped and instance.state==Game.State.TITLE and instance.world.is_title_set,"Skip touch exits directly into the title without a second startup")
+	instance.queue_free()
+	await process_frame
 
 func press_use() -> void:
 	var event:=InputEventScreenTouch.new();event.index=6;event.pressed=true
