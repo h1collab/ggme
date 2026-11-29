@@ -81,6 +81,7 @@ func build() -> void:
 		puddle.size = Vector2(rng.randf_range(0.27,2.3),rng.randf_range(0.18,1.07))
 		piece(self,puddle,Vector3(x,0.035,z),materials["wet"],Vector3(0,rng.randf()*TAU,0))
 	garage()
+	_streetfronts()
 	_build_batches()
 
 func _setup_light() -> void:
@@ -95,23 +96,24 @@ func _setup_light() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#829ac6")
-	env.ambient_light_energy = 0.73
+	env.ambient_light_energy = 0.67
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.38
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("#576180")
-	env.fog_density = 0.0034
+	env.fog_light_color = Color("#59658a")
+	env.fog_density = 0.0027
+	env.fog_sky_affect = 0.23
 	env.fog_light_energy = 0.65
 	env.glow_enabled = true
-	env.glow_intensity = 0.52
+	env.glow_intensity = 0.61
 	env.glow_bloom = 0.12
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-36,-45,0)
 	moon.light_color = Color("#edd2c6")
-	moon.light_energy = 1.58
+	moon.light_energy = 1.28
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 105
 	add_child(moon)
@@ -133,7 +135,7 @@ func _paint() -> void:
 		"rail":"1c2740","steel":"283148","roof":"36374a","trim":"848499","post":"b87832",
 		"teal":"53f9e4","pink":"ff5685","amber":"ffbe73","blue":"73aafa","white":"e4edfb","red":"ff3f52",
 		"soil":"213640","leaf":"245f59","leaf2":"347765","wood":"493f4e","hill":"253657","boat":"233b60",
-		"barrel":"246484","cargo0":"963a4d","cargo1":"296c78","cargo2":"aa743f","cargo3":"53648e",
+		"brass":"cf9970","pane":"3b5f80","asphalt_patch":"33394d","barrel":"246484","cargo0":"963a4d","cargo1":"296c78","cargo2":"aa743f","cargo3":"53648e",
 	}
 	for key in palette:
 		var glow := 2.15 if key in ["teal","pink","amber","white","red","blue"] else 0.0
@@ -196,6 +198,12 @@ func building(at: Vector3, sx: float, sz: float, h: float, style: int) -> void:
 	box_at(at+Vector3(sx*0.2,h+1.15,-sz*0.22),Vector3(1.6,1.4,2.1),"steel")
 	box_at(at+Vector3(0,0.85,sz/2.0+0.17),Vector3(sx-0.14,1.05,0.21),"rail")
 	box_at(at+Vector3(0,2.44,sz/2.0+0.48),Vector3(sx*0.76,0.16,1.0),"roof")
+	for y in range(5, int(h), 5):
+		box_at(at+Vector3(0,float(y),sz/2.0+0.01),Vector3(sx+0.21,0.15,0.22),"trim")
+		box_at(at+Vector3(-sx/2.0,float(y),0),Vector3(0.22,0.15,sz+0.12),"trim")
+	if h > 23.0:
+		box_at(at+Vector3(sx*0.20,h+2.47,-sz*0.22),Vector3(0.09,3.6,0.12),"steel")
+		box_at(at+Vector3(sx*0.20,h+4.29,-sz*0.22),Vector3(0.18,0.19,0.17),"red")
 	for edge in [-1,1]:
 		box_at(at+Vector3(sx*0.5*edge,1.85,sz/2.0+0.08),Vector3(0.17,3.3,0.19),"trim")
 	solid(at, Vector3(sx,h,sz))
@@ -215,6 +223,7 @@ func block(c: Vector3, x: int, z: int) -> void:
 				var key := "teal" if x == 2 else ("pink" if z == 0 else "amber")
 				box_at(front,Vector3(sx*0.65,0.11,0.12),key)
 				label(front+Vector3(0,0.71,0.04),["VETRO","BAR LUNA","STAZIONE","MOTORI","NOTTURNO","VAPORE"][(x*4+z*2+dx+7)%6],colors(key),0.021)
+				storefront(pos+Vector3(0,0,sz*0.5+0.16),sx,key)
 	if x == 2 and z == 1:
 		var at := c+Vector3(-10,20.4,16)
 		box_at(at,Vector3(0.13,7,0.15),"pink")
@@ -265,12 +274,12 @@ func lamp(pos: Vector3, cool: bool) -> void:
 	box_at(pos+Vector3.UP*2.81,Vector3(0.11,5.62,0.11),"steel")
 	box_at(pos+Vector3(0.51,5.55,0),Vector3(1.05,0.1,0.1),"steel")
 	box_at(pos+Vector3(0.95,5.46,0),Vector3(0.43,0.16,0.34),tone)
-	if (absf(pos.x) < 75 and absf(pos.z) < 29) or (cool and absf(pos.z) < 50):
+	if (absf(pos.x) < 75 and absf(pos.z) < 51) or (cool and absf(pos.z) < 50):
 		var light := OmniLight3D.new()
 		light.position = pos+Vector3(0.95,5.15,0)
 		light.light_color = colors(tone)
-		light.light_energy = 1.35
-		light.omni_range = 12
+		light.light_energy = 2.55
+		light.omni_range = 13.0
 		add_child(light)
 
 func crane(p: Vector3) -> void:
@@ -301,6 +310,50 @@ func garage() -> void:
 	box_at(p+Vector3(0,2.81,-3.5),Vector3(8.3,0.18,0.23),"teal")
 	label(p+Vector3(0,3.4,-3.5),"AFTERSHIFT GARAGE",colors("teal"),0.025)
 	box_at(p+Vector3(0,0.13,0),Vector3(8.0,0.20,7.2),"quay")
+
+func storefront(pos: Vector3, width: float, accent: String) -> void:
+	box_at(pos+Vector3(0,1.31,0),Vector3(width*0.76,1.76,0.17),"rail")
+	for i in range(-3,4):
+		var x := i*width*0.104
+		box_at(pos+Vector3(x,1.39,0.10),Vector3(width*0.097,1.47,0.036),"pane")
+		box_at(pos+Vector3(x,1.98,0.14),Vector3(width*0.081,0.041,0.031),"amber")
+		box_at(pos+Vector3(x-width*0.045,1.31,0.13),Vector3(0.048,1.56,0.043),"trim")
+	box_at(pos+Vector3(0,0.58,0.11),Vector3(width*0.77,0.09,0.21),"trim")
+	box_at(pos+Vector3(0,2.30,0.26),Vector3(width*0.75,0.08,0.41),accent)
+	for x in [-1,1]:
+		box_at(pos+Vector3(x*width*0.388,1.40,0.21),Vector3(0.07,1.46,0.08),accent)
+
+func _streetfronts() -> void:
+	for at in [Vector3(9,0,9),Vector3(-9,0,9),Vector3(9,0,-9),Vector3(-9,0,-9),Vector3(69,0,-51),Vector3(68,0,9),Vector3(111,0,-51)]:
+		for off in [-1.4,0.0,1.4]:
+			box_at(at+Vector3(off,0.63,0),Vector3(0.13,0.79,0.13),"rail")
+			box_at(at+Vector3(off,0.92,0),Vector3(0.15,0.14,0.15),"amber")
+	for at in [Vector3(-8.6,0,13.0),Vector3(8.6,0,-14.0),Vector3(51,0,-12),Vector3(69,0,48),Vector3(111,0,18)]:
+		box_at(at+Vector3.UP*0.45,Vector3(1.65,0.47,0.88),"quay")
+		box_at(at+Vector3.UP*0.72,Vector3(1.48,0.12,0.76),"soil")
+		for off in [-0.48,0.02,0.48]:
+			box_at(at+Vector3(off,0.95,0),Vector3(0.47,0.55,0.55),"leaf2",off+0.33)
+	for at in [Vector3(-8.92,0,6.68),Vector3(9.03,0,-6.70),Vector3(68.7,0,-53.1)]:
+		box_at(at+Vector3.UP*2.19,Vector3(0.12,4.33,0.12),"steel")
+		box_at(at+Vector3.UP*4.27,Vector3(0.38,0.82,0.45),"steel")
+		box_at(at+Vector3(0,4.05,0.23),Vector3(0.20,0.18,0.05),"teal")
+		box_at(at+Vector3(0,4.52,-0.23),Vector3(0.20,0.18,0.05),"red")
+	for at in [Vector3(-6.4,0,18.1),Vector3(4.7,0,11.2),Vector3(3,0,-18),Vector3(57,0,-32),Vector3(65,0,-70),Vector3(114,0,21)]:
+		box_at(at+Vector3.UP*0.036,Vector3(0.72,0.015,0.72),"asphalt_patch",PI/4.0)
+		for i in range(-3,4):
+			box_at(at+Vector3(i*0.079,0.051,0),Vector3(0.022,0.015,0.39),"steel")
+	for i in range(11):
+		var at := Vector3(-32+i*5.9,0.025,-7.05)
+		if absf(at.x)>9:
+			box_at(at,Vector3(2.4,0.019,0.095),"cross")
+	var kiosk := Vector3(-12,0,-11)
+	box_at(kiosk+Vector3.UP*0.62,Vector3(3.6,0.69,1.43),"quay")
+	box_at(kiosk+Vector3(0,1.78,-0.56),Vector3(3.5,1.82,0.19),"pane")
+	for x in [-1.62,1.62]:
+		box_at(kiosk+Vector3(x,1.65,0.56),Vector3(0.11,2.68,0.11),"steel")
+	box_at(kiosk+Vector3.UP*2.74,Vector3(3.88,0.16,1.65),"roof")
+	box_at(kiosk+Vector3(0,2.61,0.77),Vector3(3.57,0.075,0.05),"amber")
+	label(kiosk+Vector3(0,3.11,0.80),"LUNA  ·  24H",colors("amber"),0.021)
 
 func blocked(at: Vector3, radius: float) -> bool:
 	if absf(at.x) > LIMIT-radius or absf(at.z) > LIMIT-radius:

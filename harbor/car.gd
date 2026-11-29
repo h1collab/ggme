@@ -27,6 +27,11 @@ func construct(source: Node3D, color: Color, hero: bool) -> void:
 	boxy(Vector3(0,0.34,-2.112),Vector3(1.77,0.08,0.22),dark)
 	boxy(Vector3(0,0.38,2.105),Vector3(1.82,0.16,0.18),dark)
 	boxy(Vector3(0,0.59,2.11),Vector3(0.43,0.16,0.055),silver)
+	boxy(Vector3(0,0.56,2.084),Vector3(1.32,0.22,0.047),dark)
+	for x in [-1,1]:
+		boxy(Vector3(x*0.60,0.33,2.18),Vector3(0.21,0.13,0.15),silver)
+		boxy(Vector3(x*0.60,0.33,2.261),Vector3(0.15,0.091,0.015),dark)
+	boxy(Vector3(0,0.85,1.36),Vector3(0.057,0.014,1.19),edge)
 	for x in [-1,1]:
 		boxy(Vector3(x*0.699,0.67,-2.085),Vector3(0.46,0.12,0.075),glow["white"])
 		boxy(Vector3(x*0.697,0.69,2.091),Vector3(0.43,0.123,0.08),glow["red"])
@@ -42,7 +47,9 @@ func construct(source: Node3D, color: Color, hero: bool) -> void:
 			cyl(wheel,Vector3(x*0.14,0,0),0.229,0.045,silver)
 			cyl(wheel,Vector3(x*0.168,0,0),0.103,0.015,dark)
 	if hero:
-		boxy(Vector3(0,0.944,1.81),Vector3(1.67,0.08,0.35),dark)
+		boxy(Vector3(0,1.04,1.83),Vector3(1.66,0.069,0.35),dark)
+		for x in [-1,1]:
+			boxy(Vector3(x*0.53,0.94,1.82),Vector3(0.081,0.20,0.125),dark)
 		boxy(Vector3(0,0.29,1.99),Vector3(1.39,0.06,0.21),glow["teal"])
 		var under := OmniLight3D.new()
 		under.position = Vector3(0,0.35,0.44)

@@ -11,7 +11,10 @@ void fragment() {
 	float big = sin(p.x*0.56 + sin(p.y*0.34))*sin(p.y*0.44);
 	vec2 joint = abs(fract(p*0.21)-0.5);
 	float seam = step(0.495, max(joint.x,joint.y));
-	ALBEDO = surface*(1.0 + noise*grit + big*0.12 - seam*0.16);
-	ROUGHNESS = clamp(rough + big*0.12, 0.06, 1.0);
+	float grain = smoothstep(-0.42,0.42,noise);
+	float sheen = smoothstep(0.33,0.87,sin(p.x*0.19 + 0.5*cos(p.y*0.23))*cos(p.y*0.27));
+	EMISSION = surface * sheen * 0.083;
+	ALBEDO = surface*(1.0 + noise*grit + big*0.19 - seam*0.23 + 0.06*grain);
+	ROUGHNESS = clamp(rough + big*0.13 - sheen*0.28, 0.06, 1.0);
 	SPECULAR = 0.52;
 }

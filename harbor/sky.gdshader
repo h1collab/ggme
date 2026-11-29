@@ -8,9 +8,12 @@ void sky() {
 	vec3 horizon = vec3(0.50, 0.23, 0.29);
 	vec3 zenith = vec3(0.035, 0.062, 0.16);
 	vec3 color = mix(horizon, zenith, pow(altitude, 0.27));
-	float band = exp(-abs(d.y - 0.035) * 9.0) * max(dot(normalize(vec2(d.x, d.z)), normalize(vec2(-0.8, -0.4))), 0.0);
+	float band = exp(-abs(d.y - 0.035) * 9.0) * max(dot(normalize(vec2(d.x, d.z + 0.00001)), normalize(vec2(-0.8, -0.4))), 0.0);
 	color += vec3(0.45,0.16,0.07)*band;
-	vec3 moon = normalize(vec3(-0.53,0.25,-0.81));
+	vec3 moon = normalize(vec3(-0.22,0.15,-0.96));
+	float drift = (sin(18.0*d.x + 5.0*d.z) + sin(44.0*d.x - 9.0*d.z) * 0.5) * 0.028;
+	float clouds = exp(-abs(d.y - 0.108 + drift) * 61.0) + exp(-abs(d.y - 0.235 - drift) * 36.0) * 0.45;
+	color = mix(color, vec3(0.24,0.13,0.24),clamp(clouds*0.38,0.0,1.0));
 	float align = max(dot(d, moon), 0.0);
 	color += vec3(0.28,0.46,0.57) * pow(align, 160.0);
 	color += vec3(0.95,0.91,0.78) * smoothstep(0.99952,0.99965,align);
