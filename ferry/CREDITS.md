@@ -15,4 +15,6 @@
 
 - [LXGW WenKai Lite](https://github.com/lxgw/LxgwWenKai-Lite), unmodified release v1.530, SIL OFL 1.1. It renders player-entered text on the correction slip. See the full notice in `ferry/fonts/OFL-LXGW-WenKai-Lite.txt`.
 
+- [Metal Office Desk](https://polyhaven.com/a/metal_office_desk), Ulan Cabanilla, CC0. Uses the original desk and independent drawer meshes with the 2K material textures. The correction slip, animated pen, envelope, ticket and storyline are original to Last Ferry.
+
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.

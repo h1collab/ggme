@@ -18,3 +18,6 @@ ferry/actor/
 # Pinned OFL handwriting font, fetched for the local or CI build.
 ferry/fonts/LXGWWenKaiLite-Regular.ttf
 ferry/fonts/LXGWWenKaiLite-Regular.ttf.import
+
+# Pinned CC0 Poly Haven desk, downloaded at build time.
+ferry/desk_asset/

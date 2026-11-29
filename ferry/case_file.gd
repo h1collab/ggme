@@ -16,3 +16,7 @@ const DISPATCH_LOG := [
 	"DISPATCH, 03:17: Forty-one on the list. Close the return ledger.\nMARA: I'm off the list, not off the boat. Don't answer with a count. Answer with my name.",
 	"YOU: Mara Venn. Forty-one passengers. Pier Four is clear.\nMARA: That's the first time the line has let me answer. Keep it open. We're coming ashore."
 ]
+
+const SEALED_TITLE := "THE UNSENT LETTER"
+const SEALED_TEXT := "Mara — the office marked our return ticket VOID before we reached the quay. I hid the original blue stub under the maintenance tray in the pump room. It proves who was on duty, even if the ink disappears again. Bring it to Pier Four. — S."
+const TICKET_TEXT := "ORIGINAL RETURN TICKET / Pier 04 / Relief watch M. Venn. A blue stamp crosses the void mark. The handwritten date is tomorrow."

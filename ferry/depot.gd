@@ -8,6 +8,7 @@ const EXIT := Vector2i(9,1)
 const BEACON := Vector2i(10,2)
 const DISPATCH := Vector2i(8,2)
 const WRITING := Vector2i(7,14)
+const RETURN_TICKET := Vector2i(4,4)
 const Desk = preload("res://ferry/writing_desk.gd")
 const EVIDENCE := [Vector2i(16,12), Vector2i(3,2), Vector2i(3,8)]
 const GHOST := Vector2i(9,5)
@@ -30,6 +31,7 @@ var beacon_light: OmniLight3D
 var beacon_spill: OmniLight3D
 var dispatch_lamp: MeshInstance3D
 var writing: Desk
+var ticket_node: Node3D
 var beacon_indicator: MeshInstance3D
 var evidence_nodes: Array[Node3D] = []
 var cube: BoxMesh
@@ -130,7 +132,8 @@ func init_depot() -> void:
 	writing.position=pos(WRITING)+Vector3(-.52,0,-.39)
 	add_child(writing)
 	writing.build(materials)
-	_solid_fixture(writing.position,Vector2(1.48,.83))
+	_solid_fixture(writing.position,Vector2(1.64,.84))
+	_dress_ticket()
 	_gate()
 	_ghost()
 	_flush()
@@ -542,6 +545,23 @@ func _dress_terminal() -> void:
 	var e := pos(EXIT)
 	for sx in [-.75,-.45,-.15,.15,.45,.75]:
 		box(e+Vector3(sx,.014,.83),Vector3(.14,.028,.37),"band")
+
+func _dress_ticket() -> void:
+	var at:=pos(RETURN_TICKET)+Vector3(.63,0,-.62)
+	box(at+Vector3.UP*.33,Vector3(.76,.65,.58),"trim")
+	box(at+Vector3.UP*.671,Vector3(.69,.035,.48),"pipe")
+	ticket_node=Node3D.new()
+	ticket_node.position=at+Vector3(-.02,.70,0)
+	ticket_node.rotation.y=-.22
+	add_child(ticket_node)
+	var paper:=StandardMaterial3D.new()
+	paper.albedo_color=Color("#50868e")
+	paper.roughness=.96
+	var face:=mesh(_part(Vector3(.27,.009,.126)),Vector3.ZERO,"paper",Vector3.ZERO,ticket_node)
+	face.material_override=paper
+	for x in [-.045,.03,.082]:
+		mesh(_part(Vector3(.013,.002,.090)),Vector3(x,.006,0),"ink",Vector3.ZERO,ticket_node)
+	ticket_node.hide()
 
 func _dress_dispatch() -> void:
 	var at:=pos(DISPATCH)+Vector3(-1.140,1.37,.04)

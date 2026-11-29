@@ -89,6 +89,9 @@ var write_field: LineEdit
 var write_status: Label
 var written_text := ""
 var writing_solved := false
+var letter_found := false
+var ticket_found := false
+var letter_button: Button
 
 func _ready() -> void:
 	touch_mode = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
@@ -157,6 +160,16 @@ func _capture() -> void:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/ferry-writing.png")
+		write_field.text="M. Venn"
+		_check_writing()
+		depot.writing.finish_drawer_motion()
+		_lift_writing_letter()
+		depot.writing.letter_motion.custom_step(.54)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/ferry-letter-lift.png")
+		depot.writing.finish_letter_motion()
+		if mode==Mode.CASEFILE: _mode(Mode.WRITE)
 		_leave_writing()
 	player_pos=depot.pos(Vector2i(7,14))+Vector3(.73,0,-.28)
 	yaw=1.04
@@ -203,7 +216,10 @@ func _reset_round() -> void:
 	beacon_on=false
 	written_text=""
 	writing_solved=false
-	depot.writing.update_sheet("",false)
+	letter_found=false
+	ticket_found=false
+	depot.writing.reset_desk()
+	depot.ticket_node.hide()
 	dispatch_stage=0
 	depot.set_dispatch(0)
 	outcome=""
@@ -288,11 +304,14 @@ func _mode(value: Mode) -> void:
 			_button(actions,"BACK",func():_mode(Mode.PLAY),Vector2(120,45))
 		Mode.WIN:
 			var resolved := outcome!="outbound"
-			var recovered := outcome=="return_line"
-			_line(modal,("ENDING 03 / RETURN LINE" if recovered else "ENDING 02 / BEACON HOME") if resolved else "ENDING 01 / OUTBOUND",19,Color("#d4ad7e"))
-			_headline(modal,("ALL NAMES ACCOUNTED FOR" if recovered else "THE HARBOR ANSWERED") if resolved else "THE CLOCK MOVED",57,Color("#f3e9d2"))
+			var proved:=outcome=="paper_trail"
+			var recovered := outcome in ["return_line","paper_trail"]
+			var tag: String={"outbound":"ENDING 01 / OUTBOUND","home":"ENDING 02 / BEACON HOME","return_line":"ENDING 03 / RETURN LINE","paper_trail":"ENDING 04 / PAPER TRAIL"}[outcome]
+			_line(modal,tag,19,Color("#d4ad7e"))
+			_headline(modal,("THE TICKET SURVIVED" if proved else "ALL NAMES ACCOUNTED FOR") if recovered else ("THE HARBOR ANSWERED" if resolved else "THE CLOCK MOVED"),57,Color("#f3e9d2"))
 			var epilogue := "03:18. Two lights answered from the fog. Mara read forty-one names aloud. When the last passenger stepped ashore, the Watchman's footsteps stopped." if resolved else "03:18. The terminal slipped away behind the boat. From across the water, you heard the departure bell ring at 03:17 one more time."
 			if recovered: epilogue="03:19. Mara signed the line herself. You let the transmitter stay open until the last set of footsteps reached the quay. Back at the desk, the ink on line 42 was still wet."
+			if proved: epilogue="Mara placed the blue stub beside line 42. This time nobody could cross it out. As the shift ended, she left the unsent letter on the empty chair marked S. At 03:20 the watch bell finally fell silent."
 			_prose(modal,epilogue,24,Color("#d5e1d7"),640)
 			_line(modal,"TIME  /  %02d:%02d     CAUGHT  /  %d" % [int(attempt_time)/60,int(attempt_time)%60,catches],17,Color("#e8af77"))
 			_button(modal,"PLAY AGAIN",_start)
@@ -309,12 +328,13 @@ func _draw_case() -> void:
 	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation",8)
 	modal.add_child(tabs)
-	_button(tabs,("•  " if case_page==-1 else "")+"INDEX",func():_open_case(-1,case_return),Vector2(119,43))
+	_button(tabs,("•  " if case_page==-1 else "")+"INDEX",func():_open_case(-1,case_return),Vector2(99,43))
 	for i in CaseFile.TABS.size():
 		var tag: String=CaseFile.TABS[i]
 		var mark := "•  " if i==case_page else ""
-		_button(tabs,mark+tag,func():_open_case(i,case_return),Vector2(119,43))
-	_button(tabs,("•  " if case_page==3 else "")+"DISPATCH",func():_open_case(3,case_return),Vector2(119,43))
+		_button(tabs,mark+tag,func():_open_case(i,case_return),Vector2(99,43))
+	_button(tabs,("•  " if case_page==3 else "")+"DISPATCH",func():_open_case(3,case_return),Vector2(99,43))
+	_button(tabs,("•  " if case_page==4 else "")+"LETTER 42",func():_open_case(4,case_return),Vector2(99,43))
 	var frame:=PanelContainer.new()
 	frame.custom_minimum_size=Vector2(660,258)
 	var sheet:=_style(Color("#122729"),Color("#527069"))
@@ -342,11 +362,15 @@ func _draw_case() -> void:
 		_prose(page,CaseFile.DISPATCH_LOG[dispatch_stage],22,Color("#d7e2d9"),610)
 		if writing_solved: _prose(page,"Recovered slip: keep the return line open after the beacon is lit.",17,Color("#e2c28b"),610)
 		if dispatch_stage==1: _prose(page,"When the beacon answers, try the handset again.",19,Color("#b8d0c4"),610)
+	elif case_page==4:
+		_headline(page,CaseFile.SEALED_TITLE,35,Color("#e9d5ac"))
+		_prose(page,CaseFile.SEALED_TEXT if letter_found else "A sealed envelope is locked in the correction desk. Restore the missing name and check the drawer.",22,Color("#d7e2d9"),610)
+		if ticket_found: _prose(page,CaseFile.TICKET_TEXT,17,Color("#e2c28b"),610)
 	else:
 		_headline(page,CaseFile.TITLES[case_page] if evidence[case_page] else "UNRECOVERED DOCUMENT",35,Color("#e9d5ac"))
 		_prose(page,CaseFile.TEXT[case_page] if evidence[case_page] else CaseFile.LOCATIONS[case_page],22,Color("#d7e2d9"),610)
 	_line(modal,"%d / 3 DOCUMENTS RECOVERED" % evidence.count(true),16,Color("#b0cbbf"))
-	_button(modal,"BACK TO THE TERMINAL" if case_return==Mode.PLAY else "BACK TO PAUSE",func():_mode(case_return),Vector2(260,48))
+	_button(modal,"BACK TO THE DESK" if case_return==Mode.WRITE else ("BACK TO THE TERMINAL" if case_return==Mode.PLAY else "BACK TO PAUSE"),func():_mode(case_return),Vector2(260,48))
 
 func _start() -> void:
 	_reset_round()
@@ -602,6 +626,7 @@ func _find_target() -> void:
 		if not evidence[i]: best=_near("document",i,depot.pos(Depot.EVIDENCE[i]),best)
 	best=_near("radio",0,depot.pos(Depot.RADIO),best)
 	best=_near("write",0,depot.pos(Depot.WRITING),best)
+	if letter_found and not ticket_found: best=_near("ticket",0,depot.pos(Depot.RETURN_TICKET),best)
 	if broadcast: best=_near("dispatch",0,depot.pos(Depot.DISPATCH),best)
 	if archive_synced and not beacon_on and depot.gate.position.y>2.35:
 		best=_near("beacon",0,depot.pos(Depot.BEACON),best)
@@ -620,6 +645,12 @@ func _interact() -> void:
 	_find_target()
 	match target:
 		"write": _open_writing()
+		"ticket":
+			ticket_found=true
+			depot.ticket_node.hide()
+			_note("BLUE RETURN TICKET / Keep it for Mara when the return line answers.",8)
+			_cue(.98,-15)
+			_open_case(4,Mode.PLAY)
 		"tape":
 			tapes[target_index]=true
 			depot.tapes[target_index].hide()
@@ -681,7 +712,7 @@ func _interact() -> void:
 				_note("The pier is sealed. Restore the radio message first.",5)
 			elif code_entry==CODE:
 				if depot.gate.position.y>2.35:
-					outcome=("return_line" if dispatch_stage==2 else "home") if beacon_on else "outbound"
+					outcome=(("paper_trail" if ticket_found else "return_line") if dispatch_stage==2 else "home") if beacon_on else "outbound"
 					_mode(Mode.WIN)
 					_cue(1.48,-12)
 				else:
@@ -773,7 +804,7 @@ func _set_hud() -> void:
 		objective.text="ANSWER THE RETURN LINE  /  OR BOARD"
 	danger_text.text="HEARD" if chase>.55 else ""
 	_find_target()
-	var labels:={"tape":"TAKE LOG","write":"SIT AND WRITE","document":"READ DOCUMENT","beacon":"RESTORE BEACON","dispatch":("ANSWER RETURN CALL" if beacon_on else "LISTEN TO DISPATCH"),"battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
+	var labels:={"tape":"TAKE LOG","write":"SIT AND WRITE","ticket":"RECOVER RETURN TICKET","document":"READ DOCUMENT","beacon":"RESTORE BEACON","dispatch":("ANSWER RETURN CALL" if beacon_on else "LISTEN TO DISPATCH"),"battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
 	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
 	_touch_feedback()
 
@@ -942,6 +973,11 @@ func _build_writing_ui() -> void:
 	col.add_child(row)
 	_button(row,"CHECK NAME",_check_writing,Vector2(181,45))
 	_button(row,"STAND UP",_leave_writing,Vector2(181,45))
+	_button(col,"LIFT SEALED LETTER",_lift_writing_letter,Vector2(365,45))
+	letter_button=col.get_child(col.get_child_count()-1)
+	letter_button.hide()
+	depot.writing.drawer_opened.connect(_writing_drawer_open)
+	depot.writing.letter_lifted.connect(_read_writing_letter)
 	writing_ui.hide()
 
 func _open_writing() -> void:
@@ -952,13 +988,14 @@ func _open_writing() -> void:
 	torch.hide()
 	write_field.text=written_text
 	write_field.caret_column=written_text.length()
-	write_status.text="Check the drawer below." if writing_solved else "Your writing appears on the sheet as you type."
+	letter_button.visible=depot.writing.has_letter
+	write_status.text=("Check the drawer below." if not letter_found else "The letter has been filed in your case notes.") if writing_solved else "Your writing appears on the sheet as you type."
 	if not touch_mode and DisplayServer.get_name()!="headless":
 		write_field.grab_focus()
 
 func _write_content(value: String) -> void:
 	written_text=value.left(48)
-	depot.writing.update_sheet(written_text,writing_solved)
+	depot.writing.update_sheet(written_text,writing_solved,true)
 
 func _check_writing() -> void:
 	if mode!=Mode.WRITE: return
@@ -970,11 +1007,28 @@ func _check_writing() -> void:
 		var fresh:=not writing_solved
 		writing_solved=true
 		depot.writing.update_sheet(written_text,true)
-		write_status.text="The drawer opens. Note: answer the handset again after restoring the beacon."
+		write_status.text="The latch releases. Look inside the drawer."
 		if fresh: _cue(1.13,-16)
 	else:
 		write_status.text="That name does not match the manifest. Your writing is still on the paper."
 	write_field.release_focus()
+
+func _writing_drawer_open() -> void:
+	letter_button.visible=true
+	if mode==Mode.WRITE:
+		write_status.text="There is a sealed envelope inside."
+		_cue(.71,-22)
+
+func _lift_writing_letter() -> void:
+	if mode!=Mode.WRITE or not depot.writing.lift_letter(): return
+	letter_button.hide()
+	write_status.text="The seal is still intact."
+	_cue(1.18,-23)
+
+func _read_writing_letter() -> void:
+	letter_found=true
+	depot.ticket_node.show()
+	if mode==Mode.WRITE: _open_case(4,Mode.WRITE)
 
 func _leave_writing() -> void:
 	if mode!=Mode.WRITE: return
@@ -984,7 +1038,7 @@ func _leave_writing() -> void:
 	camera.fov=71
 	_camera(1.0)
 	_mode(Mode.PLAY)
-	if writing_solved: _note("CORRECTION SLIP / Keep the return line open after the beacon is lit.",6)
+	if letter_found and not ticket_found: _note("UNSENT LETTER / Check the maintenance tray in the pump room.",6)
 
 func _build_opening_ui() -> void:
 	opening_ui=Control.new()
@@ -1055,7 +1109,7 @@ func _build_title() -> void:
 	guide_band.size=Vector2(284,1)
 	_pin(guide_band,Control.PRESET_BOTTOM_LEFT,Vector2(80,-67))
 	_pin(guide,Control.PRESET_BOTTOM_LEFT,Vector2(80,-40))
-	var edition:=_line(menu,"INK EDITION   /   1.8.0",15,Color("#b3c9bb"))
+	var edition:=_line(menu,"PAPER TRAIL   /   1.9.0",15,Color("#b3c9bb"))
 	_pin(edition,Control.PRESET_BOTTOM_RIGHT,Vector2(-45,-40))
 
 func _pin(a:Control,b:int,c:Vector2) -> void:

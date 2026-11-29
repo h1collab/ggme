@@ -32,6 +32,8 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check Pillow==11.3.0
           python3 tools/fetch_ferry_actor.py
+      - name: Fetch the CC0 desk with its separate drawers and photo maps
+        run: python3 tools/fetch_ferry_desk.py
       - name: Fetch and verify the pinned SIL OFL handwriting font
         run: |
           curl --fail --location --retry 3 -o ferry/fonts/LXGWWenKaiLite-Regular.ttf             https://github.com/lxgw/LxgwWenKai-Lite/releases/download/v1.530/LXGWWenKaiLite-Regular.ttf
@@ -57,7 +59,9 @@ jobs:
       - name: Test landscape controls, puzzle and ending
         run: |
           godot --headless --path . --import
-          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script ferry/smoke.gd -- --touch --require-real
+          set -o pipefail
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script ferry/smoke.gd -- --touch --require-real 2>&1 | tee /tmp/ferry-smoke.log
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/ferry-smoke.log
       - name: Configure signing and export
         run: |
           mkdir -p "$HOME/.config/godot" build
@@ -91,6 +95,7 @@ jobs:
           test -s /tmp/ferry-controls.png
           test -s /tmp/ferry-case-file.png
           test -s /tmp/ferry-writing.png
+          test -s /tmp/ferry-letter-lift.png
           test -s /tmp/ferry-material-closeup.png
           test -s /tmp/ferry-radio.png
           test -s /tmp/ferry-watchman.png
@@ -111,6 +116,7 @@ jobs:
             /tmp/ferry-controls.png
             /tmp/ferry-case-file.png
             /tmp/ferry-writing.png
+            /tmp/ferry-letter-lift.png
             /tmp/ferry-material-closeup.png
             /tmp/ferry-radio.png
             /tmp/ferry-watchman.png
