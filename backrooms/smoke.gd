@@ -48,6 +48,8 @@ func run() -> void:
 	game._intro(8.40)
 	check(game.state==Game.State.PLAY and game.zone==0 and game.intro_arms.is_empty(),"Gameplay follows opening")
 	check(game.saved_stage==0,"Level 0 saved")
+	check(game.world.materials[0].get_shader_parameter("surface")==0 and game.world.materials[1].get_shader_parameter("surface")==1,"Lobby uses separate wallpaper and carpet materials")
+	check(game.world.materials[9].get_shader_parameter("surface")==6 and game.world.zero_lamps.size()>15,"Lobby tubes use the scene's blackout-aware lamp material")
 	var hints:=game.hints
 	check(hints.visible and hints.mode==2 and hints.corner.visible and not hints.action.visible,"Gameplay is clean until an object is usable")
 	var keycap:=hints.corner.get_child(0) as Control
@@ -87,6 +89,7 @@ func run() -> void:
 	for i in 120: game._play_tick(Vector2.ZERO,false,1./60.)
 	check(event.waves==5 and event.face.visible and event.intensity>.65 and event.burn==0.,"Five groups go dark before the smiler appears")
 	check(game.world.breaker_env.ambient_light_energy<.035,"Level 0 loses its ambient and baked lighting")
+	check(float(game.world.materials[9].get_shader_parameter("breaker_clock"))>=2.24,"New tube faces follow the original blackout timing")
 	walk(Vector2(19.0,18),false)
 	var view:=game.get_viewport().get_visible_rect().size
 	var one:=InputEventScreenTouch.new();one.index=8;one.pressed=true;one.position=view*Vector2(.71,.65)
@@ -137,6 +140,12 @@ func run() -> void:
 	game._transit(1.5)
 	verify_loading()
 	check(game.zone==1 and game.saved_stage==1,"Level ! checkpoint")
+	check(game.world.materials[16].get_shader_parameter("surface")==7 and game.world.materials[17].get_shader_parameter("surface")==8,"Emergency corridor uses distinct brushed metal and glass materials")
+	check(game.world.materials[18].get_shader_parameter("surface")==9,"Emergency lamp lenses have the red emissive finish")
+	var doors:=0
+	for child in game.world.get_children():
+		if child is MultiMeshInstance3D and child.multimesh.mesh.material==game.world.materials[16]: doors+=child.multimesh.instance_count
+	check(doors>150,"Door frames, cart rails and conduits have actual batched geometry")
 	for cart in World.COURSE:
 		check(not game.world.walkable(cart),"Medical cart must block movement")
 		check(game.world.walkable(Vector2(-signf(cart.x)*1.40,cart.y)),"Medical cart needs running gap")

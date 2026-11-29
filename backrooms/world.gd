@@ -86,8 +86,8 @@ func _init(level: int) -> void:
 func _palette() -> void:
 	var sets := {
 		-1:["909784","5d655b","a7a899","8b9188","676d67","384046","bbc9c4","d8e1ba","747e6e"],
-		0:["b59c50","82754d","c1b489","978357","8e845f","574b35","b5ac7a","ffecb0","61543a"],
-		1:["a18d85","6d5c5a","75716a","6d5d59","7d6865","432f31","a62f33","ff5343","605450"],
+		0:["c2ab6c","847452","b9ae91","978357","8e845f","635239","b5ac7a","fff5d3","6d634f"],
+		1:["a18d85","6d5c5a","87807a","90837b","847a74","4f4946","a62f33","ff6954","55524c"],
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
 	}
@@ -113,6 +113,17 @@ func _palette() -> void:
 	materials[11]=_flat(Color("771b16"),true)
 	materials[12]=_flat(Color("53bd86"),true)
 	materials[13]=_flat(Color("e9af52"),true)
+	if zone in [0,1]:
+		materials[14]=_flat(Color("a29980" if zone==0 else "645b51"))
+		materials[15]=_flat(Color("494438" if zone==0 else "232321"))
+	if zone==1:
+		for definition in [[16,"68615b",7],[17,"35322f",8],[18,"ffa390",9]]:
+			var mat:=ShaderMaterial.new()
+			mat.shader=SURFACE
+			mat.set_shader_parameter("tint",Color(definition[1]))
+			mat.set_shader_parameter("zone",1)
+			mat.set_shader_parameter("surface",definition[2])
+			materials[definition[0]]=mat
 
 func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -129,12 +140,12 @@ func _env() -> void:
 	e.background_mode=Environment.BG_COLOR
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
-	e.ambient_light_energy=[.60,.54,.52,.54][index] if index>=0 else .68
+	e.ambient_light_color=Color(["ebddba","b95d55","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
+	e.ambient_light_energy=[.49,.42,.52,.54][index] if index>=0 else .68
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
-	e.fog_density=[.018,.031,.022,.005][index] if index>=0 else .004
+	e.fog_density=[.012,.024,.022,.005][index] if index>=0 else .004
 	if zone==3:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
@@ -204,12 +215,28 @@ func _label(at: Vector3, words: String, width: float, h: float, rot: float=0.0, 
 
 func _tube(x: float,z: float,y: float, long: bool=false, red: bool=false) -> void:
 	var s := Vector3(1.7,.10,.47) if not long else Vector3(.46,.11,1.83)
-	_box(Vector3(x,y,z),s,5)
-	var face:=s-Vector3(.15,.04,.15)
-	_box(Vector3(x,y-.067,z),face,11 if red else 9)
-	for side in [-1,1]:
-		if long: _box(Vector3(x+side*s.x*.275,y-.105,z),Vector3(.028,.025,s.z*.83),8)
-		else: _box(Vector3(x,y-.105,z+side*s.z*.275),Vector3(s.x*.83,.025,.028),8)
+	if zone==0 or red: s=Vector3(1.7,.112,.47) if not long else Vector3(.52,.128,1.86)
+	_box(Vector3(x,y,z),s,16 if red else 5)
+	if zone==0 or red:
+		var open_face:=Vector3(s.x-.064,.025,s.z-.064)
+		_box(Vector3(x,y-.068,z),open_face,15)
+		for side in [-1.,1.]:
+			var across:=Vector3(side*s.x*.212,0,0) if long else Vector3(0,0,side*s.z*.212)
+			var bulb:=Vector3(.106,.031,s.z*.81) if long else Vector3(s.x*.81,.031,.106)
+			_box(Vector3(x,y-.083,z)+across,bulb,18 if red else 9)
+			# Metal end plates contain the tubes and cover the gap to the ceiling grid.
+			var fore:=Vector3(0,0,side*s.z*.447) if long else Vector3(side*s.x*.447,0,0)
+			var end:=Vector3(s.x*.93,.043,.051) if long else Vector3(.051,.043,s.z*.93)
+			_box(Vector3(x,y-.078,z)+fore,end,14)
+		if red:
+			for k in [-2,-1,0,1,2]:
+				_box(Vector3(x,y-.103,z+k*.252),Vector3(s.x,.014,.024),16)
+	else:
+		var face:=s-Vector3(.15,.04,.15)
+		_box(Vector3(x,y-.067,z),face,9)
+		for side in [-1,1]:
+			if long: _box(Vector3(x+side*s.x*.275,y-.105,z),Vector3(.028,.025,s.z*.83),8)
+			else: _box(Vector3(x,y-.105,z+side*s.z*.275),Vector3(s.x*.83,.025,.028),8)
 
 func _light(pos: Vector3,c: Color, energy: float, reach: float) -> void:
 	var l := OmniLight3D.new()
@@ -234,7 +261,7 @@ func blackout_lights(clock: float) -> void:
 		light.light_energy=record.energy*gain
 		light.visible=gain>.002
 	var dimmed:=smoothstep(.13,2.24,clock)
-	breaker_env.ambient_light_energy=lerpf(.60,.019,dimmed)
+	breaker_env.ambient_light_energy=lerpf(.49,.019,dimmed)
 	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
 
 func _office() -> void:
@@ -275,12 +302,14 @@ func _grid(layout: Array) -> void:
 					var thick:=Vector3(.22,h,6.18) if d.x else Vector3(6.18,h,.22)
 					_box(Vector3(edge.x,h/2,edge.y),thick,0 if zone==0 else 3,true)
 					_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
-					if zone==0 and (x+y)%4==0:
-						_box(Vector3(edge.x-d.x*.13,.36,edge.y-d.y*.13),Vector3(.20,.16,.20),8)
+					if zone==0 and (x*9+y*5+absi(d.x))%5==0:
+						_lobby_outlet(edge,d)
+					if zone==0 and (x*11+y*7+absi(d.y))%13==1:
+						_lobby_vent(edge,d,h)
 			if zone==0:
 				if (x+y*2)%7!=1:
 					_tube(p.x,p.y,h-.085,(x+y)%3!=0)
-					if ch!="." or (x*3+y)%4==0: _light(Vector3(p.x,h-.36,p.y),Color("ffedb0"),.58,6.4)
+					if ch!="." or (x*2+y)%3==0: _light(Vector3(p.x,h-.28,p.y),Color("fff2c9"),.82,6.7)
 				if ch=="." and (x*7+y*3)%17==0: _stub(p,h)
 			else:
 				if (x+y*2)%4!=1:
@@ -306,6 +335,23 @@ func _grid(layout: Array) -> void:
 	if zone==2:
 		_report(center(Vector2i(9,1)))
 		_entity()
+
+func _lobby_outlet(edge:Vector2,d:Vector2i)->void:
+	var loc:=Vector3(edge.x-d.x*.125,.348,edge.y-d.y*.125)
+	var widths:=Vector3(.023,.154,.087) if d.x else Vector3(.087,.154,.023)
+	_box(loc,widths,14)
+	for y in [.027,-.027]:
+		for a in [-.014,.014]:
+			var across:=Vector3(0,y,a) if d.x else Vector3(a,y,0)
+			var face:=Vector3(-d.x*.014,0,-d.y*.014)
+			_box(loc+across+face,Vector3(.008,.020,.009),15)
+
+func _lobby_vent(edge:Vector2,d:Vector2i,h:float)->void:
+	var loc:=Vector3(edge.x-d.x*.126,h-.32,edge.y-d.y*.126)
+	var sizes:=Vector3(.046,.23,.53) if d.x else Vector3(.53,.23,.046)
+	_box(loc,sizes,14)
+	for j in 5:
+		_box(loc+Vector3(-d.x*.025,-.066+j*.033,-d.y*.025),Vector3(.012,.010,.435) if d.x else Vector3(.435,.010,.012),15)
 
 func _stub(p: Vector2,h: float) -> void:
 	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)
@@ -495,23 +541,42 @@ func _hall() -> void:
 		_box(Vector3(s*2.60,1.56,61),Vector3(.22,3.15,133),3,true)
 		_box(Vector3(s*2.45,.11,61),Vector3(.11,.22,133),5)
 		_box(Vector3(s*2.45,.93,61),Vector3(.15,.12,133),8)
+		_box(Vector3(s*2.41,2.75,61),Vector3(.084,.079,133),16)
+		_box(Vector3(s*2.43,2.86,61),Vector3(.043,.038,133),17)
+		for x in range(1,126,4):
+			_box(Vector3(s*2.41,2.75,float(x)),Vector3(.12,.128,.064),14)
+		for z in range(8,123,16):
+			_box(Vector3(s*2.337,2.47,z),Vector3(.098,.29,.27),17)
+			_box(Vector3(s*2.280,2.445,z+.045),Vector3(.035,.059,.038),6)
 		for iz in range(3,127,7):
 			var z:=float(iz)
-			_box(Vector3(s*2.43,1.14,z),Vector3(.15,2.28,1.35),5)
-			_box(Vector3(s*2.32,1.69,z),Vector3(.085,.32,.72),10)
-			_box(Vector3(s*2.26,1.0,z+.48),Vector3(.13,.063,.15),6)
+			_box(Vector3(s*2.424,1.123,z),Vector3(.145,2.25,1.28),17)
+			for edge in [-1.,1.]:
+				_box(Vector3(s*2.374,1.15,z+edge*.677),Vector3(.105,2.31,.095),16)
+			_box(Vector3(s*2.374,2.274,z),Vector3(.104,.102,1.43),16)
+			_box(Vector3(s*2.343,1.63,z+.07),Vector3(.038,.41,.66),16)
+			_box(Vector3(s*2.315,1.63,z+.07),Vector3(.029,.30,.56),15)
+			_box(Vector3(s*2.297,1.701,z+.07),Vector3(.008,.018,.51),17)
+			_box(Vector3(s*2.320,.29,z),Vector3(.038,.29,1.10),16)
+			_box(Vector3(s*2.312,1.01,z+.45),Vector3(.039,.18,.088),16)
+			_box(Vector3(s*2.271,1.036,z+.402),Vector3(.098,.036,.148),14)
+			for h in [.32,1.49,2.05]: _box(Vector3(s*2.330,h,z-.595),Vector3(.055,.112,.054),16)
 			if iz%3==1: _label(Vector3(s*2.36,2.36,z),"WARD %02d"%iz,.96,.20,-s*PI/2,"dfb8ad","2a1b1c")
 	_box(Vector3(0,1.53,-5.42),Vector3(5.3,3.06,.25),3,true)
 	_box(Vector3(0,1.53,127.4),Vector3(5.3,3.06,.25),3,true)
 	for i in range(4,126,6):
 		var z:=float(i)
 		_tube(0,z,2.96,true,true)
-		if i<36 or i%4==0: _light(Vector3(0,2.68,z),Color("fd3f2a"),1.04,7.4)
+		_light(Vector3(0,2.62,z),Color("ff543c"),1.12 if i%4==0 else .73,7.1)
 		for s in [-1,1]:
 			_box(Vector3(s*.24,.003,z+2.45),Vector3(.10,.013,1.42),6)
 	for spot in COURSE:
 		_box(Vector3(spot.x,.68,spot.y),Vector3(2.24,1.28,.92),5,true)
-		_box(Vector3(spot.x,1.31,spot.y),Vector3(2.27,.10,.97),8)
+		_box(Vector3(spot.x,1.31,spot.y),Vector3(2.27,.10,.97),16)
+		for side in [-1.,1.]:
+			_box(Vector3(spot.x,.68,spot.y+side*.468),Vector3(2.18,.08,.034),17)
+			_box(Vector3(spot.x,.43,spot.y+side*.468),Vector3(2.18,.056,.034),17)
+			_box(Vector3(spot.x,.96,spot.y+side*.484),Vector3(.43,.055,.043),14)
 		for xo in [-.87,.87]:
 			for zo in [-.36,.36]: _box(Vector3(spot.x+xo,.19,spot.y+zo),Vector3(.22,.26,.22),10)
 		for j in 5:
