@@ -1,5 +1,6 @@
 extends Node3D
 
+const Title=preload("res://backrooms/title_front.gd")
 const Survey=preload("res://backrooms/survey_map.gd")
 const Loading = preload("res://backrooms/loading_board.gd")
 const Hints = preload("res://backrooms/pc_hints.gd")
@@ -112,7 +113,7 @@ var selected_music:=true
 var intro_radio:=false
 var intro_foot:=0
 var archive_ui: ArchiveUI
-var signal_label: Label
+var title_front:Title
 var objective_plate: Panel
 var cue_label: Label
 var chapter_plate: Label
@@ -368,26 +369,21 @@ func _mode(m: int) -> void:
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE]
-	signal_label.visible=state==State.TITLE
-	archive_ui.mode(0 if state==State.TITLE else (1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1)))
+	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE]
+	if state!=State.TITLE: title_front.hide()
+	archive_ui.mode(1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if state==State.TITLE: modal.offset_right=-ui.size.x*.39
 	dim.color=Color(0,0,0,0)
 	for c in core.get_children():
 		core.remove_child(c); c.queue_free()
 	match state:
 		State.TITLE:
-			shade.color=Color(.055,.053,.031,.14)
-			_text("ZORIX   /   FIELD ARCHIVE",22,GOLD)
-			_text("BACKROOMS",104,PAPER,HEAD)
-			_text("BELOW ZERO",54,GOLD,HEAD)
-			_text("01   /   THE SERVICE FLOOR",27,PAPER)
-			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_menu_continue,true)
-			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",func():_request_loading(-1,_begin))
-			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",func():_request_loading(FIELD_ZONE,_field_shortcut))
-			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
-			_text("DRAG LEFT TO MOVE    SWIPE RIGHT TO LOOK" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
+			shade.color=Color(.061,.046,.020,.16)
+			_title_camera()
+			title_front.show_home(
+				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"audio":selected_music,"reduced":reduced},
+				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":func():_request_loading(FIELD_ZONE,_field_shortcut),"new":func():_request_loading(-1,_begin),"audio":_toggle_audio_option,"motion":_toggle_camera_option},
+				display_touch)
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
 		State.PAUSE:
@@ -415,6 +411,22 @@ func _mode(m: int) -> void:
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state!=State.MAP: survey.hide()
 	if state==State.PLAY: _refresh()
+
+func _toggle_audio_option()->void:
+	selected_music=not selected_music
+	sound.mute(not selected_music)
+	_save()
+
+func _toggle_camera_option()->void:
+	reduced=not reduced
+	_save()
+
+func _title_camera()->void:
+	var drift:=0. if reduced else sin(age*.19)
+	cam.fov=69.
+	cam.position=Vector3(26.15+drift*.18,1.57,43.35+drift*.17)
+	cam.rotation=Vector3(-.043,-1.34+drift*.028,0.)
+	torch.hide()
 
 func _survey_here()->Dictionary:
 	if not explored.has(zone): explored[zone]={}
@@ -562,8 +574,7 @@ func _interface() -> void:
 	energy=_bar(hud,Vector2(.5,1),Rect2(-85,-22,170,6),Color("d6c089"))
 	shade=ColorRect.new();_fill(shade,ui)
 	archive_ui=ArchiveUI.new();_fill(archive_ui,ui)
-	signal_label=_label_at(ui,Vector2(1,0),Rect2(-224,54,151,40),19,GOLD)
-	signal_label.text="REC  /  23:47"
+	title_front=Title.new();_fill(title_front,ui)
 	modal=CenterContainer.new();_fill(modal,ui)
 	core=VBoxContainer.new();modal.add_child(core)
 	core.add_theme_constant_override("separation",7)
@@ -643,6 +654,7 @@ func _notification(what: int) -> void:
 			if state in [State.PLAY,State.MAP]: _mode(State.PAUSE)
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
+			State.TITLE: title_front.go_back()
 			State.MAP: _close_survey()
 			State.PLAY: _mode(State.PAUSE)
 			State.PAUSE,State.READING: _mode(State.PLAY)
@@ -666,6 +678,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode==KEY_ESCAPE:
 			match state:
+				State.TITLE: title_front.go_back()
 				State.PLAY: _mode(State.PAUSE)
 				State.PAUSE,State.READING: _mode(State.PLAY)
 				State.ARCHIVE: _mode(archive_from)
@@ -756,11 +769,7 @@ func _process(dt: float) -> void:
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
 	match state:
-		State.TITLE:
-			cam.position=Vector3(24.1,1.61,18.1)
-			cam.rotation=Vector3(-.014,-1.11+(0. if reduced else sin(age*.225)*.06),0)
-			torch.hide()
-			modal.offset_right=-ui.size.x*.39
+		State.TITLE: _title_camera()
 		State.INTRO: _intro(state_time)
 		State.CHASE_INTRO: _chase_intro_tick(state_time)
 		State.TRANSIT: _transit(state_time)

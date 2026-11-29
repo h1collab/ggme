@@ -24,7 +24,7 @@ func run() -> void:
 	game.set_physics_process(false);game.set_process(false)
 	await process_frame
 	check(game.state==Game.State.TITLE,"Boot must show the title")
-	check(game.archive_ui.visible and game.archive_ui.design==0,"Title has the field-recording layout")
+	check(game.title_front.visible and not game.archive_ui.visible,"Title has the field-recording layout")
 	check(game.display_touch,"Landscape touch mode did not activate")
 	check(not game.hints.visible,"Menu has no gameplay hints")
 	for arg in OS.get_cmdline_user_args():
@@ -37,11 +37,21 @@ func run() -> void:
 			var current:=World.Layout.grid(spec[0],spec[1],variant)
 			check(current!=last and current==World.Layout.grid(spec[0],spec[1],variant),"Successive runs change layout while Continue is stable")
 			last=current
-	var menu_entry:Button
-	for child in game.core.get_children():
-		if child is Button and child.text=="START RECORDING": menu_entry=child
-	check(menu_entry!=null,"Fresh title has a public Start Recording button")
-	menu_entry.pressed.emit()
+	var front:=game.title_front
+	var menu_entry:=front.primary
+	check(menu_entry.visible and menu_entry.text=="START RECORDING" and front.actions["new"].text=="PLAY LEVEL 94","Fresh title prioritizes starting and keeps shortcut available")
+	check(front.primary.get_global_rect().size.y>=44. and front.primary.get_global_rect().position.y>=0.,"Primary title target has mobile-readable sizing")
+	front.actions["settings"].pressed.emit()
+	check(front.page==front.OPTIONS and front.visible and front.actions.has("camera"),"Title opens audio and motion options")
+	front.actions["audio"].pressed.emit()
+	check(not game.selected_music and game.sound.quiet,"Sound setting applies immediately")
+	front.actions["audio"].pressed.emit()
+	front.actions["camera"].pressed.emit()
+	check(game.reduced,"Reduced motion can be enabled before entering")
+	front.actions["camera"].pressed.emit()
+	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(front.page==front.NORMAL and not game.reduced and game.selected_music,"Android Back returns from settings")
+	front.primary.pressed.emit()
 	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR" and game.loading.IMAGES.has(game.loading.image_id),"Loading screen announces the destination and displays one archive still")
 	await verify_loading()
 	check(game.state==Game.State.INTRO,"Menu loading delivers its requested prologue")
@@ -181,6 +191,12 @@ func run() -> void:
 	check(event.dismissed and not event.face.visible and game.zero_cleared,"Sustained beam removes the smiler")
 	check(game.world.breaker_env.ambient_light_energy>.40,"Ceiling circuits restore after encounter")
 	game._title()
+	check(game.title_front.primary.text=="CONTINUE" and game.title_front.actions.has("new"),"Existing recording gets Continue on the new title")
+	var checkpoint:=game.saved_stage
+	game.title_front.actions["new"].pressed.emit()
+	check(game.title_front.page==game.title_front.CONFIRM and game.saved_stage==checkpoint,"Opening new recording confirmation does not change current checkpoint")
+	game.title_front.actions["back"].pressed.emit()
+	check(game.title_front.page==game.title_front.NORMAL and game.saved_stage==checkpoint,"Cancel keeps recording")
 	game._load_save()
 	game._continue()
 	check(game.world.zero_event.dismissed and not game.world.zero_event.triggered and game.zero_cleared,"Resuming saved Level 0 does not replay the encounter")
@@ -579,7 +595,7 @@ func _depths_smoke() -> void:
 	await verify_loading()
 	check(game.zone==Depths.POOL and game.saved_stage==37 and game.state==Game.State.PLAY,"Completed Level 94 saves from the old game can continue into the new levels")
 	game._title()
-	for control in game.core.get_children():
+	for control in game.title_front.actions.values():
 		if control is Button: check("OTHER MODES" not in control.text and "TREASURE" not in control.text,"Treasure mode is absent from the title")
 
 func _depth_use(kind:String,id:int=-9) -> void:
