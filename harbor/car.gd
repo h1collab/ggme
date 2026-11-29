@@ -7,6 +7,9 @@ var body := Node3D.new()
 func construct(source: Node3D, color: Color, hero: bool) -> void:
 	city = source
 	add_child(body)
+	if hero and city.place_asset(body,"coupe",Vector3.ZERO,Vector3(1.85,1.39,4.12)):
+		_hero_lighting()
+		return
 	var finish: StandardMaterial3D = city.make_mat(color,0.24,0.62)
 	finish.clearcoat_enabled = true
 	finish.clearcoat = 0.82
@@ -51,20 +54,23 @@ func construct(source: Node3D, color: Color, hero: bool) -> void:
 		for x in [-1,1]:
 			boxy(Vector3(x*0.53,0.94,1.82),Vector3(0.081,0.20,0.125),dark)
 		boxy(Vector3(0,0.29,1.99),Vector3(1.39,0.06,0.21),glow["teal"])
-		var under := OmniLight3D.new()
-		under.position = Vector3(0,0.35,0.44)
-		under.light_color = Color("#61ecd8")
-		under.light_energy = 0.77
-		under.omni_range = 3.4
-		add_child(under)
-		var front := SpotLight3D.new()
-		front.position = Vector3(0,0.72,-1.93)
-		front.rotation_degrees.x = -6
-		front.light_color = Color("#d8edff")
-		front.light_energy = 2.1
-		front.spot_range = 23
-		front.spot_angle = 30
-		add_child(front)
+		_hero_lighting()
+
+func _hero_lighting() -> void:
+	var under := OmniLight3D.new()
+	under.position = Vector3(0,0.32,0.44)
+	under.light_color = Color("#61ecd8")
+	under.light_energy = 0.87
+	under.omni_range = 3.4
+	add_child(under)
+	var front := SpotLight3D.new()
+	front.position = Vector3(0,0.72,-1.96)
+	front.rotation_degrees.x = -6
+	front.light_color = Color("#d8edff")
+	front.light_energy = 2.1
+	front.spot_range = 23
+	front.spot_angle = 30
+	add_child(front)
 
 func boxy(p: Vector3, s: Vector3, mat: Material) -> void:
 	var b := BoxMesh.new()

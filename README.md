@@ -15,7 +15,7 @@
 
 Android 横屏提供触控按钮：**JOB** 接单、**CAR** 上下车、**ESC** 取消任务；方向、加速、刹车、漂移和氮气可以多指同时按。电脑版可加 `-- --touch` 检查触控界面。
 
-三条任务依次解锁、循环可重玩。剩余时间和漂移带来额外奖励；积分和各路线的最佳时间保存在本机。建议在路口之前减速，出弯再用氮气。城市、车辆、材质、游戏图标及声音都是程序化生成或本项目编写的，没有使用 GTA 素材。
+三条任务依次解锁、循环可重玩。剩余时间和漂移带来额外奖励；积分和各路线的最佳时间保存在本机。建议在路口之前减速，出弯再用氮气。城市、材质、游戏图标及声音为这个项目制作。玩家跑车、街灯和港口集装箱来自 Sketchfab，见 [模型署名](harbor/SKETCHFAB_CREDITS.md)；没有使用 GTA 素材。
 
 ## 运行和测试
 
@@ -33,7 +33,7 @@ godot --path . --rendering-method gl_compatibility
 
 ### Android
 
-本分支的 GitHub Actions 会运行测试、生成画面预览，并尝试导出 Android APK。成功后在该次运行的 **Artifacts** 中下载。
+本分支的 GitHub Actions 只在下载步骤读取已有的仓库 Secret `SKETCHFAB_TOKEN`（也支持 `SKETCHFAB_OAUTH_ACCESS_TOKEN`）。CI 从 Sketchfab 官方 API 获取三件授权模型，检查它们确实出现在场景中，然后生成截图及 APK。成功后在该次运行的 **Artifacts** 中下载。游戏本身不联网、不含密钥。只想在本地运行时不用下载模型，会显示原先的程序化占位模型。
 
 安装与 Godot 版本匹配的 Android 导出模板及 Android SDK、Java 17 后，用本分支的 Android 预设导出：
 

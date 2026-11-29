@@ -1,2 +1,6 @@
 .godot/
 build/
+
+# Downloaded only on the authorized build runner.
+harbor/imported/
+__pycache__/

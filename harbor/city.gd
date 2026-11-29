@@ -2,6 +2,9 @@ extends Node3D
 
 const ROAD := [-120, -60, 0, 60, 120]
 const LIMIT := 138.0
+const Models = preload("res://harbor/model_kit.gd")
+var model_kit := Models.new()
+var imported_counts := {"coupe":0,"lamp":0,"container":0}
 var obstacles: Array[Rect2] = []
 var districts: Array[Rect2] = []
 var district_names: Array[String] = []
@@ -11,6 +14,7 @@ var rng := RandomNumberGenerator.new()
 
 func build() -> void:
 	rng.seed = 93042
+	model_kit.load_models()
 	_setup_light()
 	_paint()
 	box_at(Vector3(0,-0.50,0), Vector3(280,1,280), "road")
@@ -251,13 +255,15 @@ func shipping(c: Vector3, no: int) -> void:
 	for i in range(4):
 		var at := c+Vector3(-13.4+i*9.0,1.80,8.9)
 		var key := "cargo"+str((i+no)%4)
-		box_at(at,Vector3(7,2.8,5.4),key)
-		for rib in range(-5,6):
-			box_at(at+Vector3(rib*0.59,0,2.71),Vector3(0.065,2.58,0.062),"rail")
-		box_at(at+Vector3(0,1.44,0),Vector3(7.05,0.09,5.45),"steel")
+		if not place_asset(self,"container",at-Vector3.UP*1.40,Vector3(7,2.8,5.4)):
+			box_at(at,Vector3(7,2.8,5.4),key)
+			for rib in range(-5,6):
+				box_at(at+Vector3(rib*0.59,0,2.71),Vector3(0.065,2.58,0.062),"rail")
+			box_at(at+Vector3(0,1.44,0),Vector3(7.05,0.09,5.45),"steel")
 		solid(at,Vector3(7,3,5.4))
 		if (i+no)%3 == 0:
-			box_at(at+Vector3(0,2.82,0),Vector3(6.94,2.8,5.35),"cargo"+str((i+no+1)%4))
+			if not place_asset(self,"container",at+Vector3.UP*1.42,Vector3(6.94,2.8,5.35)):
+				box_at(at+Vector3(0,2.82,0),Vector3(6.94,2.8,5.35),"cargo"+str((i+no+1)%4))
 	label(c+Vector3(0,4.7,-3.1),"PORTO  /  0"+str(no+1),colors("blue"),0.029)
 
 func tree(pos: Vector3, s: float) -> void:
@@ -271,9 +277,10 @@ func colors(key: String) -> Color:
 
 func lamp(pos: Vector3, cool: bool) -> void:
 	var tone := "teal" if cool else "amber"
-	box_at(pos+Vector3.UP*2.81,Vector3(0.11,5.62,0.11),"steel")
-	box_at(pos+Vector3(0.51,5.55,0),Vector3(1.05,0.1,0.1),"steel")
-	box_at(pos+Vector3(0.95,5.46,0),Vector3(0.43,0.16,0.34),tone)
+	if not place_asset(self,"lamp",pos+Vector3.UP*0.26,Vector3(1.0,5.25,1.0)):
+		box_at(pos+Vector3.UP*2.81,Vector3(0.11,5.62,0.11),"steel")
+		box_at(pos+Vector3(0.51,5.55,0),Vector3(1.05,0.1,0.1),"steel")
+		box_at(pos+Vector3(0.95,5.46,0),Vector3(0.43,0.16,0.34),tone)
 	if (absf(pos.x) < 75 and absf(pos.z) < 51) or (cool and absf(pos.z) < 50):
 		var light := OmniLight3D.new()
 		light.position = pos+Vector3(0.95,5.15,0)
@@ -363,3 +370,13 @@ func blocked(at: Vector3, radius: float) -> bool:
 		if rect.grow(radius).has_point(pt):
 			return true
 	return false
+
+
+func place_asset(parent: Node3D, slot: String, at: Vector3, size: Vector3) -> bool:
+	var result := model_kit.place(slot,size)
+	if result == null:
+		return false
+	result.position = at
+	parent.add_child(result)
+	imported_counts[slot] += 1
+	return true

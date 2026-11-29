@@ -1,0 +1,11 @@
+# NEON HARBOR model credits
+
+These assets are downloaded at build time from Sketchfab. Each is licensed under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+Sources and modification notes are also available in the game (C / INFO).
+
+| Model | Creator | Adaptation |
+| --- | --- | --- |
+| [Low-Poly Sports Car Free](https://sketchfab.com/3d-models/low-poly-sports-car-free-2b23201839fb43049454f431752073bb) | [donnichols](https://sketchfab.com/donnichols) | Resized, reoriented and lit for the player vehicle. |
+| [Street lamp (low poly)](https://sketchfab.com/3d-models/street-lamp-low-poly-17e2bc2ec7de42d08d98e3a6c886a8b2) | [pinokio21](https://sketchfab.com/pinokio21) | Resized and lit for the streets. |
+| [Free Low Poly Cargo Container Box](https://sketchfab.com/3d-models/free-low-poly-cargo-container-box-game-ready-50e5be656edc49439e0f00ebf33bec7b) | [wErTT](https://sketchfab.com/wErTT) | Preview camera removed; resized and reoriented for the docks. |

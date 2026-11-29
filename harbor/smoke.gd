@@ -23,6 +23,9 @@ func _test() -> void:
 	await scene_changed
 	var g := current_scene as Node3D
 	g.set_physics_process(false)
+	if "--require-sketchfab" in OS.get_cmdline_user_args():
+		for slot in ["coupe", "lamp", "container"]:
+			check(int(g.city.imported_counts[slot]) > 0, "real Sketchfab model rendered in slot " + slot)
 	check(g.city.obstacles.size() > 45 and g.traffic.size() == 8,"production entry point builds the city and moving traffic")
 	check(g.city.blocked(Vector3(19,0,-102),0.33),"building collision geometry")
 	check(not g.city.blocked(Vector3(-4,0,-30),1),"avenue is drivable")
@@ -79,6 +82,10 @@ func _test() -> void:
 	await process_frame
 	var job: Control = g.touch_buttons["USE"]
 	var point := job.get_global_rect().get_center()
+	key(KEY_C,g)
+	check(g.credits.visible,"model credits opens")
+	key(KEY_C,g)
+	check(not g.credits.visible,"model credits closes")
 	check(g._touch_key(point)=="USE","touch location maps to JOB")
 	var touch := InputEventScreenTouch.new()
 	touch.position = point

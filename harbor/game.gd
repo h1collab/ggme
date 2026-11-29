@@ -29,6 +29,7 @@ var charge_line: Label
 var action_line: Label
 var toast_line: Label
 var touch_ui: Control
+var credits: Panel
 var engine: AudioStreamPlayer
 var beep: AudioStreamPlayer
 var car_velocity := Vector3.ZERO
@@ -335,6 +336,7 @@ func _input(event: InputEvent) -> void:
 					_message("CONTRACT CANCELLED  /  Free roam",3)
 				else:
 					_message("FREE ROAM  /  E starts the next contract",2.5)
+			KEY_C: _toggle_credits()
 			KEY_M:
 				engine.stream_paused = not engine.stream_paused
 				beep.volume_db = -80 if engine.stream_paused else -16
@@ -356,6 +358,7 @@ func _touch_key(pos: Vector2) -> String:
 
 func _touch_once(pos: Vector2) -> void:
 	match _touch_key(pos):
+		"INFO": _toggle_credits()
 		"USE": _interact()
 		"EXIT": _switch_driver()
 		"RETRY":
@@ -374,6 +377,8 @@ func _touch_hold(name: String) -> bool:
 	return false
 
 func _physics_process(dt: float) -> void:
+	if credits.visible:
+		return
 	clock += dt
 	hit_cd = maxf(0,hit_cd-dt)
 	var input := Input.get_vector("move_left","move_right","move_forward","move_back")
@@ -583,7 +588,7 @@ func _make_hud() -> void:
 	toast_line.position += Vector2(-310,-107)
 	toast_line.custom_minimum_size.x = 620
 	toast_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var help := _text(screen,Vector2.ZERO,"WASD  Drive/Walk    SPACE  Drift    SHIFT  Nitro/Run    E  Job    F  Enter/Exit    R  Restart    M  Audio",14,soft)
+	var help := _text(screen,Vector2.ZERO,"WASD  Drive/Walk    SPACE  Drift    SHIFT  Nitro/Run    E  Job    F  Enter/Exit    R  Restart    M  Audio    C  Credits",14,soft)
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	help.position += Vector2(25,-33)
 	touch_ui = Control.new()
@@ -596,6 +601,7 @@ func _make_hud() -> void:
 		["DRIFT","DRIFT",Vector2(22,-196),false],["BOOST","NITRO",Vector2(108,-196),false],
 		["USE","JOB",Vector2(-105,-296),true],["EXIT","CAR",Vector2(-192,-296),true],
 		["RETRY","ESC",Vector2(-279,-296),true],
+		["INFO","INFO",Vector2(-107,-376),true],
 	]:
 		var key := _panel(touch_ui,Vector2.ZERO,Vector2(78,65),Color(0.06,0.13,0.22,0.75),border)
 		key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if entry[3] else Control.PRESET_BOTTOM_LEFT,Control.PRESET_MODE_KEEP_SIZE)
@@ -607,3 +613,35 @@ func _make_hud() -> void:
 		touch_buttons[entry[0]] = key
 	if DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args():
 		help.hide()
+	_make_credits()
+
+func _make_credits() -> void:
+	credits = _panel(screen,Vector2.ZERO,Vector2(740,325),Color("#102139"),Color("#5796a7"))
+	credits.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	_text(credits,Vector2(24,19),"3D MODEL CREDITS",25,Color("#fff1dc"))
+	_text(credits,Vector2(24,57),"Sketchfab  ·  Creative Commons Attribution 4.0  ·  C / INFO to close",16,Color("#a7d8de"))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://harbor/sketchfab.json"))
+	if data is Array:
+		for i in range(data.size()):
+			var item: Dictionary = data[i]
+			if int(city.imported_counts.get(item["slot"],0)) == 0:
+				continue
+			var row := Button.new()
+			row.position = Vector2(24,93+i*59)
+			row.size = Vector2(692,36)
+			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			row.text = str(item["label"])+"  /  @"+str(item["author"])
+			row.pressed.connect(func() -> void: OS.shell_open(str(item["url"])))
+			credits.add_child(row)
+			_text(credits,Vector2(27,128+i*59),str(item["changes"]),13,Color("#b0c3db"))
+	if city.imported_counts.values().all(func(value: int) -> bool: return value == 0):
+		_text(credits,Vector2(24,109),"Local preview: this build has no downloaded Sketchfab assets.",17,Color("#b0c3db"))
+	var license := Button.new()
+	license.text = "Read CC BY 4.0"
+	license.position = Vector2(24,279)
+	license.pressed.connect(func() -> void: OS.shell_open("https://creativecommons.org/licenses/by/4.0/"))
+	credits.add_child(license)
+	credits.hide()
+
+func _toggle_credits() -> void:
+	credits.visible = not credits.visible
