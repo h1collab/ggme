@@ -1,6 +1,6 @@
 extends Node3D
 
-const Rail = preload("res://backrooms/control_rail.gd")
+const Hints = preload("res://backrooms/pc_hints.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Future = preload("res://backrooms/future94.gd")
 const VHS = preload("res://backrooms/vhs94.gdshader")
@@ -34,7 +34,6 @@ var future: Future
 var future_filter: ColorRect
 var future_stamp: Label
 var future_rec: Label
-var future_exit: Button
 var future_caption: Label
 var future_chapter:=-1
 var world: World
@@ -70,6 +69,16 @@ var reduced:=false
 var display_touch:=false
 var movement_id:=-1
 var look_id:=-1
+var second_look_id:=-1
+var look_origin:=Vector2.ZERO
+var second_origin:=Vector2.ZERO
+var right_since:=0
+var second_since:=0
+var right_dragged:=false
+var right_blocked:=false
+var second_dragged:=false
+var sprint_intent:=0.
+var prompt_ready:=false
 var movement_origin:=Vector2.ZERO
 var movement:=Vector2.ZERO
 var transition_label:=""
@@ -90,7 +99,7 @@ var signal_label: Label
 var objective_plate: Panel
 var cue_label: Label
 var chapter_plate: Label
-var rail: Rail
+var hints: Hints
 var progress_label: Label
 
 var ui: Control
@@ -99,19 +108,15 @@ var shade: ColorRect
 var modal: CenterContainer
 var core: VBoxContainer
 var objective: Label
-var callout: Label
 var subtitle: Label
 var marker: Label
 var chapter: Label
 var progress: ProgressBar
 var energy: ProgressBar
 var dim: ColorRect
-var use_button: Button
-var light_button: Button
 var room_stamp: Label
 var in_bedroom:=false
 var room_time:=0.
-var run_button: Button
 
 func _ready() -> void:
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
@@ -272,16 +277,15 @@ func _mode(m: int) -> void:
 	var playable:=state==State.PLAY
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
-	rail.apply_mode(3 if state==State.FUTURE else (2 if display_touch and state in [State.LIFT,State.INTRO] else (1 if playable and display_touch else 0)))
-	_layout_caption()
+	hints.apply_mode(4 if state==State.FUTURE else (3 if state in [State.LIFT,State.INTRO] else ((2 if display_touch else 1) if playable else 0)))
+	prompt_ready=false
 	room_stamp.visible=playable and in_bedroom
 	for element in [future_filter,future_stamp,future_rec,future_caption]:
 		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
 	progress.visible=playable and zone==1
 	progress_label.visible=playable and zone==1
-	energy.visible=playable and zone!=1 and not display_touch
-	callout.visible=playable and not display_touch
+	energy.visible=playable and zone!=1 and stamina<.995
 	marker.visible=playable
 	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT]
 	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
@@ -306,13 +310,17 @@ func _mode(m: int) -> void:
 			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",_begin)
 			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",_field_shortcut)
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
-			_text("MOVE: LEFT STICK    LOOK: RIGHT SWIPE" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
+			_text("DRAG LEFT TO MOVE    SWIPE RIGHT TO LOOK" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
 		State.INTRO,State.TRANSIT,State.LIFT:
 			shade.color=Color(0,0,0,0)
 		State.PAUSE:
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
-			if display_touch: _text("LEFT THUMB TO MOVE   /   RIGHT SWIPE TO LOOK",20,PAPER)
+			if display_touch:
+				_text("DRAG LEFT TO MOVE   /   SWIPE RIGHT TO LOOK",20,PAPER)
+				_text("TAP THE E PROMPT TO USE   /   PUSH LEFT FARTHER TO SPRINT",19,PAPER)
+				_text("TWO-FINGER TAP ON THE RIGHT: FLASHLIGHT",19,PAPER)
+			else: _text("WASD  MOVE     SHIFT  SPRINT     E  USE     F  LIGHT     ESC  PAUSE",20,PAPER)
 			_button("RESUME",func():_mode(State.PLAY),true)
 			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
@@ -442,7 +450,6 @@ func _interface() -> void:
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	subtitle_box=_panel(Color(0,0,0,0),Color(0,0,0,0),14)
 	subtitle.add_theme_stylebox_override("normal",subtitle_box)
-	callout=_label_at(hud,Vector2(.5,.62),Rect2(-318,-18,636,46),26,PAPER)
 	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-11,20,22),26,PAPER)
 	marker.text="·"
 	progress=_bar(hud,Vector2(.5,0),Rect2(-147,91,294,7),Color("f38e68"))
@@ -466,16 +473,8 @@ func _interface() -> void:
 	future_rec.text="▶  PLAY     SP"
 	future_caption=_label_at(ui,Vector2(.59,1),Rect2(-155,-124,490,66),24,Color.WHITE)
 	future_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	rail=Rail.new()
-	_fill(rail,ui)
-	use_button=rail.use_key;run_button=rail.run_key;light_button=rail.light_key;future_exit=rail.film_key
-	use_button.pressed.connect(_interact)
-	run_button.pressed.connect(_toggle_run)
-	light_button.pressed.connect(_toggle_light)
-	rail.pause_key.pressed.connect(func():_mode(State.PAUSE))
-	future_exit.pressed.connect(_film_action)
-	if display_touch: future_exit.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	rail.resized.connect(_layout_caption)
+	hints=Hints.new()
+	_fill(hints,ui)
 
 	ui.move_child(dim,-1)
 
@@ -498,26 +497,22 @@ func _bar(parent: Control,a: Vector2,r: Rect2,c: Color) -> ProgressBar:
 	b.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(b);return b
 
 func _reset_touch() -> void:
-	movement_id=-1;look_id=-1;movement=Vector2.ZERO
-	if is_instance_valid(rail): rail.draw_thumb(Vector2.ZERO)
+	movement_id=-1;look_id=-1;second_look_id=-1
+	movement=Vector2.ZERO;sprint_intent=0.
+	right_dragged=false;right_blocked=false;second_dragged=false
 
-func _layout_caption()->void:
-	if not is_instance_valid(rail): return
-	var rise:=0.
-	if rail.mode==1: rise=Rail.HEIGHT+rail.inset.z-11.
-	elif rail.mode==2: rise=Rail.FILM_HEIGHT+rail.inset.z-9.
-	subtitle.offset_top=-112-rise;subtitle.offset_bottom=-38-rise
-	if rail.mode==3:
-		var lower:=Rail.FILM_HEIGHT+rail.inset.z
-		future_stamp.offset_top=-158-lower;future_stamp.offset_bottom=-30-lower
-		future_caption.offset_top=-124-lower;future_caption.offset_bottom=-58-lower
-		future_stamp.offset_left=46.+rail.inset.x
-		future_stamp.offset_right=501.+rail.inset.x
+func _pace_touch(dt:float)->void:
+	if zone==1:
+		sprint_touch=true
+		return
+	if not display_touch or movement_id<0 or movement.length()<.79:
+		sprint_intent=0.;sprint_touch=false
+	elif movement.length()>.94:
+		sprint_intent+=dt
+		if sprint_intent>=.17: sprint_touch=true
 
-func _toggle_run()->void:
-	if state!=State.PLAY: return
-	sprint_touch=not sprint_touch
-	_refresh()
+func _light_available()->bool:
+	return zone in [0,2,Depths.POOL,Depths.COURT]
 
 func _film_action()->void:
 	match state:
@@ -540,10 +535,10 @@ func _input(event: InputEvent) -> void:
 				State.FUTURE: _stop_future()
 			return
 		if state==State.PLAY:
-			if event.physical_keycode==KEY_E: _interact()
-			if event.physical_keycode==KEY_F: _toggle_light()
+			if event.physical_keycode==KEY_E and prompt_ready: _interact()
+			if event.physical_keycode==KEY_F and _light_available(): _toggle_light()
 	if state in [State.INTRO,State.LIFT,State.FUTURE]:
-		if event is InputEventScreenTouch and event.pressed and not event.canceled and rail.mode>=2 and future_exit.get_global_rect().has_point(event.position):
+		if ((event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)) and hints.corner_hit(event.position):
 			_film_action()
 			get_viewport().set_input_as_handled()
 		return
@@ -551,36 +546,58 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		_look(event.relative,.00235)
 	if not display_touch: return
-	var view:=get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
-		if event.pressed and not event.canceled:
-			var b:=rail.hit_key(event.position)
-			if b!=null:
-				if not b.disabled:
-					rail.tap_feedback(b)
-					b.pressed.emit()
-			else:
-				var over_rail:=rail.play_area_contains(event.position)
-				if event.position.x<view.x*.47 and movement_id<0 and (not over_rail or rail.stick.get_global_rect().grow(14).has_point(event.position)):
-					movement_id=event.index
-					movement_origin=event.position
-				elif look_id<0 and event.position.x>=view.x*.47 and not over_rail:
-					look_id=event.index
-		else:
-			if event.index==movement_id:
-				movement_id=-1;movement=Vector2.ZERO;rail.draw_thumb(movement)
-			if event.index==look_id: look_id=-1
+		_touch_event(event)
 		get_viewport().set_input_as_handled()
 	if event is InputEventScreenDrag:
-		if event.index==movement_id:
-			var raw:Vector2=(event.position-movement_origin)/67.
-			var distance:=raw.length()
-			var blend:=clampf((distance-.115)/.885,0.,1.)
-			movement=raw.normalized()*(blend*.67+blend*blend*.33)
-			rail.draw_thumb(movement)
-		if event.index==look_id:
-			_look(event.relative.limit_length(215.),.0041)
+		_touch_drag(event)
 		get_viewport().set_input_as_handled()
+
+func _touch_event(event:InputEventScreenTouch)->void:
+	var now:=Time.get_ticks_msec()
+	if event.pressed and not event.canceled:
+		if hints.corner_hit(event.position):
+			_mode(State.PAUSE)
+			return
+		var width:=get_viewport().get_visible_rect().size.x
+		if event.position.x<width*.47 and not hints.action_hit(event.position):
+			if movement_id<0:
+				movement_id=event.index
+				movement_origin=event.position
+			return
+		if look_id<0 and second_look_id<0:
+			look_id=event.index;look_origin=event.position;right_since=now
+			right_dragged=false;right_blocked=false;second_dragged=false
+		elif look_id>=0 and second_look_id<0 and event.index!=look_id:
+			second_look_id=event.index;second_origin=event.position;second_since=now
+			right_blocked=true;second_dragged=false
+		return
+	if event.index==movement_id:
+		movement_id=-1;movement=Vector2.ZERO;sprint_intent=0.
+		if zone!=1: sprint_touch=false
+		return
+	if event.index!=look_id and event.index!=second_look_id: return
+	var both:=look_id>=0 and second_look_id>=0
+	var release_diff:=event.position.distance_to(look_origin if event.index==look_id else second_origin)
+	if both and not event.canceled and not right_dragged and not second_dragged and release_diff<24. and now-right_since<320 and now-second_since<255 and _light_available():
+		_toggle_light()
+	elif not both and not event.canceled and event.index==look_id and not right_blocked and not right_dragged and release_diff<22. and now-right_since<275 and prompt_ready:
+		_interact()
+	if event.index==look_id: look_id=-1
+	if event.index==second_look_id: second_look_id=-1
+
+func _touch_drag(event:InputEventScreenDrag)->void:
+	if event.index==movement_id:
+		var raw:Vector2=(event.position-movement_origin)/67.
+		var distance:=raw.length()
+		var blend:=clampf((distance-.115)/.885,0.,1.)
+		movement=raw.normalized()*(blend*.67+blend*blend*.33)
+	elif event.index==second_look_id:
+		if event.position.distance_to(second_origin)>17.: second_dragged=true
+	elif event.index==look_id:
+		if event.position.distance_to(look_origin)>13.: right_dragged=true
+		if right_dragged and second_look_id<0:
+			_look(event.relative.limit_length(215.),.0041)
 
 func _look(d: Vector2,f: float) -> void:
 	yaw=wrapf(yaw-d.x*f,-PI,PI)
@@ -606,6 +623,7 @@ func _process(dt: float) -> void:
 		State.LIFT: _lift_tick(state_time)
 		State.FUTURE: _future_tick(state_time)
 		State.PLAY:
+			hints.assist(state_time,zone==0 and not world.zero_event.triggered)
 			if arrival_fade>0.:
 				arrival_fade=maxf(0.,arrival_fade-dt)
 				dim.color=Color(.02,.05,.06,arrival_fade)
@@ -630,6 +648,7 @@ func _process(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if state!=State.PLAY: return
 	grace=maxf(0,grace-dt)
+	_pace_touch(dt)
 	var key:=Vector2(
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))
@@ -852,13 +871,14 @@ func _refresh() -> void:
 	elif zone==FIELD_ZONE:
 		objective.text=("TUNE RELAYS  /  %d OF 3"%count) if count<3 else "REACH BROADCAST STATION"
 	elif zone==0:
-		objective.text=("AIM THE FLASHLIGHT" if torch_on else ("TURN ON FLASHLIGHT" if display_touch else "F  /  TURN ON FLASHLIGHT")) if world.zero_event.triggered and not world.zero_event.dismissed else (("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN")
+		objective.text=("AIM THE FLASHLIGHT" if torch_on else ("TWO-FINGER TAP FOR LIGHT" if display_touch else "F  /  TURN ON FLASHLIGHT")) if world.zero_event.triggered and not world.zero_event.dismissed else (("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN")
 	else:
 		objective.text=("POWER BREAKERS  /  %d OF 3"%count) if count<3 else "TAKE LIFT 01"
 	chapter.text="LEVEL 94   /   MOTION" if zone==FIELD_ZONE else STAGES[zone].code+"   /   "+STAGES[zone].name
 	progress_label.text="%03d M   /   STEEL DOOR"%maxi(0,ceili(124.55-position2.y))
 	progress.value=clampf(position2.y/124.55,0,1)
 	energy.value=stamina
+	energy.visible=zone!=1 and stamina<.995
 	var item:=_near() if zone!=1 else {}
 	var prompt:=""
 	if not item.is_empty():
@@ -871,12 +891,11 @@ func _refresh() -> void:
 		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
 		elif item.kind=="task" and not collected[item.i]: prompt="RESET BREAKER"
-	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
-	_refresh_keys(prompt if zone!=1 else "")
+	_set_prompt(prompt if zone!=1 else "")
 
-func _refresh_keys(prompt:String)->void:
-	if not display_touch: return
-	rail.update_keys(prompt,sprint_touch,torch_on,zone in [0,2,Depths.POOL,Depths.COURT],stamina,zone!=1)
+func _set_prompt(value:String)->void:
+	prompt_ready=not value.is_empty()
+	hints.set_action(value)
 
 func _note(msg: String,t: float) -> void:
 	subtitle.text=msg;note_timer=t
@@ -1062,6 +1081,7 @@ func _refresh_depths()->void:
 	else:
 		objective.text="ANSWER WINDOWS   /   %d OF 3"%depth_progress if depth_progress<3 else "REACH THE SERVICE DOOR"
 	energy.value=stamina
+	energy.visible=zone!=1 and stamina<.995
 	var item:=_near()
 	var prompt:=""
 	if not item.is_empty():
@@ -1072,8 +1092,7 @@ func _refresh_depths()->void:
 			"court_log": prompt="READ DIRECTORY"
 			"window": prompt="CALL WINDOW %02d"%(item.i+1) if depth_progress<3 else ""
 			"court_exit": prompt="CHECK SERVICE DOOR" if depth_progress<3 else "ENTER SERVICE DOOR"
-	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
-	_refresh_keys(prompt)
+	_set_prompt(prompt)
 
 func _start_future() -> void:
 	if state!=State.PLAY or zone!=FIELD_ZONE: return
