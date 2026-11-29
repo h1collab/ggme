@@ -1,5 +1,6 @@
 extends Node3D
 
+const Rail = preload("res://backrooms/control_rail.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Future = preload("res://backrooms/future94.gd")
 const VHS = preload("res://backrooms/vhs94.gdshader")
@@ -89,7 +90,7 @@ var signal_label: Label
 var objective_plate: Panel
 var cue_label: Label
 var chapter_plate: Label
-var action_plate: Label
+var rail: Rail
 var progress_label: Label
 
 var ui: Control
@@ -105,16 +106,12 @@ var chapter: Label
 var progress: ProgressBar
 var energy: ProgressBar
 var dim: ColorRect
-var controls: Control
 var use_button: Button
 var light_button: Button
 var room_stamp: Label
 var in_bedroom:=false
 var room_time:=0.
 var run_button: Button
-var skip: Label
-var joy_center: Control
-var joy_dot: Control
 
 func _ready() -> void:
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
@@ -275,19 +272,17 @@ func _mode(m: int) -> void:
 	var playable:=state==State.PLAY
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
-	controls.visible=playable and display_touch
+	rail.apply_mode(3 if state==State.FUTURE else (2 if display_touch and state in [State.LIFT,State.INTRO] else (1 if playable and display_touch else 0)))
+	_layout_caption()
 	room_stamp.visible=playable and in_bedroom
-	for element in [future_filter,future_stamp,future_rec,future_exit,future_caption]:
+	for element in [future_filter,future_stamp,future_rec,future_caption]:
 		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
 	progress.visible=playable and zone==1
 	progress_label.visible=playable and zone==1
-	energy.visible=playable and zone!=1
+	energy.visible=playable and zone!=1 and not display_touch
 	callout.visible=playable and not display_touch
-	action_plate.visible=false
 	marker.visible=playable
-	skip.visible=state in [State.INTRO,State.LIFT]
-	skip.text="SKIP" if display_touch else "ESC TO SKIP"
 	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT]
 	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
 	shade.visible=state not in [State.PLAY,State.FUTURE]
@@ -317,6 +312,7 @@ func _mode(m: int) -> void:
 		State.PAUSE:
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
+			if display_touch: _text("LEFT THUMB TO MOVE   /   RIGHT SWIPE TO LOOK",20,PAPER)
 			_button("RESUME",func():_mode(State.PLAY),true)
 			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
@@ -440,8 +436,6 @@ func _interface() -> void:
 	chapter.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	objective=_label_at(objective_plate,Vector2.ZERO,Rect2(14,47,330,43),25,PAPER)
 	objective.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	skip=_label_at(hud,Vector2(1,0),Rect2(-188,24,155,55),24,PAPER)
-	skip.add_theme_stylebox_override("normal",_panel(Color(.055,.075,.047,.89),GOLD))
 	chapter_plate=_label_at(hud,Vector2(0,0),Rect2(32,25,260,50),21,GOLD)
 	chapter_plate.add_theme_stylebox_override("normal",_panel(Color(.055,.075,.047,.86),Color("786840")))
 	subtitle=_label_at(hud,Vector2(.5,1),Rect2(-352,-112,704,74),27,PAPER)
@@ -449,8 +443,6 @@ func _interface() -> void:
 	subtitle_box=_panel(Color(0,0,0,0),Color(0,0,0,0),14)
 	subtitle.add_theme_stylebox_override("normal",subtitle_box)
 	callout=_label_at(hud,Vector2(.5,.62),Rect2(-318,-18,636,46),26,PAPER)
-	action_plate=_label_at(hud,Vector2(1,1),Rect2(-322,-268,288,48),24,PAPER)
-	action_plate.add_theme_stylebox_override("normal",_panel(Color(.047,.067,.045,.90),Color("9c8150"),6))
 	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-11,20,22),26,PAPER)
 	marker.text="·"
 	progress=_bar(hud,Vector2(.5,0),Rect2(-147,91,294,7),Color("f38e68"))
@@ -464,13 +456,6 @@ func _interface() -> void:
 	core=VBoxContainer.new();modal.add_child(core)
 	core.add_theme_constant_override("separation",7)
 	dim=ColorRect.new();_fill(dim,ui)
-	controls=Control.new();_fill(controls,hud)
-	joy_center=_circle(controls,Vector2(0,1),Rect2(44,-202,160,160),Color(.05,.08,.06,.50),Color(.68,.71,.60,.54))
-	joy_dot=_circle(joy_center,Vector2(.5,.5),Rect2(-28,-28,56,56),Color(.53,.56,.42,.76),Color(.74,.75,.60,.88))
-	use_button=_touch_button("USE",Vector2(1,1),Rect2(-165,-206,131,65),_interact)
-	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-284,-116,110,65),func():sprint_touch=not sprint_touch)
-	light_button=_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
-	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
 	future_filter=ColorRect.new();_fill(future_filter,ui)
 	var filter_mat:=ShaderMaterial.new();filter_mat.shader=VHS;future_filter.material=filter_mat
 	future_stamp=_label_at(ui,Vector2(0,1),Rect2(46,-158,455,128),48,Color.WHITE)
@@ -481,12 +466,17 @@ func _interface() -> void:
 	future_rec.text="▶  PLAY     SP"
 	future_caption=_label_at(ui,Vector2(.59,1),Rect2(-155,-124,490,66),24,Color.WHITE)
 	future_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	future_exit=_btn("STOP TAPE",Vector2(158,53))
-	ui.add_child(future_exit)
-	future_exit.anchor_left=1.;future_exit.anchor_right=1.
-	future_exit.offset_left=-197;future_exit.offset_right=-39
-	future_exit.offset_top=50;future_exit.offset_bottom=103
-	future_exit.pressed.connect(_stop_future)
+	rail=Rail.new()
+	_fill(rail,ui)
+	use_button=rail.use_key;run_button=rail.run_key;light_button=rail.light_key;future_exit=rail.film_key
+	use_button.pressed.connect(_interact)
+	run_button.pressed.connect(_toggle_run)
+	light_button.pressed.connect(_toggle_light)
+	rail.pause_key.pressed.connect(func():_mode(State.PAUSE))
+	future_exit.pressed.connect(_film_action)
+	if display_touch: future_exit.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	rail.resized.connect(_layout_caption)
+
 	ui.move_child(dim,-1)
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
@@ -507,35 +497,36 @@ func _bar(parent: Control,a: Vector2,r: Rect2,c: Color) -> ProgressBar:
 	var fill:=StyleBoxFlat.new();fill.bg_color=c;b.add_theme_stylebox_override("fill",fill)
 	b.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(b);return b
 
-func _circle(parent: Control,a: Vector2,r: Rect2,c: Color,edge: Color) -> Control:
-	var p:=Panel.new();p.anchor_left=a.x;p.anchor_right=a.x;p.anchor_top=a.y;p.anchor_bottom=a.y
-	p.offset_left=r.position.x;p.offset_top=r.position.y;p.offset_right=r.end.x;p.offset_bottom=r.end.y
-	var box:=StyleBoxFlat.new();box.bg_color=c;box.border_color=edge
-	box.set_corner_radius_all(100);box.set_border_width_all(2)
-	p.add_theme_stylebox_override("panel",box);p.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	parent.add_child(p);return p
-
-func _touch_button(s: String,a: Vector2,r: Rect2,f: Callable) -> Button:
-	var b:=_btn(s,Vector2.ZERO)
-	b.anchor_left=a.x;b.anchor_right=a.x;b.anchor_top=a.y;b.anchor_bottom=a.y
-	b.offset_left=r.position.x;b.offset_top=r.position.y;b.offset_right=r.end.x;b.offset_bottom=r.end.y
-	controls.add_child(b)
-	b.add_theme_font_size_override("font_size",24)
-	b.pressed.connect(f)
-	return b
-
 func _reset_touch() -> void:
 	movement_id=-1;look_id=-1;movement=Vector2.ZERO
-	if is_instance_valid(joy_dot): _move_dot(Vector2.ZERO)
+	if is_instance_valid(rail): rail.draw_thumb(Vector2.ZERO)
 
-func _move_dot(d: Vector2) -> void:
-	joy_dot.offset_left=-28+d.x;joy_dot.offset_top=-28+d.y
-	joy_dot.offset_right=28+d.x;joy_dot.offset_bottom=28+d.y
+func _layout_caption()->void:
+	if not is_instance_valid(rail): return
+	var rise:=0.
+	if rail.mode==1: rise=Rail.HEIGHT+rail.inset.z-11.
+	elif rail.mode==2: rise=Rail.FILM_HEIGHT+rail.inset.z-9.
+	subtitle.offset_top=-112-rise;subtitle.offset_bottom=-38-rise
+	if rail.mode==3:
+		var lower:=Rail.FILM_HEIGHT+rail.inset.z
+		future_stamp.offset_top=-158-lower;future_stamp.offset_bottom=-30-lower
+		future_caption.offset_top=-124-lower;future_caption.offset_bottom=-58-lower
+		future_stamp.offset_left=46.+rail.inset.x
+		future_stamp.offset_right=501.+rail.inset.x
 
-func _button_at(p: Vector2) -> Button:
-	for c in controls.get_children():
-		if c is Button and c.visible and c.get_global_rect().has_point(p): return c
-	return null
+func _toggle_run()->void:
+	if state!=State.PLAY: return
+	sprint_touch=not sprint_touch
+	_refresh()
+
+func _film_action()->void:
+	match state:
+		State.INTRO: _finish_intro()
+		State.LIFT: _finish_chapter()
+		State.FUTURE: _stop_future()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: _reset_touch()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -551,37 +542,44 @@ func _input(event: InputEvent) -> void:
 		if state==State.PLAY:
 			if event.physical_keycode==KEY_E: _interact()
 			if event.physical_keycode==KEY_F: _toggle_light()
-	if state in [State.INTRO,State.LIFT]:
-		if event is InputEventScreenTouch and event.pressed and skip.get_global_rect().has_point(event.position):
-			if state==State.LIFT: _finish_chapter()
-			else: _finish_intro()
+	if state in [State.INTRO,State.LIFT,State.FUTURE]:
+		if event is InputEventScreenTouch and event.pressed and not event.canceled and rail.mode>=2 and future_exit.get_global_rect().has_point(event.position):
+			_film_action()
+			get_viewport().set_input_as_handled()
 		return
 	if state!=State.PLAY: return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		_look(event.relative,.00235)
 	if not display_touch: return
-	var vw:=get_viewport().get_visible_rect().size
+	var view:=get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
-		if event.pressed:
-			var b:=_button_at(event.position)
+		if event.pressed and not event.canceled:
+			var b:=rail.hit_key(event.position)
 			if b!=null:
-				b.pressed.emit()
-			elif event.position.x<vw.x*.46 and movement_id<0:
-				movement_id=event.index
-				movement_origin=event.position
-			elif look_id<0 and event.position.x>=vw.x*.46:
-				look_id=event.index
+				if not b.disabled:
+					rail.tap_feedback(b)
+					b.pressed.emit()
+			else:
+				var over_rail:=rail.play_area_contains(event.position)
+				if event.position.x<view.x*.47 and movement_id<0 and (not over_rail or rail.stick.get_global_rect().grow(14).has_point(event.position)):
+					movement_id=event.index
+					movement_origin=event.position
+				elif look_id<0 and event.position.x>=view.x*.47 and not over_rail:
+					look_id=event.index
 		else:
 			if event.index==movement_id:
-				movement_id=-1;movement=Vector2.ZERO;_move_dot(Vector2.ZERO)
+				movement_id=-1;movement=Vector2.ZERO;rail.draw_thumb(movement)
 			if event.index==look_id: look_id=-1
 		get_viewport().set_input_as_handled()
 	if event is InputEventScreenDrag:
 		if event.index==movement_id:
-			movement=(event.position-movement_origin).limit_length(72.0)/72.0
-			if movement.length()<.13: movement=Vector2.ZERO
-			_move_dot(movement*49)
-		if event.index==look_id: _look(event.relative,.0041)
+			var raw:Vector2=(event.position-movement_origin)/67.
+			var distance:=raw.length()
+			var blend:=clampf((distance-.115)/.885,0.,1.)
+			movement=raw.normalized()*(blend*.67+blend*blend*.33)
+			rail.draw_thumb(movement)
+		if event.index==look_id:
+			_look(event.relative.limit_length(215.),.0041)
 		get_viewport().set_input_as_handled()
 
 func _look(d: Vector2,f: float) -> void:
@@ -591,7 +589,9 @@ func _look(d: Vector2,f: float) -> void:
 func _toggle_light() -> void:
 	torch_on=not torch_on
 	sound.cue(3)
-	if state==State.PLAY: _camera(.55)
+	if state==State.PLAY:
+		_camera(.55)
+		_refresh()
 
 func _process(dt: float) -> void:
 	age+=dt;state_time+=dt
@@ -872,12 +872,11 @@ func _refresh() -> void:
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
 		elif item.kind=="task" and not collected[item.i]: prompt="RESET BREAKER"
 	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
-	use_button.visible=display_touch and zone!=1 and not prompt.is_empty()
-	use_button.text="USE"
-	action_plate.text=prompt
-	action_plate.visible=use_button.visible
-	run_button.text="RUN ON" if sprint_touch else "RUN"
-	light_button.text="LIGHT ON" if zone in [0,2] and torch_on else "LIGHT"
+	_refresh_keys(prompt if zone!=1 else "")
+
+func _refresh_keys(prompt:String)->void:
+	if not display_touch: return
+	rail.update_keys(prompt,sprint_touch,torch_on,zone in [0,2,Depths.POOL,Depths.COURT],stamina,zone!=1)
 
 func _note(msg: String,t: float) -> void:
 	subtitle.text=msg;note_timer=t
@@ -1074,12 +1073,7 @@ func _refresh_depths()->void:
 			"window": prompt="CALL WINDOW %02d"%(item.i+1) if depth_progress<3 else ""
 			"court_exit": prompt="CHECK SERVICE DOOR" if depth_progress<3 else "ENTER SERVICE DOOR"
 	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
-	use_button.visible=display_touch and not prompt.is_empty()
-	use_button.text="USE"
-	action_plate.text=prompt
-	action_plate.visible=use_button.visible
-	run_button.text="RUN ON" if sprint_touch else "RUN"
-	light_button.text="LIGHT ON" if torch_on else "LIGHT"
+	_refresh_keys(prompt)
 
 func _start_future() -> void:
 	if state!=State.PLAY or zone!=FIELD_ZONE: return

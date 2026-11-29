@@ -26,6 +26,8 @@ func run() -> void:
 	check(game.state==Game.State.TITLE,"Boot must show the title")
 	check(game.archive_ui.visible and game.archive_ui.design==0,"Title has the field-recording layout")
 	check(game.display_touch,"Landscape touch mode did not activate")
+	check(not game.rail.visible,"Menu has no gameplay controls")
+
 	game._begin()
 	game._intro(1.1)
 	var ceiling_height:=game.cam.position.y
@@ -37,6 +39,34 @@ func run() -> void:
 	game._intro(8.40)
 	check(game.state==Game.State.PLAY and game.zone==0 and game.intro_arms.is_empty(),"Gameplay follows opening")
 	check(game.saved_stage==0,"Level 0 saved")
+	var rail:=game.rail
+	check(rail.visible and rail.play_panel.visible and not rail.film_panel.visible,"Fixed play strip, no film controls while playing")
+	check(game.use_button.disabled and game.use_button.visible and rail.context.text.begins_with("SLIDE LEFT"),"Inactive interaction retains the same place in the rail")
+	for key in [rail.use_key,rail.run_key,rail.light_key,rail.pause_key]:
+		var key_rect:Rect2=key.get_global_rect()
+		check(key.text.is_empty() and rail.glyphs[key].texture!=null and rail.play_panel.get_global_rect().encloses(key_rect),"Every game action uses original artwork and stays in the bottom strip")
+	var touch:=InputEventScreenTouch.new()
+	touch.index=21;touch.pressed=true;touch.position=rail.use_key.get_global_rect().get_center()
+	game._input(touch)
+	check(game.look_id==-1 and game.movement_id==-1,"Inactive action does not fall through to a camera swipe")
+	touch.index=22;touch.position=rail.run_key.get_global_rect().get_center()
+	game._input(touch)
+	check(game.sprint_touch and rail.leds[rail.run_key].color.r>.8,"Run toggles and has an immediate physical status light")
+	game._input(touch)
+	check(not game.sprint_touch,"Second tap returns to walking")
+	touch.index=23;touch.position=rail.pause_key.get_global_rect().get_center()
+	game._input(touch)
+	check(game.state==Game.State.PAUSE and not rail.visible,"Pause key opens pause menu and clears the dock")
+	game._mode(Game.State.PLAY)
+	# Verify that tiny deflection does not drift and the same finger keeps its independent role.
+	touch.index=24;touch.position=rail.stick.get_global_rect().get_center()
+	game._input(touch)
+	var jitter:=InputEventScreenDrag.new()
+	jitter.index=24;jitter.position=touch.position+Vector2(2,1);game._input(jitter)
+	check(game.movement_id==24 and game.movement==Vector2.ZERO,"Joystick tap and tiny motion are inside the dead zone")
+	touch.canceled=true;touch.pressed=false;game._input(touch)
+	check(game.movement_id==-1 and game.movement==Vector2.ZERO,"Cancelled touch cannot leave a stuck stick")
+
 	var m:=InputEventScreenTouch.new();m.index=2;m.pressed=true;m.position=Vector2(100,270);game._input(m)
 	var s:=InputEventScreenTouch.new();s.index=4;s.pressed=true;s.position=Vector2(700,200);game._input(s)
 	var d:=InputEventScreenDrag.new();d.index=2;d.position=Vector2(100,208);game._input(d)
@@ -210,7 +240,7 @@ func run() -> void:
 	var before_tape:=game.position2
 	check(game._near().get("kind","")=="field_future","Second tape is playable at the opposite cabinet")
 	press_use()
-	check(game.state==Game.State.FUTURE and game.future_stamp.visible and not game.controls.visible,"Tape takes over camera and controls")
+	check(game.state==Game.State.FUTURE and game.future_stamp.visible and not game.rail.play_panel.visible,"Tape takes over camera and controls")
 	game._future_tick(3.)
 	var first_cam:=game.cam.position
 	check("03:17:45" in game.future_stamp.text and "MAR. 08 1991" in game.future_stamp.text,"Time appears in large white text for the following day")
@@ -219,7 +249,9 @@ func run() -> void:
 	game._future_tick(15.)
 	check(game.state==Game.State.PLAY and game.position2==before_tape and game.future==null and not game.future_stamp.visible,"Film finishes at the same player position and clears overlays")
 	press_use()
-	game.future_exit.pressed.emit()
+	check(game.rail.mode==3 and game.rail.film_panel.get_global_rect().encloses(game.future_exit.get_global_rect()),"Tape stop icon is docked")
+	var stop_touch:=InputEventScreenTouch.new();stop_touch.index=17;stop_touch.pressed=true
+	stop_touch.position=game.future_exit.get_global_rect().get_center();game._input(stop_touch)
 	check(game.state==Game.State.PLAY and game.position2==before_tape,"Tape can be replayed and stopped")
 
 	walk(house+Vector2(0.,.9),false)
@@ -395,5 +427,5 @@ func _depth_use(kind:String,id:int=-9) -> void:
 	var facing: Vector2=d-game.position2
 	game.yaw=atan2(-facing.x,-facing.y)
 	game._refresh()
-	check(game._near().get("at")==d and game.use_button.visible,"Physical touch interaction prompt reaches "+kind)
+	check(game._near().get("at")==d and game.use_button.visible and not game.use_button.disabled,"Physical touch interaction prompt reaches "+kind)
 	press_use()
