@@ -336,7 +336,7 @@ func _salvage() -> void:
 		for side in [-1.,1.]:
 			prop(box,Vector3(side*.282,.33,.229),Vector3(.052,.55,.021),6)
 		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"node":box,"taken":false})
-	var dock:=spawn+Vector2(2.,.65)
+	var dock:=spawn+Vector2(2.,1.24)
 	_box(Vector3(dock.x,.43,dock.y),Vector3(.93,.86,.78),5,true)
 	_box(Vector3(dock.x,.92,dock.y),Vector3(1.06,.14,.90),8)
 	_box(Vector3(dock.x,1.05,dock.y),Vector3(.54,.12,.34),12)

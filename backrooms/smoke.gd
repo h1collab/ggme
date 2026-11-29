@@ -344,6 +344,8 @@ func _salvage_smoke() -> void:
 				check(game.world.walkable(item.at+Vector2(-.78,0.)),"Each cache can be approached")
 			"deposit": dock=item
 			"extract": gate=item
+	for x in range(60,121,2):
+		check(game.world.walkable(Vector2(x*.10,game.world.spawn.y)),"Return dock does not block the main aisle")
 	check(loot.size()==8 and not dock.is_empty() and not gate.is_empty(),"Eight loot caches, return dock and exit")
 	_hunt_touch(gate,Vector2(0,1),0.)
 	check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Exit denies extraction before enough loot")
