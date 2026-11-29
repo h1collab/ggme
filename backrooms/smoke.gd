@@ -27,6 +27,16 @@ func run() -> void:
 	check(game.archive_ui.visible and game.archive_ui.design==0,"Title has the field-recording layout")
 	check(game.display_touch,"Landscape touch mode did not activate")
 	check(not game.hints.visible,"Menu has no gameplay hints")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--layout="): game.layout_seed=int(arg.trim_prefix("--layout="))-1
+	# Layout refresh itself must be deterministic and keep old puzzles in-place.
+	var layouts: Array=[[World.MAP_ZERO,World.Layout.LOBBY],[World.MAP_ONE,World.Layout.GARAGE],[Depths.PLAN,World.Layout.POOLS]]
+	for spec in layouts:
+		var last:Array=spec[0]
+		for variant in range(1,43):
+			var current:=World.Layout.grid(spec[0],spec[1],variant)
+			check(current!=last and current==World.Layout.grid(spec[0],spec[1],variant),"Successive runs change layout while Continue is stable")
+			last=current
 	var menu_entry:Button
 	for child in game.core.get_children():
 		if child is Button and child.text=="START RECORDING": menu_entry=child
@@ -74,15 +84,43 @@ func run() -> void:
 	if "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
 	var lamp_layout:=game.world.lobby_lightmap.get_image()
 	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")
-	for z in World.MAP_ZERO.size():
-		for x in World.MAP_ZERO[z].length():
+	for z in game.world.map.size():
+		for x in game.world.map[z].length():
 			var entry:=lamp_layout.get_pixel(x,z)
-			var open_cell:bool=World.MAP_ZERO[z][x]!="#"
+			var open_cell:bool=game.world.map[z][x]!="#"
 			check((entry.a>.5)==open_cell and (entry.r>.1)==(open_cell and (x+z*2)%7!=1),"Lamp map fits the rooms and real fixture positions")
 			if open_cell: check(roundi(entry.b*4.)==World.Blackout.band(Vector2(x,z)*6.),"Light spill and fixture share the existing breaker band")
 	check(game.world.materials[9].get_shader_parameter("surface")==6 and game.world.zero_lamps.size()>15,"Lobby tubes use the scene's blackout-aware lamp material")
 	var hints:=game.hints
 	check(hints.visible and hints.mode==2 and hints.corner.visible and not hints.action.visible,"Gameplay is clean until an object is usable")
+	var map_cap:=hints.map_key.get_child(0) as Control
+	var map_touch:=InputEventScreenTouch.new()
+	map_touch.index=19
+	map_touch.pressed=true
+	map_touch.position=map_cap.get_global_rect().get_center()
+	game._input(map_touch)
+	check(game.state==Game.State.MAP and game.survey.visible and game.movement_id==-1 and game.look_id==-1,"Map button consumes touch rather than looking")
+	check(game.survey.seen.size()>0 and game.survey.seen.size()<game.survey.dimensions.x*game.survey.dimensions.y,"Map starts gray outside the first region")
+	var original_seed:=game.layout_seed
+	var original_fog:Dictionary=game.survey.seen.duplicate()
+	var original_map:Array=game.world.map.duplicate()
+	var chosen_cell:=game.survey._tile(Vector2(6,12))
+	var chosen_id:=chosen_cell.x+chosen_cell.y*game.survey.dimensions.x
+	check(not original_fog.has(chosen_id),"Unvisited nearby corridor starts covered")
+	map_touch.position=game.survey.get_global_transform_with_canvas()*game.survey.close_zone.get_center()
+	game._input(map_touch)
+	check(game.state==Game.State.PLAY and not game.survey.visible,"Touch Close resumes the game")
+	var m_key:=InputEventKey.new();m_key.physical_keycode=KEY_M;m_key.pressed=true
+	game._input(m_key)
+	check(game.state==Game.State.MAP,"Desktop M opens the same survey")
+	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(game.state==Game.State.PLAY,"Android Back closes map before pausing")
+	game._load_save()
+	check(game.layout_seed==original_seed and game.explored[0]==original_fog,"Continue restores seed and discovered cells")
+	check(game.world.map==original_map and original_seed>0,"Fresh recording has a stable non-legacy layout")
+	walk(Vector2(6.,12.),false)
+	check(game.explored[0].has(chosen_id) and game.explored[0].size()>original_fog.size(),"Walking uncovers the corridor while retaining earlier discoveries")
+	game._build(0,false,true)
 	var keycap:=hints.corner.get_child(0) as Control
 	check(keycap.get_child(0).text=="ESC","Pause is a keyboard-style prompt")
 	var touch:=InputEventScreenTouch.new()
@@ -221,7 +259,7 @@ func run() -> void:
 		elif child is MeshInstance3D and child.mesh is CylinderMesh:
 			carts+=1
 	check(trims>110 and carts==World.COURSE.size()*4,"Clinical ceiling rails, door trim and all 32 cart wheels are modeled")
-	for cart in World.COURSE:
+	for cart in game.world.hall_course:
 		check(not game.world.walkable(cart),"Medical cart must block movement")
 		check(game.world.walkable(Vector2(-signf(cart.x)*1.40,cart.y)),"Medical cart needs running gap")
 	for tick in 350:
@@ -229,7 +267,7 @@ func run() -> void:
 		game.grace=maxf(0,game.grace-1./60.)
 		game._play_tick(Vector2.ZERO,false,1./60.)
 	check(game.deaths==1 and game.zone==1 and game.position2==game.world.spawn,"Getting caught restarts the chase")
-	for cart in World.COURSE:
+	for cart in game.world.hall_course:
 		var x: float=-signf(cart.x)*1.44
 		walk(Vector2(x,cart.y-3.40),true)
 		walk(Vector2(x,cart.y+1.81),true)
@@ -239,6 +277,7 @@ func run() -> void:
 	game._transit(1.5)
 	await verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
+	check(game.survey.title.begins_with("LEVEL 1") and game._survey_here().is_empty(),"A different level has a separate unopened map")
 	check(game.world.hall_smiler==null and game.world.pieces.size()==4,"Level 1 keeps its existing separate patrol")
 	game.torch_on=false
 	var elevator: Dictionary={}

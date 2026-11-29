@@ -11,6 +11,7 @@ const SKY = preload("res://backrooms/sky94.gdshader")
 const SITES := [Vector2(-13,-22),Vector2(17,-44),Vector2(-21,-64)]
 const STATION := Vector2(4,-85)
 const CASTLE_SITE := Vector2(-49,-149)
+var layout_seed:=0
 var blocks: Array[Rect2]=[]
 var items: Array[Dictionary]=[]
 var bulbs: Array[MeshInstance3D]=[]
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_house(Vector2(-30,-82),1,false)
 	_house(Vector2(32,-81),2,false)
 	_station()
+	_field_boundaries()
 	_landmarks()
 	_atmosphere(0.0,Vector2.ZERO,0,0.0)
 
@@ -362,6 +364,18 @@ func _turn_sign(z: float) -> void:
 	var c:=_material(ink).duplicate() as StandardMaterial3D
 	c.cull_mode=BaseMaterial3D.CULL_DISABLED
 	_geom(st,c)
+
+func _field_boundaries()->void:
+	if layout_seed<=0: return
+	for i in 3:
+		var z:=-16.-i*24.-float(posmod(layout_seed+i*3,4))*2.
+		var x:=(1. if (i+layout_seed)%2==0 else -1.)*(39.4+float(posmod(layout_seed+i,3))*1.7)
+		var p:=Vector2(x,z)
+		var y:=elevation(p)
+		_box(Vector3(x,y+.43,z),Vector3(.29,.62,4.2),Color("837d68"),true)
+		for edge in [-2.1,0.,2.1]:
+			var post:=Vector2(x,z+edge)
+			_box(Vector3(x,elevation(post)+.45,post.y),Vector3(.29,.90,.24),Color("6d6857"))
 
 func _landmarks() -> void:
 	distant_castle=Castle.new()

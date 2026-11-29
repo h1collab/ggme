@@ -4,6 +4,7 @@ const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
+const Layout=preload("res://backrooms/run_layout.gd")
 const Service=preload("res://backrooms/service_floor.gd")
 const Field = preload("res://backrooms/field94.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
@@ -47,6 +48,8 @@ var spawn := Vector2.ZERO
 var spawn_yaw := 0.0
 var map: Array=[]
 var zone := -1
+var layout_seed:=0
+var hall_course:Array[Vector2]=[]
 var pieces: Array[Node3D]=[]
 var hunter: Node3D
 var hall_smiler:MeshInstance3D
@@ -67,14 +70,15 @@ var zero_event: Blackout
 var depths: Depths
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int) -> void:
+func _init(level: int, seed_value:int=0) -> void:
 	zone=level
+	layout_seed=seed_value
 	if zone in [Depths.POOL,Depths.COURT]:
-		depths=Depths.new(zone)
+		depths=Depths.new(zone,layout_seed)
 		add_child(depths)
 		return
 	if zone==94:
-		field=Field.new();add_child(field)
+		field=Field.new();field.layout_seed=layout_seed;add_child(field)
 		spawn=Vector2(0,-.78)
 		return
 	decor.seed=6803+zone*311
@@ -83,12 +87,12 @@ func _init(level: int) -> void:
 	match zone:
 		-1: Service.build(self)
 		0:
-			_grid(MAP_ZERO)
+			_grid(Layout.grid(MAP_ZERO,Layout.LOBBY,layout_seed))
 			_lobby_optics()
 			zero_event=Blackout.new()
 			add_child(zero_event)
 		1: _hall()
-		2: _grid(MAP_ONE)
+		2: _grid(Layout.grid(MAP_ONE,Layout.GARAGE,layout_seed))
 		3: _lift()
 	_flush()
 
@@ -360,10 +364,10 @@ func _grid(layout: Array) -> void:
 		_entity()
 
 func _lobby_optics()->void:
-	var lamps:=Image.create(MAP_ZERO[0].length(),MAP_ZERO.size(),false,Image.FORMAT_RGBA8)
-	for z in MAP_ZERO.size():
-		for x in MAP_ZERO[z].length():
-			if MAP_ZERO[z][x]=="#": continue
+	var lamps:=Image.create(map[0].length(),map.size(),false,Image.FORMAT_RGBA8)
+	for z in map.size():
+		for x in map[z].length():
+			if map[z][x]=="#": continue
 			var exists:bool=(x+z*2)%7!=1
 			var longitudinal:bool=(x+z)%3!=0
 			var band:=Blackout.band(Vector2(x,z)*CELL)
@@ -609,7 +613,9 @@ func _hall() -> void:
 		if i%12==10:
 			for side in [-1.,1.]:
 				_box(Vector3(side*.24,-.008,z+2.45),Vector3(.053,.004,.77),22)
-	for spot in COURSE:
+	for index in COURSE.size():
+		var spot:=Layout.cart(COURSE[index],index,layout_seed)
+		hall_course.append(spot)
 		_hall_cart(spot)
 	_label(Vector3(0,2.86,8.6),"RUN",1.2,.31,PI,"ffbead","491511")
 	_light(Vector3(0,2.67,14.0),Color("ef715c"),.43,5.7)

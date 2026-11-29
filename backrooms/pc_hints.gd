@@ -8,6 +8,7 @@ var action_caption: Label
 var corner: HBoxContainer
 var corner_caption: Label
 var tutorial: Label
+var map_key: HBoxContainer
 var inset:=Vector2.ZERO
 var mode:=0
 
@@ -16,6 +17,9 @@ func _ready()->void:
 	action=_row(Vector2(.5,.5),Rect2(-310,47,620,54),HORIZONTAL_ALIGNMENT_CENTER)
 	_keycap(action,"E",Vector2(37,38))
 	action_caption=_text(action,"",25,TEXT)
+	map_key=_row(Vector2(1,0),Rect2(-412,24,254,54),HORIZONTAL_ALIGNMENT_RIGHT)
+	_keycap(map_key,"M",Vector2(41,37))
+	_text(map_key,"MAP",20,TEXT)
 	corner=_row(Vector2(1,0),Rect2(-292,24,266,54),HORIZONTAL_ALIGNMENT_RIGHT)
 	_keycap(corner,"ESC",Vector2(53,37))
 	corner_caption=_text(corner,"PAUSE",19,MUTED)
@@ -76,12 +80,15 @@ func _safe_layout()->void:
 		if screen.x>0 and screen.y>0 and safe.size.x>0 and (screen.x>screen.y)==(size.x>size.y):
 			inset.x=clampf(float(screen.x-safe.end.x)/screen.x*size.x,0.,95.)
 			inset.y=clampf(float(safe.position.y)/screen.y*size.y,0.,74.)
+	map_key.offset_left=-412.-inset.x;map_key.offset_right=-158.-inset.x
+	map_key.offset_top=24.+inset.y;map_key.offset_bottom=78.+inset.y
 	corner.offset_left=-292.-inset.x;corner.offset_right=-26.-inset.x
 	corner.offset_top=24.+inset.y;corner.offset_bottom=78.+inset.y
 
 func apply_mode(next:int)->void:
 	mode=next
 	visible=mode!=0
+	map_key.visible=mode in [1,2]
 	corner.visible=mode in [2,3,4]
 	if corner.visible:
 		corner_caption.text="PAUSE" if mode==2 else ("SKIP" if mode==3 else "STOP PLAYBACK")
@@ -109,3 +116,9 @@ func action_hit(point:Vector2)->bool:
 	if not action.visible: return false
 	var key:=action.get_child(0) as Control
 	return key.get_global_rect().merge(action_caption.get_global_rect()).grow(14.).has_point(point)
+
+func map_hit(point:Vector2)->bool:
+	if not map_key.is_visible_in_tree(): return false
+	var key:=map_key.get_child(0) as Control
+	var text:=map_key.get_child(1) as Control
+	return key.get_global_rect().merge(text.get_global_rect()).grow(13.).has_point(point)

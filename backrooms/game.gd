@@ -1,5 +1,6 @@
 extends Node3D
 
+const Survey=preload("res://backrooms/survey_map.gd")
 const Loading = preload("res://backrooms/loading_board.gd")
 const Hints = preload("res://backrooms/pc_hints.gd")
 const Depths = preload("res://backrooms/liminal.gd")
@@ -24,10 +25,17 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP }
 
 var state:=State.TITLE
 var zone:=0
+var survey:Survey
+var layout_seed:=0
+var explored:Dictionary={}
+var survey_dirty:=false
+var survey_frame:=0.
+var survey_save_clock:=0.
+var survey_last:=Vector2.INF
 var campaign_done:=false
 var depth_progress:=0
 var arrival_fade:=0.
@@ -163,6 +171,16 @@ func _mobile_budget() -> void:
 func _load_save() -> void:
 	var c:=ConfigFile.new()
 	if c.load(SAVE_PATH)==OK:
+		layout_seed=clampi(int(c.get_value("survey","seed",0)),0,100000000)
+		explored.clear()
+		for stage in [0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT]:
+			var raw:Variant=c.get_value("survey","visited_"+str(stage),PackedInt32Array())
+			if raw is PackedInt32Array:
+				var known:Dictionary={}
+				for n in raw:
+					if n>=0 and n<3000: known[n]=true
+				explored[stage]=known
+		survey_dirty=false
 		var legacy:=int(c.get_value("game","stage",-1))
 		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
 		field_done=bool(c.get_value("game","field_done",false))
@@ -185,9 +203,20 @@ func _save() -> void:
 	c.set_value("game","archive_mask",unlocked)
 	c.set_value("game","stage_mask",stored_mask)
 	c.set_value("game","campaign_done",campaign_done)
-	c.save(SAVE_PATH)
+	c.set_value("survey","seed",layout_seed)
+	for stage in explored:
+		var known:Dictionary=explored[stage]
+		c.set_value("survey","visited_"+str(stage),PackedInt32Array(known.keys()))
+	if c.save(SAVE_PATH)==OK: survey_dirty=false
+
+func _new_layout()->void:
+	layout_seed=randi_range(1,900000) if layout_seed==0 else (layout_seed%100000000)+1
+	explored.clear()
+	survey_dirty=false
+	survey_save_clock=0.
 
 func _begin() -> void:
+	_new_layout()
 	deaths=0
 	field_done=false
 	campaign_done=false
@@ -204,6 +233,7 @@ func _begin() -> void:
 func _retire_world()->void:
 	var previous:=world
 	world=null
+	survey.release()
 	if is_instance_valid(previous):
 		remove_child(previous)
 		previous.queue_free()
@@ -213,7 +243,7 @@ func _retire_world()->void:
 func _build(level: int, reset: bool, reuse:bool=false) -> void:
 	if not reuse or world==null:
 		if world!=null: _retire_world()
-		world=World.new(level)
+		world=World.new(level,layout_seed if level>=0 else 0)
 		add_child(world)
 	zone=level
 	arrival_fade=0.;cam.fov=73.
@@ -224,7 +254,10 @@ func _build(level: int, reset: bool, reuse:bool=false) -> void:
 		world.items=world.depths.items
 		world.spawn=world.depths.spawn
 		world.spawn_yaw=PI if zone==Depths.POOL else 0.
-		if zone==Depths.POOL: world.map=Depths.PLAN
+		if zone==Depths.POOL: world.map=world.depths.plan
+	survey.configure(world)
+	survey_last=Vector2.INF
+	survey_frame=0.
 	position2=world.spawn
 	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
 	stride=0.0;pace=0.0;step_timer=0.0
@@ -289,11 +322,13 @@ func _menu_continue()->void:
 	_request_loading(target,_continue)
 
 func _field_shortcut() -> void:
+	_new_layout()
 	field_done=false
 	campaign_done=false
 	_enter(FIELD_ZONE,true)
 
 func _menu_exit()->void:
+	if survey_dirty: _save()
 	_request_loading(0,_title)
 
 func _title() -> void:
@@ -362,7 +397,7 @@ func _mode(m: int) -> void:
 				_text("DRAG LEFT TO MOVE   /   SWIPE RIGHT TO LOOK",20,PAPER)
 				_text("TAP THE E PROMPT TO USE   /   PUSH LEFT FARTHER TO SPRINT",19,PAPER)
 				_text("TWO-FINGER TAP ON THE RIGHT: FLASHLIGHT",19,PAPER)
-			else: _text("WASD  MOVE     SHIFT  SPRINT     E  USE     F  LIGHT     ESC  PAUSE",20,PAPER)
+			else: _text("WASD  MOVE     SHIFT  SPRINT     E  USE     F  LIGHT     M  MAP     ESC  PAUSE",20,PAPER)
 			_button("RESUME",func():_mode(State.PLAY),true)
 			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
@@ -378,7 +413,34 @@ func _mode(m: int) -> void:
 			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
+	if state!=State.MAP: survey.hide()
 	if state==State.PLAY: _refresh()
+
+func _survey_here()->Dictionary:
+	if not explored.has(zone): explored[zone]={}
+	return explored[zone]
+
+func _track_survey(dt:float)->void:
+	survey_frame-=dt
+	survey_save_clock+=dt
+	if survey_frame<=0. and (survey_last==Vector2.INF or survey_last.distance_squared_to(position2)>.77):
+		survey_last=position2
+		survey_frame=.30
+		if survey.reveal(position2,_survey_here()): survey_dirty=true
+	if survey_save_clock>=6.:
+		survey_save_clock=0.
+		if survey_dirty: _save()
+
+func _open_survey()->void:
+	if state!=State.PLAY: return
+	var known:=_survey_here()
+	if survey.reveal(position2,known): survey_dirty=true
+	if survey_dirty: _save()
+	_mode(State.MAP)
+	survey.present(known,position2,yaw)
+
+func _close_survey()->void:
+	if state==State.MAP: _mode(State.PLAY)
 
 func _checkpoint_name() -> String:
 	if campaign_done: return "END OF RECORDING"
@@ -528,6 +590,7 @@ func _interface() -> void:
 
 	ui.move_child(dim,-1)
 	loading=Loading.new();_fill(loading,ui)
+	survey=Survey.new();_fill(survey,ui);survey.hide()
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -575,16 +638,31 @@ func _film_action()->void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_reset_touch()
-		if what==NOTIFICATION_APPLICATION_PAUSED and state==State.PLAY: _mode(State.PAUSE)
+		if what==NOTIFICATION_APPLICATION_PAUSED:
+			if survey_dirty and state in [State.PLAY,State.MAP,State.PAUSE]: _save()
+			if state in [State.PLAY,State.MAP]: _mode(State.PAUSE)
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
+			State.MAP: _close_survey()
 			State.PLAY: _mode(State.PAUSE)
 			State.PAUSE,State.READING: _mode(State.PLAY)
 			State.ARCHIVE: _mode(archive_from)
 			State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO: _film_action()
 
 
+static func _pointer_press(event:InputEvent)->bool:
+	return (event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
+
 func _input(event: InputEvent) -> void:
+	if state==State.MAP:
+		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]) or (_pointer_press(event) and survey.close_hit(event.position)):
+			_close_survey()
+		get_viewport().set_input_as_handled()
+		return
+	if state==State.PLAY and _pointer_press(event) and hints.map_hit(event.position):
+		_open_survey()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode==KEY_ESCAPE:
 			match state:
@@ -597,6 +675,7 @@ func _input(event: InputEvent) -> void:
 				State.CHASE_INTRO: _finish_chase_intro()
 			return
 		if state==State.PLAY:
+			if event.physical_keycode==KEY_M: _open_survey();return
 			if event.physical_keycode==KEY_E and prompt_ready: _interact()
 			if event.physical_keycode==KEY_F and _light_available(): _toggle_light()
 	if state in [State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO]:
@@ -734,6 +813,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	var before:=position2
 	position2=world.slide(position2,requested*speed*dt)
 	var moved:=position2.distance_to(before)
+	_track_survey(dt)
 	if zone==Depths.POOL: world.depths.update_water(dt,before,position2,running)
 	pace=lerpf(pace,clampf(moved/maxf(dt,.001)/speed,0.,1.),minf(1.,dt*11.))
 	stride+=moved*(2.65 if running else 3.35)

@@ -2,6 +2,7 @@ extends Node3D
 
 const POOL := 37
 const COURT := 188
+const Layout=preload("res://backrooms/run_layout.gd")
 const Flow=preload("res://backrooms/pool_flow.gd")
 const SURFACE=preload("res://backrooms/liminal.gdshader")
 const Photo=preload("res://backrooms/photo94.gd")
@@ -23,6 +24,8 @@ const PLAN := [
 const PUMP_CELLS := [Vector2i(1,7),Vector2i(8,5)]
 const WINDOW_ORDER := [2,0,1]
 var zone: int
+var layout_seed:=0
+var plan:Array
 var spawn: Vector2
 var items: Array[Dictionary]=[]
 var blocks: Array[Rect2]=[]
@@ -39,8 +42,10 @@ var make_batches: Dictionary={}
 var dim_room: Environment
 var flow: Flow
 
-func _init(level:int) -> void:
+func _init(level:int,seed_value:int=0) -> void:
 	zone=level
+	layout_seed=seed_value
+	plan=Layout.grid(PLAN,Layout.POOLS,layout_seed) if zone==POOL else []
 
 func _ready() -> void:
 	_environment()
@@ -138,16 +143,16 @@ func _light(p:Vector3,hex:String,en:float,reach:float)->void:
 	l.omni_range=reach;l.omni_attenuation=.85;l.position=p;add_child(l)
 
 func _open(c:Vector2i)->bool:
-	return c.y>=0 and c.y<PLAN.size() and c.x>=0 and c.x<PLAN[c.y].length() and PLAN[c.y][c.x]!="#"
+	return c.y>=0 and c.y<plan.size() and c.x>=0 and c.x<plan[c.y].length() and plan[c.y][c.x]!="#"
 
 func _pools()->void:
 	spawn=Vector2(6,6)
-	for z in PLAN.size():
-		for x in PLAN[z].length():
+	for z in plan.size():
+		for x in plan[z].length():
 			var c:=Vector2i(x,z)
 			if not _open(c): continue
 			var p:=Vector2(c)*CELL
-			var deep:bool=PLAN[z][x]=="~"
+			var deep:bool=plan[z][x]=="~"
 			if deep: pool_water.append(Rect2(p-Vector2.ONE*3.,Vector2.ONE*6.))
 			_box(Vector3(p.x,-.50 if deep else -.10,p.y),Vector3(6.01,.20,6.01),"pool" if deep else "tile")
 			_box(Vector3(p.x,4.57,p.y),Vector3(6.02,.18,6.02),"tile")
@@ -165,7 +170,7 @@ func _pools()->void:
 					if deep:
 						var waterline:=edge-Vector2(direction)*.140
 						_box(Vector3(waterline.x,-.065,waterline.y),Vector3(.019,.31,6.) if direction.x else Vector3(6.,.31,.019),"skirt")
-				elif deep and PLAN[c.y+direction.y][c.x+direction.x]!="~":
+				elif deep and plan[c.y+direction.y][c.x+direction.x]!="~":
 					_box(Vector3(edge.x,-.225,edge.y),Vector3(.080,.45,6.) if direction.x else Vector3(6.,.45,.080),"skirt")
 					var bank:=edge+Vector2(direction)*.077
 					_box(Vector3(bank.x,.014,bank.y),Vector3(.228,.035,5.985) if direction.x else Vector3(5.985,.035,.228),"coping")
@@ -244,11 +249,12 @@ func _courtyard()->void:
 		wall.position=Vector3(0,0,-17.) if direction==0 else (Vector3(-18.5,0,0) if direction==1 else (Vector3(0,0,17.) if direction==2 else Vector3(18.5,0,0)))
 		_wall(wall,direction)
 	for x in [-10.,10.]:
-		_box(Vector3(x,.20,0),Vector3(4.1,.4,6.4),"concrete",true)
-		_box(Vector3(x,.392,0),Vector3(3.76,.024,6.07),"charcoal")
+		var shift:=0. if layout_seed<=0 else float(posmod(layout_seed+(0 if x<0. else 2),5)-2)*1.28
+		_box(Vector3(x,.20,shift),Vector3(4.1,.4,6.4),"concrete",true)
+		_box(Vector3(x,.392,shift),Vector3(3.76,.024,6.07),"charcoal")
 		for d in [-1.,1.]:
-			_box(Vector3(x+d*1.44,.68,.8),Vector3(.22,.62,2.1),"concrete",true)
-			_box(Vector3(x+d*1.45,.99,.8),Vector3(.42,.09,2.21),"rim")
+			_box(Vector3(x+d*1.44,.68,.8+shift),Vector3(.22,.62,2.1),"concrete",true)
+			_box(Vector3(x+d*1.45,.99,.8+shift),Vector3(.42,.09,2.21),"rim")
 	_box(Vector3(0,.018,3.8),Vector3(9.7,.04,2.04),"tile_blue")
 	for i in 3:
 		var p:=Vector2((i-1)*3.65,2.9)
@@ -344,7 +350,7 @@ func ground(p:Vector2)->float:
 	if zone!=POOL or not wet(p): return 0.
 	var t:=1.
 	for d in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
-		if _open(c+d) and PLAN[c.y+d.y][c.x+d.x]=="~": continue
+		if _open(c+d) and plan[c.y+d.y][c.x+d.x]=="~": continue
 		var dist:=3.-(p-Vector2(c)*6.).dot(Vector2(d))
 		t=minf(t,smoothstep(0.,.55,dist))
 	return -.37*t
