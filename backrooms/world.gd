@@ -9,6 +9,7 @@ const Service=preload("res://backrooms/service_floor.gd")
 const Field = preload("res://backrooms/field94.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
+const COMPAT=preload("res://backrooms/lobby_compat.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const CELL = 6.0
@@ -49,6 +50,9 @@ var spawn_yaw := 0.0
 var map: Array=[]
 var zone := -1
 var is_title_set:=false
+var compat_lobby:=false
+var lobby_row:=0
+var lobby_phase:=0
 var layout_seed:=0
 var hall_course:Array[Vector2]=[]
 var pieces: Array[Node3D]=[]
@@ -71,9 +75,10 @@ var zero_event: Blackout
 var depths: Depths
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int, seed_value:int=0, preview:bool=false) -> void:
+func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false) -> void:
 	zone=level
 	is_title_set=preview and zone==0
+	compat_lobby=mobile_safe and zone==0 and not preview
 	layout_seed=seed_value
 	if zone in [Depths.POOL,Depths.COURT]:
 		depths=Depths.new(zone,layout_seed)
@@ -93,10 +98,9 @@ func _init(level: int, seed_value:int=0, preview:bool=false) -> void:
 	match zone:
 		-1: Service.build(self)
 		0:
-			_grid(Layout.grid(MAP_ZERO,Layout.LOBBY,layout_seed))
-			_lobby_optics()
-			zero_event=Blackout.new()
-			add_child(zero_event)
+			map=Layout.grid(MAP_ZERO,Layout.LOBBY,layout_seed)
+			if stagger: return
+			while not build_lobby_batch(map.size()): pass
 		1: _hall()
 		2: _grid(Layout.grid(MAP_ONE,Layout.GARAGE,layout_seed))
 		3: _lift()
@@ -114,21 +118,26 @@ func _palette() -> void:
 	var col: Array=sets[index]
 	for i in 9:
 		var m := ShaderMaterial.new()
-		m.shader=SURFACE
+		m.shader=COMPAT if compat_lobby else SURFACE
 		m.set_shader_parameter("tint",Color(col[i]))
-		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
+		if not compat_lobby:
+			m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
+			m.set_shader_parameter("zone",zone)
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
-		m.set_shader_parameter("zone",zone)
 		if (zone==0 and i==0) or (zone==1 and i in [3,4]):
-			_wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
+			if compat_lobby:
+				if ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
+					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
+					m.set_shader_parameter("use_wall_scan",true)
+			else: _wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
 		var fixture:=ShaderMaterial.new()
-		fixture.shader=SURFACE
+		fixture.shader=COMPAT if compat_lobby else SURFACE
 		fixture.set_shader_parameter("tint",Color(col[7]))
 		fixture.set_shader_parameter("surface",6)
-		fixture.set_shader_parameter("zone",0)
+		if not compat_lobby: fixture.set_shader_parameter("zone",0)
 		materials[9]=fixture
 	materials[10]=_flat(Color("141519"))
 	materials[11]=_flat(Color("771b16"),true)
@@ -223,7 +232,7 @@ func _flush() -> void:
 		for i in mm.instance_count: mm.set_instance_transform(i,batches[id][i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh=mm
-		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if zone==0 and id in [0,2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if zone==0 and not compat_lobby and id in [0,2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	batches.clear()
 
@@ -318,56 +327,75 @@ func blackout_lights(clock: float) -> void:
 	breaker_env.ambient_light_energy=lerpf(.41,.019,dimmed)
 	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
 
-func _grid(layout: Array) -> void:
+func build_lobby_batch(rows:int=2)->bool:
+	if lobby_phase==0:
+		var end:=mini(map.size(),lobby_row+rows)
+		for y in range(lobby_row,end): _grid_row(y,3.06)
+		lobby_row=end
+		if lobby_row>=map.size(): lobby_phase=1
+		return false
+	if lobby_phase==1:
+		_lobby_optics()
+		zero_event=Blackout.new()
+		add_child(zero_event)
+		lobby_phase=2
+		return false
+	if lobby_phase==2:
+		_flush()
+		lobby_phase=3
+	return true
+
+func _grid(layout:Array)->void:
 	map=layout
-	var h:=3.06 if zone==0 else 3.87
-	for y in layout.size():
-		for x in layout[y].length():
-			var c:=Vector2i(x,y)
-			var ch: String=layout[y][x]
-			if ch=="#": continue
-			var p:=center(c)
-			_box(Vector3(p.x,-.11,p.y),Vector3(6,.20,6),1 if zone==0 else 3)
-			_box(Vector3(p.x,h+.10,p.y),Vector3(6,.20,6),2)
-			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
-				if not open(c+d):
-					var edge:=p+Vector2(d)*3.03
-					var thick:=Vector3(.22,h,6.18) if d.x else Vector3(6.18,h,.22)
-					_box(Vector3(edge.x,h/2,edge.y),thick,0 if zone==0 else 3,true)
-					_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
-					if zone==0 and (x*9+y*5+absi(d.x))%5==0:
-						_lobby_outlet(edge,d)
-					if zone==0 and (x*11+y*7+absi(d.y))%13==1:
-						_lobby_vent(edge,d,h)
-			if zone==0:
-				if (x+y*2)%7!=1:
-					_tube(p.x,p.y,h-.085,(x+y)%3!=0)
-					if ch!="." or (x*2+y)%3==0: _light(Vector3(p.x,h-.28,p.y),Color("fff2d4"),.48,6.3)
-				if ch=="." and (x*7+y*3)%17==0: _stub(p,h)
-			else:
-				if (x+y*2)%4!=1:
-					_tube(p.x,p.y,h-.30,true)
-					if (x+y)%3==0 or ch!=".": _light(Vector3(p.x,h-.52,p.y),Color("c2dccf"),1.12,9.6)
-				_box(Vector3(p.x,h-.23,p.y+2.31),Vector3(6,.39,.34),3)
-				if x%3==1 or ch=="E":
-					for pipe in [-1.86,-1.58]:
-						_box(Vector3(p.x+pipe,h-.47,p.y),Vector3(.14,.14,6),6 if pipe< -1.7 else 5)
-					_box(Vector3(p.x-1.72,h-.40,p.y+1.19),Vector3(.62,.11,.15),8)
-				if ch=="E" or (x+y*3)%13==1:
-					for stripe in 6:
-						_box(Vector3(p.x-1.65+stripe*.62,.004,p.y+2.60),Vector3(.30,.012,.54),6)
-				for side in [-1,1]:
-					_box(Vector3(p.x+2.59*side,.007,p.y),Vector3(.074,.012,5.36),6)
-				if ch=="." and (x*7+y*11)%8==2: _crates(p)
-			match ch:
-				"S":
-					spawn=p
-					spawn_yaw=PI
-				"A","B","C": _task(p,"ABC".find(ch))
-				"E": _exit(p)
+	for y in map.size(): _grid_row(y,3.87)
 	if zone==2:
 		_report(center(Vector2i(9,1)))
 		_entity()
+
+func _grid_row(y:int,h:float)->void:
+	for x in map[y].length():
+		var c:=Vector2i(x,y)
+		var ch: String=map[y][x]
+		if ch=="#": continue
+		var p:=center(c)
+		_box(Vector3(p.x,-.11,p.y),Vector3(6,.20,6),1 if zone==0 else 3)
+		_box(Vector3(p.x,h+.10,p.y),Vector3(6,.20,6),2)
+		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			if not open(c+d):
+				var edge:=p+Vector2(d)*3.03
+				var thick:=Vector3(.22,h,6.18) if d.x else Vector3(6.18,h,.22)
+				_box(Vector3(edge.x,h/2,edge.y),thick,0 if zone==0 else 3,true)
+				_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
+				if zone==0 and (x*9+y*5+absi(d.x))%5==0:
+					_lobby_outlet(edge,d)
+				if zone==0 and (x*11+y*7+absi(d.y))%13==1:
+					_lobby_vent(edge,d,h)
+		if zone==0:
+			if (x+y*2)%7!=1:
+				_tube(p.x,p.y,h-.085,(x+y)%3!=0)
+				if ch!="." or (x*2+y)%3==0: _light(Vector3(p.x,h-.28,p.y),Color("fff2d4"),.48,6.3)
+			if ch=="." and (x*7+y*3)%17==0: _stub(p,h)
+		else:
+			if (x+y*2)%4!=1:
+				_tube(p.x,p.y,h-.30,true)
+				if (x+y)%3==0 or ch!=".": _light(Vector3(p.x,h-.52,p.y),Color("c2dccf"),1.12,9.6)
+			_box(Vector3(p.x,h-.23,p.y+2.31),Vector3(6,.39,.34),3)
+			if x%3==1 or ch=="E":
+				for pipe in [-1.86,-1.58]:
+					_box(Vector3(p.x+pipe,h-.47,p.y),Vector3(.14,.14,6),6 if pipe< -1.7 else 5)
+				_box(Vector3(p.x-1.72,h-.40,p.y+1.19),Vector3(.62,.11,.15),8)
+			if ch=="E" or (x+y*3)%13==1:
+				for stripe in 6:
+					_box(Vector3(p.x-1.65+stripe*.62,.004,p.y+2.60),Vector3(.30,.012,.54),6)
+			for side in [-1,1]:
+				_box(Vector3(p.x+2.59*side,.007,p.y),Vector3(.074,.012,5.36),6)
+			if ch=="." and (x*7+y*11)%8==2: _crates(p)
+		match ch:
+			"S":
+				spawn=p
+				spawn_yaw=PI
+			"A","B","C": _task(p,"ABC".find(ch))
+			"E": _exit(p)
 
 func _title_lobby()->void:
 	# A light, dedicated Level 0 set, with the same scanned materials as the campaign.

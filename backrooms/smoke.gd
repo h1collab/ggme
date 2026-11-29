@@ -90,11 +90,21 @@ func run() -> void:
 	check(game.world==null and game.dim.color.a==1.,"Real world is retired during an opaque cut")
 	game._intro(4.10)
 	check(game.world==null,"No overlapping rebuild in the outgoing frame")
-	for frame in 3: await process_frame
-	check(prologue.get_ref()==null,"The service wing is freed before the lobby loads")
-	game._intro(4.57)
+	var disk:=ConfigFile.new()
+	check(disk.load(Game.SAVE_PATH)==OK and disk.get_value("game","stage")==0,"Cold launch can resume Level 0 if the OS closes the app during the black cut")
+	game._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	for frame in 4:
+		await process_frame
+		game._intro(4.60)
+	check(game.world==null and game.app_suspended,"Backgrounding during the cut cannot begin graphics uploads")
+	game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	check(prologue.get_ref()==null and game.intro_arms.is_empty(),"The service set and first-person materials are freed before the lobby loads")
+	for j in 18:
+		await process_frame
+		game._intro(4.61)
+		if game.intro_switched: break
 	game._intro(5.15)
-	check(game.intro_switched and game.zone==0 and game.cam.position.y<.45,"The character wakes at carpet height")
+	check(game.intro_switched and game.zone==0 and game.cam.position.y<.45,"The character wakes after the lobby is staged and rendered behind the black cut")
 	var lobby_id:=game.world.get_instance_id()
 	game._intro(8.40)
 	check(game.world.get_instance_id()==lobby_id,"Finishing the intro does not assemble the lobby twice")
@@ -106,11 +116,20 @@ func run() -> void:
 	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check(game.state==Game.State.PLAY,"Android Back resumes from the pause menu")
 	game._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	check(game.state==Game.State.PAUSE,"Backgrounding Android pauses without leaking touch state")
+	check(game.state==Game.State.PAUSE and game.app_suspended,"Backgrounding Android pauses without leaking touch state")
+	game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	game._mode(Game.State.PLAY)
 
 	check(game.world.materials[0].get_shader_parameter("surface")==0 and game.world.materials[1].get_shader_parameter("surface")==1,"Lobby uses separate wallpaper and carpet materials")
-	if "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
+	if "--lobby-compatible" in OS.get_cmdline_user_args():
+		var wall:ShaderMaterial=game.world.materials[0]
+		game.torch_on=true
+		game._camera(0.)
+		check(game.world.compat_lobby and wall.shader==World.COMPAT and game.torch.visible and not game.torch.shadow_enabled,"Android keeps the flashlight without the expensive shadow pass")
+		game.torch_on=false
+		game._camera(0.)
+		if "--require-photo94" in OS.get_cmdline_user_args(): check(wall.get_shader_parameter("wall_scan")!=null,"Android keeps the scanned wallpaper")
+	elif "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
 	var lamp_layout:=game.world.lobby_lightmap.get_image()
 	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")
 	for z in game.world.map.size():
@@ -677,7 +696,10 @@ func verify_loading()->void:
 	for frame in 3: await process_frame
 	check(previous.get_ref()==null,"The old world was released before destination resources are built")
 	check(game.loading.image==active_image and game.loading.image_id==active_id,"The still never rotates during scene preparation")
-	game._loading_tick(.68)
+	for j in 14:
+		game._loading_tick(.68)
+		if game.state!=Game.State.LOADING: break
+		await process_frame
 	check(game.state!=Game.State.LOADING and not game.loading.visible and game.loading.image==null,"Completed loading switches to the requested scene and releases its image")
 
 

@@ -31,6 +31,11 @@ enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FU
 
 var state:=State.STUDIO
 var studio:Studio
+var cautious_lobby:=false
+var app_suspended:=false
+var intro_transfer:=0
+var intro_step_frame:=-1
+var intro_skip:=false
 var studio_armed:=false
 var studio_skipped:=false
 var zone:=0
@@ -47,6 +52,9 @@ var arrival_fade:=0.
 var loading: Loading
 var load_job: Callable
 var load_built:=false
+var load_lobby:=false
+var load_retired:=false
+var loading_batch_frame:=-1
 var stage_released_frame:=-1
 var future: Future
 var future_filter: ColorRect
@@ -141,6 +149,7 @@ var in_bedroom:=false
 var room_time:=0.
 
 func _ready() -> void:
+	cautious_lobby=OS.has_feature("android") or "--lobby-compatible" in OS.get_cmdline_user_args()
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 	if OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
@@ -229,7 +238,10 @@ func _save() -> void:
 	for stage in explored:
 		var known:Dictionary=explored[stage]
 		c.set_value("survey","visited_"+str(stage),PackedInt32Array(known.keys()))
-	if c.save(SAVE_PATH)==OK: survey_dirty=false
+	# Keep the previous readable save until the replacement is fully written.
+	var temp:=SAVE_PATH+".next"
+	if c.save(temp)==OK and DirAccess.rename_absolute(temp,SAVE_PATH)==OK:
+		survey_dirty=false
 
 func _new_layout()->void:
 	layout_seed=randi_range(1,900000) if layout_seed==0 else (layout_seed%100000000)+1
@@ -249,6 +261,7 @@ func _begin() -> void:
 	_build(-1,true)
 	_make_arms()
 	intro_switched=false;fall_played=false
+	intro_transfer=0;intro_step_frame=-1;intro_skip=false
 	sound.ambient(0)
 	_mode(State.INTRO)
 
@@ -265,7 +278,7 @@ func _retire_world()->void:
 func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> void:
 	if not reuse or world==null:
 		if world!=null: _retire_world()
-		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview)
+		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview,false,cautious_lobby)
 		add_child(world)
 	zone=level
 	arrival_fade=0.;cam.fov=73.
@@ -341,7 +354,8 @@ func _menu_continue()->void:
 	var target:=saved_stage
 	if target==FIELD_ZONE and field_done: target=Depths.POOL
 	if target<0 and chapter_one_done: target=3
-	_request_loading(target,_continue)
+	if target==0: _request_loading(0,func():_enter(0,false,true),true)
+	else: _request_loading(target,_continue)
 
 func _field_shortcut() -> void:
 	_new_layout()
@@ -677,8 +691,10 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_reset_touch()
 		if what==NOTIFICATION_APPLICATION_PAUSED:
+			app_suspended=true
 			if survey_dirty and state in [State.PLAY,State.MAP,State.PAUSE]: _save()
 			if state in [State.PLAY,State.MAP]: _mode(State.PAUSE)
+	if what==NOTIFICATION_APPLICATION_RESUMED: app_suspended=false
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
 			State.STUDIO: _skip_studio()
@@ -798,6 +814,7 @@ func _toggle_light() -> void:
 		_refresh()
 
 func _process(dt: float) -> void:
+	if app_suspended: return
 	age+=dt;state_time+=dt
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
@@ -834,7 +851,7 @@ func _process(dt: float) -> void:
 	subtitle_box.border_color=Color(.63,.55,.35,.43 if speaking else 0.)
 
 func _physics_process(dt: float) -> void:
-	if state!=State.PLAY: return
+	if app_suspended or state!=State.PLAY: return
 	grace=maxf(0,grace-dt)
 	_pace_touch(dt)
 	var key:=Vector2(
@@ -919,7 +936,7 @@ func _camera(run: float) -> void:
 	cam.position=Vector3(position2.x+side.x,world.ground(position2)+1.66+bob,position2.y+side.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
 	torch.visible=torch_on and zone in [0,2,Depths.POOL,Depths.COURT] and state not in [State.INTRO,State.TITLE,State.END]
-	torch.shadow_enabled=torch.visible and zone==0
+	torch.shadow_enabled=torch.visible and zone==0 and not cautious_lobby
 	torch.light_energy=2.35 if zone==0 else 1.68
 	torch.spot_angle=19. if zone==0 else 31.
 
@@ -1135,7 +1152,7 @@ func _intro(t: float) -> void:
 		_finish_intro()
 		return
 	var fade:=0.
-	if t<4.06 and world!=null and not intro_switched:
+	if t<4.06 and world!=null and not intro_switched and intro_transfer==0 and not intro_skip:
 		var walk:=minf(t,2.13)
 		var look:=smoothstep(.19,1.09,t)*(1.-smoothstep(1.24,2.06,t))
 		var check_step:=smoothstep(1.66,2.35,t)
@@ -1170,16 +1187,7 @@ func _intro(t: float) -> void:
 		subtitle.text="DISPATCH  /  Nora missed her check-in. Is anyone on the service floor?" if t<2.19 else ("YOU  /  I'm here. Hang on…" if t<3.09 else "")
 	else:
 		if not intro_switched:
-			dim.color=Color(.018,.02,.016,1.)
-			if world!=null:
-				_retire_world()
-				return
-			if Engine.get_process_frames()<=stage_released_frame+1: return
-			intro_switched=true
-			state_time=minf(state_time,4.58)
-			_build(0,true)
-			sound.ambient(1)
-			sound.cue(4)
+			_intro_handoff()
 			return
 		var wake:=smoothstep(5.16,7.83,t)
 		cam.position=Vector3(position2.x,.30+wake*1.36,position2.y)
@@ -1194,14 +1202,53 @@ func _intro(t: float) -> void:
 		subtitle.text="YOU  /  Dispatch? That isn't the service floor." if t>6.17 else ""
 	dim.color=Color(.018,.02,.016,fade)
 
+func _intro_handoff()->void:
+	dim.color=Color(.018,.02,.016,1.)
+	subtitle.text=""
+	var tick:=Engine.get_process_frames()
+	if app_suspended or tick==intro_step_frame: return
+	intro_step_frame=tick
+	if intro_transfer==0:
+		# Store the Level 0 checkpoint before touching the rendering context.
+		# A device-level exit can then resume here without repeating the fall.
+		saved_stage=0
+		stored_mask=0
+		_save()
+		_clear_arms()
+		_retire_world()
+		intro_transfer=1
+		return
+	if intro_transfer==1:
+		if tick<=stage_released_frame+2: return
+		world=World.new(0,layout_seed,false,true,cautious_lobby)
+		world.hide()
+		add_child(world)
+		intro_transfer=2
+		return
+	if intro_transfer==2:
+		if not world.build_lobby_batch(2): return
+		_build(0,true,true)
+		cam.position=Vector3(position2.x,.30,position2.y)
+		cam.rotation=Vector3(-.36,yaw,-.09 if reduced else -.23)
+		world.show()
+		stage_released_frame=tick
+		intro_transfer=3
+		return
+	if tick<=stage_released_frame+2: return
+	intro_switched=true
+	state_time=4.59
+	sound.ambient(1)
+	if intro_skip: _finish_intro()
+	else: sound.cue(4)
+
 func _skip_intro()->void:
 	if intro_switched and is_instance_valid(world): _finish_intro()
-	else: _request_loading(0,_finish_intro)
+	else: intro_skip=true
 
 func _finish_intro() -> void:
 	_clear_arms()
-	# Normal finish keeps the already loaded lobby. A skip from the service floor builds it once.
-	_enter(0,true,intro_switched and is_instance_valid(world))
+	# The populated world and checkpoint are already ready before revealing the shot.
+	_enter(0,false,true)
 
 func _start_transit(level: int,label: String) -> void:
 	next_stage=level;transition_label=label
@@ -1297,7 +1344,7 @@ func _finish_chase_intro()->void:
 	_note("NORA  /  Run! Don't look back. Steel door, straight ahead!",4.2)
 
 
-func _request_loading(dest:int,job:Callable)->void:
+func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 	if state==State.LOADING: return
 	var names: Dictionary={
 		-1:["PROLOGUE","THE SERVICE FLOOR","A maintenance call after hours."],
@@ -1312,16 +1359,32 @@ func _request_loading(dest:int,job:Callable)->void:
 	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
 	load_job=job
 	load_built=false
+	load_lobby=prepare_lobby
+	load_retired=false
+	loading_batch_frame=-1
 	_mode(State.LOADING)
 	loading.prepare(entry[0],entry[1],entry[2],reduced)
 
 func _loading_tick(t:float)->void:
-	if load_built or not load_job.is_valid(): return
+	if app_suspended or load_built or not load_job.is_valid(): return
 	loading.tick(t)
 	# Present the loading board, then release the outgoing scene on a separate frame.
 	# In particular, avoid holding the old Level 94 textures while uploading the next room.
-	if t>=.36 and world!=null: _retire_world()
-	if t<.63 or Engine.get_process_frames()<=stage_released_frame+1: return
+	if t>=.36 and not load_retired:
+		_retire_world()
+		load_retired=true
+	var tick:=Engine.get_process_frames()
+	if t<.63 or tick<=stage_released_frame+1: return
+	if load_lobby:
+		if tick==loading_batch_frame: return
+		loading_batch_frame=tick
+		if world==null:
+			world=World.new(0,layout_seed,false,true,cautious_lobby)
+			world.hide()
+			add_child(world)
+			return
+		if not world.build_lobby_batch(2): return
+		world.show()
 	load_built=true
 	var job:=load_job
 	load_job=Callable()
