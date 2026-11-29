@@ -26,29 +26,55 @@ var bedroom: House
 var facades:Array[Facade]=[]
 var dusk:=0.0
 var photos:=false
+var staged:=false
+var light_profile:=false
+var phase:=0
+var grass_clearings:Array=[]
 var meadow_material: ShaderMaterial
 var rng:=RandomNumberGenerator.new()
 var palette: Dictionary={}
 
 func _ready() -> void:
-	rng.seed=947139
-	photos=Photo.present()
-	_light()
-	_meadow()
-	_grass()
-	_roadside()
-	_elevator()
-	for i in 3:
-		_house(SITES[i],i,true)
-		_tape(SITES[i]+Vector2(4.4,3.1),i)
-	_house(Vector2(-27,-35),2,false)
-	_house(Vector2(27,-61),0,false)
-	_house(Vector2(-30,-82),1,false)
-	_house(Vector2(32,-81),2,false)
-	_station()
-	_field_boundaries()
-	_landmarks()
-	_atmosphere(0.0,Vector2.ZERO,0,0.0)
+	if not staged:
+		while not prepare_batch(): pass
+
+func prepare_batch()->bool:
+	match phase:
+		0:
+			rng.seed=947139
+			photos=Photo.present()
+			_light()
+			_meadow()
+		1:
+			if geometry_grass==null:
+				geometry_grass=Grass.new()
+				geometry_grass.light_profile=light_profile
+				add_child(geometry_grass)
+				grass_clearings=SITES.duplicate()
+				grass_clearings.append_array([Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)])
+			if not geometry_grass.generate_batch(elevation,road_center,grass_clearings,STATION,3): return false
+			grass_mat=geometry_grass.material
+		2:
+			_roadside()
+			_elevator()
+		3,4,5:
+			var i:=phase-3
+			_house(SITES[i],i,true)
+			_tape(SITES[i]+Vector2(4.4,3.1),i)
+		6:
+			_house(Vector2(-27,-35),2,false)
+			_house(Vector2(27,-61),0,false)
+		7:
+			_house(Vector2(-30,-82),1,false)
+			_house(Vector2(32,-81),2,false)
+		8:
+			_station()
+			_field_boundaries()
+			_landmarks()
+			_atmosphere(0.0,Vector2.ZERO,0,0.0)
+		_: return true
+	phase+=1
+	return phase>=9
 
 static func road_center(z: float) -> float:
 	var a:=maxf(0.,-z)
@@ -100,7 +126,7 @@ func _light() -> void:
 	sun.light_color=Color("eee9df")
 	sun.light_energy=.72
 	sun.shadow_blur=2.6
-	sun.shadow_enabled=true
+	sun.shadow_enabled=not light_profile
 	sun.directional_shadow_max_distance=63
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-48,-37,0)
@@ -164,14 +190,6 @@ func _meadow() -> void:
 		meadow_material.set_shader_parameter("track",Photo.get_map("track.jpg"))
 		meadow_material.set_shader_parameter("track_normal",Photo.get_map("track_n.jpg"))
 	_geom(st,meadow_material,false)
-
-func _grass() -> void:
-	geometry_grass=Grass.new()
-	add_child(geometry_grass)
-	var clearings: Array=SITES.duplicate()
-	clearings.append_array([Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)])
-	geometry_grass.generate(elevation,road_center,clearings,STATION)
-	grass_mat=geometry_grass.material
 
 func _box(at: Vector3,s: Vector3,c: Color,hit: bool=false,lit: bool=false) -> MeshInstance3D:
 	var mesh:=MeshInstance3D.new()

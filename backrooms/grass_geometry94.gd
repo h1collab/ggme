@@ -12,22 +12,31 @@ var coarse_meshes: Array[ArrayMesh]=[]
 var cells: Array[Dictionary]=[]
 var last_cell:=Vector2(-999,-999)
 var rng:=RandomNumberGenerator.new()
+var build_z:=-110
+var light_profile:=false
 
 func generate(height: Callable, road: Callable, clearings: Array, station: Vector2) -> void:
+	while not generate_batch(height,road,clearings,station,20): pass
+
+func _initialize_meshes() -> void:
 	rng.seed=9414167
 	material=ShaderMaterial.new()
 	material.shader=SHADER
 	for v in 3:
 		detail_meshes.append(_tuft(9,4,911+v*32))
 		coarse_meshes.append(_tuft(6,2,911+v*32))
-	for z in range(-110,15,STEP):
+func generate_batch(height:Callable,road:Callable,clearings:Array,station:Vector2,rows:int)->bool:
+	if material==null: _initialize_meshes()
+	if build_z>=15: return true
+	for z in range(build_z,mini(15,build_z+rows*STEP),STEP):
 		for x in range(-54,55,STEP):
 			var samples: Array[Transform3D]=[]
 			var palette: Array[Color]=[]
 			# Stratified seeds keep holdings independent without rows or a card silhouette.
-			for sample in 18*18:
-				var cell:=Vector2(sample%18,floori(float(sample)/18.))
-				var p: Vector2=Vector2(x,z)+(cell+Vector2(rng.randf(),rng.randf()))*(float(STEP)/18.)
+			var density:=12 if light_profile else 18
+			for sample in density*density:
+				var cell:=Vector2(sample%density,floori(float(sample)/density))
+				var p: Vector2=Vector2(x,z)+(cell+Vector2(rng.randf(),rng.randf()))*(float(STEP)/density)
 				var road_dist: float=absf(p.x-road.call(p.y))
 				if road_dist<2.78 or p.distance_to(station)<4.3: continue
 				var inside:=false
@@ -63,7 +72,11 @@ func generate(height: Callable, road: Callable, clearings: Array, station: Vecto
 			batch.visible=false
 			add_child(batch)
 			cells.append({"batch":batch,"center":Vector2(x,z)+Vector2.ONE*STEP*.5,"mode":-1,"variant":variant})
-	update_for(Vector2.ZERO,0.,0.)
+	build_z+=rows*STEP
+	if build_z>=15:
+		update_for(Vector2.ZERO,0.,0.)
+		return true
+	return false
 
 func update_for(p: Vector2,dusk: float,clock: float) -> void:
 	material.set_shader_parameter("walker",p)
@@ -74,8 +87,8 @@ func update_for(p: Vector2,dusk: float,clock: float) -> void:
 	for cell in cells:
 		var distance:=p.distance_to(cell.center)
 		var mode: int=cell.mode
-		var hi:=NEAR + (2.0 if mode==2 else 0.)
-		var lo:=FAR + (2.0 if mode>0 else 0.)
+		var hi:=(12. if light_profile else NEAR) + (2.0 if mode==2 else 0.)
+		var lo:=(32. if light_profile else FAR) + (2.0 if mode>0 else 0.)
 		var target:=2 if distance<hi else (1 if distance<lo else 0)
 		if target==mode: continue
 		var batch: MultiMeshInstance3D=cell.batch

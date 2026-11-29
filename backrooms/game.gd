@@ -53,6 +53,12 @@ var loading: Loading
 var load_job: Callable
 var load_built:=false
 var load_lobby:=false
+var load_field:=false
+var load_draw_after:=-1
+const TRANSFER_GUARD:="user://level-transfer.cfg"
+var recovery_mode:=false
+var transfer_guard_active:=false
+var guarded_for:=0.
 var load_retired:=false
 var loading_batch_frame:=-1
 var stage_released_frame:=-1
@@ -151,10 +157,12 @@ var room_time:=0.
 func _ready() -> void:
 	cautious_lobby=OS.has_feature("android") or "--lobby-compatible" in OS.get_cmdline_user_args()
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	var interrupted:=ConfigFile.new()
+	recovery_mode=interrupted.load(TRANSFER_GUARD)==OK and int(interrupted.get_value("transition","destination",-2)) in [-1,0,1,2,3,FIELD_ZONE,Depths.POOL,Depths.COURT]
 	if OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
 		_mobile_budget()
-		Engine.max_fps=60
+		Engine.max_fps=30 if recovery_mode else 60
 	_load_save()
 	cam=Camera3D.new()
 	cam.fov=73;cam.near=.045;cam.far=165
@@ -196,8 +204,25 @@ func _skip_studio()->void:
 func _mobile_budget() -> void:
 	var vp:=get_viewport()
 	var pixels:=Vector2(get_window().size)
-	vp.scaling_3d_scale=minf(1.,sqrt(2073600./maxf(1.,pixels.x*pixels.y)))
+	vp.scaling_3d_scale=minf(1.,sqrt((921600. if recovery_mode else 2073600.)/maxf(1.,pixels.x*pixels.y)))
 	vp.msaa_3d=Viewport.MSAA_DISABLED
+
+func _arm_transfer(dest:int)->void:
+	var record:=ConfigFile.new()
+	record.set_value("transition","destination",dest)
+	var next:=TRANSFER_GUARD+".next"
+	if record.save(next)==OK and DirAccess.rename_absolute(next,TRANSFER_GUARD)==OK:
+		transfer_guard_active=true
+	guarded_for=0.
+
+func _check_transfer(dt:float)->void:
+	if not transfer_guard_active or not is_instance_valid(world): return
+	if state==State.LOADING or (state==State.INTRO and intro_transfer in [1,2,3] and not intro_switched):
+		guarded_for=0.
+		return
+	guarded_for+=dt
+	if guarded_for>=1.15 and DirAccess.remove_absolute(TRANSFER_GUARD) in [OK,ERR_FILE_NOT_FOUND]:
+		transfer_guard_active=false
 
 func _load_save() -> void:
 	var c:=ConfigFile.new()
@@ -275,7 +300,7 @@ func _retire_world()->void:
 func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> void:
 	if not reuse or world==null:
 		if world!=null: _retire_world()
-		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview,false,cautious_lobby)
+		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview,false,cautious_lobby,recovery_mode)
 		add_child(world)
 	zone=level
 	arrival_fade=0.;cam.fov=73.
@@ -340,7 +365,7 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 func _continue() -> void:
 	if campaign_done: _mode(State.END)
 	elif field_done and saved_stage==FIELD_ZONE: _enter(Depths.POOL)
-	elif saved_stage>=0: _enter(saved_stage,false)
+	elif saved_stage>=0: _enter(saved_stage,false,_field_prepared())
 	elif chapter_one_done: _start_lift()
 	else: _begin()
 
@@ -354,11 +379,17 @@ func _menu_continue()->void:
 	if target==0: _request_loading(0,func():_enter(0,false,true),true)
 	else: _request_loading(target,_continue)
 
-func _field_shortcut() -> void:
+func _field_prepared()->bool:
+	return is_instance_valid(world) and is_instance_valid(world.field) and world.field.phase>=9 and state==State.LOADING
+
+func _queue_field_shortcut()->void:
 	_new_layout()
 	field_done=false
 	campaign_done=false
-	_enter(FIELD_ZONE,true)
+	_request_loading(FIELD_ZONE,_field_shortcut)
+
+func _field_shortcut() -> void:
+	_enter(FIELD_ZONE,true,_field_prepared())
 
 func _menu_exit()->void:
 	if survey_dirty: _save()
@@ -416,7 +447,7 @@ func _mode(m: int) -> void:
 			_title_camera()
 			title_front.show_home(
 				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"audio":selected_music,"reduced":reduced},
-				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":func():_request_loading(FIELD_ZONE,_field_shortcut),"new":func():_request_loading(-1,_begin),"audio":_toggle_audio_option,"motion":_toggle_camera_option},
+				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":func():_request_loading(-1,_begin),"audio":_toggle_audio_option,"motion":_toggle_camera_option},
 				display_touch)
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
@@ -813,6 +844,7 @@ func _toggle_light() -> void:
 func _process(dt: float) -> void:
 	if app_suspended: return
 	age+=dt;state_time+=dt
+	_check_transfer(dt)
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
 	match state:
@@ -1187,6 +1219,7 @@ func _intro_handoff()->void:
 		saved_stage=0
 		stored_mask=0
 		_save()
+		_arm_transfer(0)
 		_clear_arms()
 		_retire_world()
 		intro_transfer=1
@@ -1333,10 +1366,13 @@ func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 	load_job=job
 	load_built=false
 	load_lobby=prepare_lobby
+	load_field=dest==FIELD_ZONE
+	load_draw_after=-1
 	load_retired=false
+	_arm_transfer(dest)
 	loading_batch_frame=-1
 	_mode(State.LOADING)
-	loading.prepare(entry[0],entry[1],entry[2],reduced)
+	loading.prepare(entry[0],entry[1],"LIGHTWEIGHT RECOVERY ACTIVE" if recovery_mode else entry[2],reduced)
 
 func _loading_tick(t:float)->void:
 	if app_suspended or load_built or not load_job.is_valid(): return
@@ -1358,6 +1394,22 @@ func _loading_tick(t:float)->void:
 			return
 		if not world.build_lobby_batch(2): return
 		world.show()
+	if load_field:
+		if tick==loading_batch_frame: return
+		loading_batch_frame=tick
+		if world==null:
+			world=World.new(FIELD_ZONE,layout_seed,false,true,cautious_lobby,recovery_mode)
+			world.hide()
+			add_child(world)
+			return
+		if not world.field.prepare_batch(): return
+		if load_draw_after<0:
+			cam.position=Vector3(world.spawn.x,world.ground(world.spawn)+1.66,world.spawn.y)
+			cam.rotation=Vector3(.065,0.,0.)
+			world.show()
+			load_draw_after=tick+2
+			return
+		if tick<load_draw_after: return
 	load_built=true
 	var job:=load_job
 	load_job=Callable()
@@ -1393,7 +1445,7 @@ func _lift_tick(t: float) -> void:
 func _finish_chapter() -> void:
 	chapter_one_done=true
 	field_done=false
-	_enter(FIELD_ZONE)
+	_enter(FIELD_ZONE,true,_field_prepared())
 
 func _end_field() -> void:
 	field_done=true

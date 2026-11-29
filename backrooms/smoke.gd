@@ -20,6 +20,7 @@ func check(value: bool, message: String) -> void:
 
 func run() -> void:
 	await verify_brand_skip()
+	await verify_interrupted_transfer()
 	game=Scene.instantiate()
 	root.add_child(game)
 	game.set_physics_process(false);game.set_process(false)
@@ -538,6 +539,41 @@ func run() -> void:
 	await process_frame
 	quit(1 if failures else 0)
 
+func verify_interrupted_transfer()->void:
+	var first:Game=Scene.instantiate()
+	root.add_child(first)
+	first.set_process(false);first.set_physics_process(false)
+	first._studio_tick(5.)
+	first._arm_transfer(Game.FIELD_ZONE)
+	check(FileAccess.file_exists(Game.TRANSFER_GUARD),"An interrupted transfer has a persistent local checkpoint marker")
+	first.queue_free()
+	await process_frame
+	var next:Game=Scene.instantiate()
+	root.add_child(next)
+	next.set_process(false);next.set_physics_process(false)
+	check(next.recovery_mode,"A fresh launch after unfinished loading activates lightweight recovery")
+	next._studio_tick(5.)
+	next._request_loading(Game.FIELD_ZONE,func(): next._enter(Game.FIELD_ZONE,false,true))
+	check(next.loading.detail=="LIGHTWEIGHT RECOVERY ACTIVE","Recovery status is shown during the retry")
+	next._loading_tick(.75)
+	for i in 4: await process_frame
+	next._loading_tick(.76)
+	next._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await process_frame
+	next._loading_tick(.78)
+	check(next.world.field.phase==0 and FileAccess.file_exists(Game.TRANSFER_GUARD),"Paused outdoors preparation cannot allocate another batch or clear recovery")
+	next._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	for i in 24:
+		await process_frame
+		next._loading_tick(.79)
+		if next.state==Game.State.PLAY: break
+	check(next.state==Game.State.PLAY and next.world.field.phase>=9 and next.world.field.geometry_grass.light_profile and not next.world.field.sun.shadow_enabled,"Recovered Level 94 retains playable geometry using its lower-memory profile")
+	check(next.world.field.geometry_grass.cells[0].batch.multimesh.instance_count<=144 and FileAccess.file_exists(Game.TRANSFER_GUARD),"Recovery caps foliage instances and protects the first rendered frames")
+	next._check_transfer(1.25)
+	check(not FileAccess.file_exists(Game.TRANSFER_GUARD),"Only a settled screen clears the unfinished transfer marker")
+	next.queue_free()
+	await process_frame
+
 func verify_brand_skip()->void:
 	var instance:Game=Scene.instantiate()
 	root.add_child(instance)
@@ -709,7 +745,7 @@ func verify_loading()->void:
 	for frame in 3: await process_frame
 	check(previous.get_ref()==null,"The old world was released before destination resources are built")
 	check(game.loading.image==active_image and game.loading.image_id==active_id,"The still never rotates during scene preparation")
-	for j in 14:
+	for j in 27:
 		game._loading_tick(.68)
 		if game.state!=Game.State.LOADING: break
 		await process_frame

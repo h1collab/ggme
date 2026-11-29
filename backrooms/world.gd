@@ -76,7 +76,7 @@ var zero_event: Blackout
 var depths: Depths
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false) -> void:
+func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false, recovery:bool=false) -> void:
 	zone=level
 	is_title_set=preview and zone==0
 	compat_lobby=mobile_safe and zone==0 and not preview
@@ -86,7 +86,7 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 		add_child(depths)
 		return
 	if zone==94:
-		field=Field.new();field.layout_seed=layout_seed;add_child(field)
+		field=Field.new();field.layout_seed=layout_seed;field.staged=stagger;field.light_profile=recovery;add_child(field)
 		spawn=Vector2(0,-.78)
 		return
 	decor.seed=6803+zone*311
