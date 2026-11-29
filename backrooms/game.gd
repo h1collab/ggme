@@ -1023,7 +1023,7 @@ func _request_loading(dest:int,job:Callable)->void:
 	load_job=job
 	load_built=false
 	_mode(State.LOADING)
-	loading.prepare(entry[0],entry[1],entry[2],reduced,dest)
+	loading.prepare(entry[0],entry[1],entry[2],reduced)
 
 func _loading_tick(t:float)->void:
 	if load_built or not load_job.is_valid(): return

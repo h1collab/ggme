@@ -32,7 +32,7 @@ func run() -> void:
 		if child is Button and child.text=="START RECORDING": menu_entry=child
 	check(menu_entry!=null,"Fresh title has a public Start Recording button")
 	menu_entry.pressed.emit()
-	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR" and game.loading.image_id=="prologue","Loading screen announces and illustrates the destination")
+	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR" and game.loading.IMAGES.has(game.loading.image_id),"Loading screen announces the destination and displays one archive still")
 	verify_loading()
 	check(game.state==Game.State.INTRO,"Menu loading delivers its requested prologue")
 
@@ -312,7 +312,7 @@ func run() -> void:
 	game._load_save()
 	check(game.saved_stage==-1 and game.chapter_one_done and not game.field_done and game.unlocked==15 and game.reduced and not game.selected_music,"Legacy completed chapter separates completion from Level 94 and retains options")
 	game._menu_continue()
-	check(game.loading.image_id=="lift" and game.loading.serial=="ACCESS TRANSFER","Legacy chapter save displays the lift still, not a numbered room")
+	check(game.loading.serial=="ACCESS TRANSFER" and game.loading.sector=="LIFT 01","Legacy chapter save still labels the lift as the destination")
 	verify_loading()
 	check(game.state==Game.State.LIFT,"Legacy completed save resumes through upgraded lift")
 	verify_loading_images()
@@ -420,7 +420,7 @@ func _depths_smoke() -> void:
 	legacy.set_value("game","field_done",true);legacy.set_value("game","stage",94);legacy.set_value("game","archive_mask",31)
 	legacy.save(Game.SAVE_PATH)
 	game._title();game._load_save();game._menu_continue()
-	check(game.loading.image_id=="poolrooms" and game.loading.serial=="LEVEL 37","Completed Level 94 resolves to the next destination art, not the old meadow")
+	check(game.loading.serial=="LEVEL 37" and game.loading.sector=="SUBLIMITY","Completed Level 94 resolves to the next destination label")
 	verify_loading()
 	check(game.zone==Depths.POOL and game.saved_stage==37 and game.state==Game.State.PLAY,"Completed Level 94 saves from the old game can continue into the new levels")
 	game._title()
@@ -455,19 +455,43 @@ func verify_loading()->void:
 	check(game.state==Game.State.LOADING and game.loading.visible,"A visible loading screen covers scene construction")
 	var before:=game.zone
 	check(game.loading.image!=null and game.loading.image.get_width()==1152,"The loading board resolves an actual packaged scene still")
+	var active_image:=game.loading.image
+	var active_id:=game.loading.image_id
 	game._loading_tick(.18)
 	check(game.zone==before and game.loading.visible and not game.load_built,"Loading art gets a frame before the next level is assembled")
+	check(game.loading.image==active_image and game.loading.image_id==active_id,"One still remains fixed during a load")
+	game._loading_tick(.61)
+	check(game.loading.image==active_image and game.loading.image_id==active_id,"The still never rotates during scene preparation")
 	game._loading_tick(.68)
 	check(game.state!=Game.State.LOADING and not game.loading.visible and game.loading.image==null,"Completed loading switches to the requested scene and releases its image")
 
 
 func verify_loading_images()->void:
 	var used:Dictionary={}
-	for id in game.loading.IMAGES:
-		var name: String=game.loading.IMAGES[id]
+	for name in game.loading.IMAGES:
 		var t:Texture2D=ResourceLoader.load(game.loading.ART_DIR+name+".webp","Texture2D",ResourceLoader.CACHE_MODE_IGNORE)
 		check(t!=null and t.get_size()==Vector2(1152,648),"Full landscape image is packaged for "+name)
 		if t!=null:
 			var bytes:=t.get_image().get_data().hex_encode().sha256_text()
 			check(not used.has(bytes),"Scene still is distinct rather than duplicated: "+name)
 			used[bytes]=name
+
+
+	var board:=Game.Loading.new()
+	root.add_child(board)
+	var per_cycle:Dictionary={}
+	var previous:=""
+	for i in board.IMAGES.size()*3:
+		board.prepare("LEVEL 94","MOTION","A town caught between daylight and dusk.",i%2==1)
+		var chosen:=board.image_id
+		check(chosen!=previous and not per_cycle.has(chosen),"Shuffle uses fresh stills, even across a deck boundary")
+		check(board.serial=="LEVEL 94" and board.sector=="MOTION","Random picture never changes the actual destination label")
+		check(board.image!=null and board.IMAGES.has(chosen),"Every presentation holds exactly one packaged still")
+		per_cycle[chosen]=true
+		previous=chosen
+		board.dismiss()
+		check(board.image==null and board.image_id.is_empty(),"Dismissing the board releases the selected texture")
+		if (i+1)%board.IMAGES.size()==0:
+			check(per_cycle.size()==board.IMAGES.size(),"Every archive still appears once in each shuffle cycle")
+			per_cycle.clear()
+	board.free()
