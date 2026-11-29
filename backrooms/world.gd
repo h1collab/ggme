@@ -4,6 +4,7 @@ const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
+const Service=preload("res://backrooms/service_floor.gd")
 const Field = preload("res://backrooms/field94.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
@@ -80,7 +81,7 @@ func _init(level: int) -> void:
 	_palette()
 	_env()
 	match zone:
-		-1: _office()
+		-1: Service.build(self)
 		0:
 			_grid(MAP_ZERO)
 			_lobby_optics()
@@ -168,7 +169,7 @@ func _env() -> void:
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color(["ebddba","b95d55","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
-	e.ambient_light_energy=[.41,.34,.52,.54][index] if index>=0 else .68
+	e.ambient_light_energy=[.41,.34,.52,.54][index] if index>=0 else .37
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
@@ -306,27 +307,6 @@ func blackout_lights(clock: float) -> void:
 	var dimmed:=smoothstep(.13,2.24,clock)
 	breaker_env.ambient_light_energy=lerpf(.41,.019,dimmed)
 	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
-
-func _office() -> void:
-	_box(Vector3(0,-.105,-4),Vector3(6.6,.2,28),4)
-	_box(Vector3(0,3.11,-4),Vector3(6.6,.20,28),2)
-	for s in [-1,1]:
-		_box(Vector3(s*3.37,1.51,-4),Vector3(.22,3.03,28),3)
-		_box(Vector3(s*3.24,.10,-4),Vector3(.07,.2,28),5)
-		for z in [2.0,-3.0,-8.0,-13.0]:
-			_box(Vector3(s*3.23,1.16,z),Vector3(.12,2.28,1.26),5)
-			_box(Vector3(s*3.15,1.76,z),Vector3(.04,.36,.83),8)
-			_box(Vector3(s*3.08,.98,z+.32),Vector3(.14,.07,.15),6)
-	_box(Vector3(0,1.55,-17.9),Vector3(6.6,3.1,.24),3)
-	_label(Vector3(0,2.39,-17.72),"SERVICE EXIT",1.64,.33)
-	for i in range(5):
-		var z:=4.0-i*4.75
-		_tube(0,z,2.94,true)
-		_light(Vector3(0,2.66,z),Color("dbefd3"),.98,7.2)
-	_label(Vector3(.66,2.31,-8.38),"SERVICE ACCESS   /   TICKET 047",1.95,.22,0,"dfcc9b","36392d")
-	_box(Vector3(.48,.046,-3.27),Vector3(.13,.08,.95),10)
-	_box(Vector3(.46,.032,-4),Vector3(.28,.055,.38),6)
-	_box(Vector3(2.78,.35,-6.8),Vector3(.73,.69,1.25),5)
 
 func _grid(layout: Array) -> void:
 	map=layout

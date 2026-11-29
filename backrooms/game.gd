@@ -34,6 +34,7 @@ var arrival_fade:=0.
 var loading: Loading
 var load_job: Callable
 var load_built:=false
+var stage_released_frame:=-1
 var future: Future
 var future_filter: ColorRect
 var future_stamp: Label
@@ -101,6 +102,7 @@ var archive_from:=State.PAUSE
 var dialogue_flag:=0
 var selected_music:=true
 var intro_radio:=false
+var intro_foot:=0
 var archive_ui: ArchiveUI
 var signal_label: Label
 var objective_plate: Panel
@@ -127,6 +129,10 @@ var room_time:=0.
 
 func _ready() -> void:
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	if OS.has_feature("mobile"):
+		get_viewport().size_changed.connect(_mobile_budget)
+		_mobile_budget()
+		Engine.max_fps=60
 	_load_save()
 	cam=Camera3D.new()
 	cam.fov=73;cam.near=.045;cam.far=165
@@ -147,6 +153,12 @@ func _ready() -> void:
 	_build(0,false)
 	sound.ambient(1)
 	_mode(State.TITLE)
+
+func _mobile_budget() -> void:
+	var vp:=get_viewport()
+	var pixels:=Vector2(get_window().size)
+	vp.scaling_3d_scale=minf(1.,sqrt(2073600./maxf(1.,pixels.x*pixels.y)))
+	vp.msaa_3d=Viewport.MSAA_DISABLED
 
 func _load_save() -> void:
 	var c:=ConfigFile.new()
@@ -182,22 +194,31 @@ func _begin() -> void:
 	chapter_one_done=false
 	zero_cleared=false
 	intro_radio=false
+	intro_foot=0
 	_build(-1,true)
 	_make_arms()
 	intro_switched=false;fall_played=false
 	sound.ambient(0)
 	_mode(State.INTRO)
 
-func _build(level: int, reset: bool) -> void:
-	if is_instance_valid(world):
-		remove_child(world)
-		world.queue_free()
+func _retire_world()->void:
+	var previous:=world
+	world=null
+	if is_instance_valid(previous):
+		remove_child(previous)
+		previous.queue_free()
+	torch.hide()
+	stage_released_frame=Engine.get_process_frames()
+
+func _build(level: int, reset: bool, reuse:bool=false) -> void:
+	if not reuse or world==null:
+		if world!=null: _retire_world()
+		world=World.new(level)
+		add_child(world)
 	zone=level
 	arrival_fade=0.;cam.fov=73.
 	cam.far=218. if zone==FIELD_ZONE else 165.
 	depth_progress=0
-	world=World.new(zone)
-	add_child(world)
 	if zone==FIELD_ZONE: world.items=world.field.items
 	if is_instance_valid(world.depths):
 		world.items=world.depths.items
@@ -206,7 +227,7 @@ func _build(level: int, reset: bool) -> void:
 		if zone==Depths.POOL: world.map=Depths.PLAN
 	position2=world.spawn
 	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
-	stride=0.0;pace=0.0
+	stride=0.0;pace=0.0;step_timer=0.0
 	sprint_touch=zone==1
 	in_bedroom=false;room_time=0.
 	stamina=1.0
@@ -225,8 +246,8 @@ func _build(level: int, reset: bool) -> void:
 	if zone in [1,2]: world.pose_enemy(enemy,0,age,0)
 	_camera(0.0)
 
-func _enter(level: int, checkpoint: bool=true) -> void:
-	_build(level,true)
+func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
+	_build(level,true,reuse)
 	if checkpoint:
 		saved_stage=level
 		stored_mask=0
@@ -239,7 +260,7 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		depth_progress=mini(stored_mask,3)
 		world.depths.set_progress(depth_progress)
 		if depth_progress==3: world.depths.tick(1.)
-		if zone==Depths.POOL: world.depths.flow.use_audio(sound.loops[7])
+		if zone==Depths.POOL: world.depths.flow.use_audio(sound.get_loop(7))
 	sound.ambient(9 if zone==1 else (5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1))))
 	stage_card=2.6
 	_mode(State.PLAY)
@@ -272,6 +293,9 @@ func _field_shortcut() -> void:
 	campaign_done=false
 	_enter(FIELD_ZONE,true)
 
+func _menu_exit()->void:
+	_request_loading(0,_title)
+
 func _title() -> void:
 	_build(0,true)
 	sound.ambient(1)
@@ -284,7 +308,7 @@ func _archive(open_from: int, page: int=0) -> void:
 
 func _mode(m: int) -> void:
 	state=m
-	if zone==Depths.POOL and is_instance_valid(world.depths):
+	if zone==Depths.POOL and is_instance_valid(world) and is_instance_valid(world.depths):
 		world.depths.flow.audible=selected_music
 		world.depths.flow.update_sound()
 	state_time=0.0
@@ -343,7 +367,7 @@ func _mode(m: int) -> void:
 			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
 			_button("CAMERA MOTION: "+("REDUCED" if reduced else "FULL"),func():reduced=not reduced;_save();_mode(State.PAUSE))
-			_button("MAIN MENU",_title)
+			_button("MAIN MENU",_menu_exit)
 		State.ARCHIVE: _archive_screen()
 		State.END:
 			shade.color=Color(.018,.026,.022,.93)
@@ -351,7 +375,7 @@ func _mode(m: int) -> void:
 			_text("TO BE CONTINUED",91,PAPER,HEAD)
 			_text("LEVEL 188  /  %d OF %d RECORDS"%[_archive_count(),RECORD_TOTAL],23,Color("c4d4bd"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
-			_button("MAIN MENU",_title)
+			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state==State.PLAY: _refresh()
@@ -543,13 +567,22 @@ func _light_available()->bool:
 
 func _film_action()->void:
 	match state:
-		State.INTRO: _request_loading(0,_finish_intro)
+		State.INTRO: _skip_intro()
 		State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 		State.FUTURE: _stop_future()
 		State.CHASE_INTRO: _finish_chase_intro()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: _reset_touch()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		_reset_touch()
+		if what==NOTIFICATION_APPLICATION_PAUSED and state==State.PLAY: _mode(State.PAUSE)
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		match state:
+			State.PLAY: _mode(State.PAUSE)
+			State.PAUSE,State.READING: _mode(State.PLAY)
+			State.ARCHIVE: _mode(archive_from)
+			State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO: _film_action()
+
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -559,7 +592,7 @@ func _input(event: InputEvent) -> void:
 				State.PAUSE,State.READING: _mode(State.PLAY)
 				State.ARCHIVE: _mode(archive_from)
 				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
-				State.INTRO: _request_loading(0,_finish_intro)
+				State.INTRO: _skip_intro()
 				State.FUTURE: _stop_future()
 				State.CHASE_INTRO: _finish_chase_intro()
 			return
@@ -755,8 +788,12 @@ func _blackout_tick(dt: float) -> void:
 
 func _camera(run: float) -> void:
 	var bob:=0.0 if reduced else sin(stride)*pace*(.025+.033*run)
-	var sway:=0.0 if reduced else cos(stride*.54)*pace*.008
-	cam.position=Vector3(position2.x,world.ground(position2)+1.66+bob,position2.y)
+	var phase:=stride
+	var sway:=0.0 if reduced else (.009*cos(phase*.5)+.0026*cos(phase*1.5))*pace*(.64 if zone==Depths.POOL else 1.)
+	var lateral:=0. if reduced else .022*sin(phase*.5)*pace
+	var side:=Vector2(cos(yaw),-sin(yaw))*lateral
+	cam.fov=lerpf(cam.fov,73. if reduced else 73.+pace*maxf(0.,(run-.55)/.45)*3.2,.085)
+	cam.position=Vector3(position2.x+side.x,world.ground(position2)+1.66+bob,position2.y+side.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
 	torch.visible=torch_on and zone in [0,2,Depths.POOL,Depths.COURT] and state not in [State.INTRO,State.TITLE,State.END]
 	torch.shadow_enabled=torch.visible and zone==0
@@ -805,7 +842,7 @@ func _patrol(dt: float,loud: bool) -> void:
 
 func _retry(msg: String) -> void:
 	deaths+=1
-	_build(zone,false)
+	_build(zone,false,true)
 	sound.cue(2)
 	stage_card=1.8
 	_note(msg,4.1)
@@ -936,7 +973,15 @@ func _note(msg: String,t: float) -> void:
 func _make_arms() -> void:
 	_clear_arms()
 	var coat:=StandardMaterial3D.new()
-	coat.albedo_color=Color("3f4b4d");coat.roughness=.92
+	coat.albedo_color=Color("65736a");coat.roughness=.92
+	var cloth_path:=World.Photo.ROOT+"lobby_cover_n.jpg"
+	if ResourceLoader.exists(cloth_path):
+		coat.normal_enabled=true
+		coat.normal_texture=World.Photo.get_map("lobby_cover_n.jpg")
+		coat.normal_scale=.24
+		coat.uv1_scale=Vector3(2.,3.,1.)
+	var cuff:=StandardMaterial3D.new()
+	cuff.albedo_color=Color("394443");cuff.roughness=.85
 	var skin:=StandardMaterial3D.new()
 	skin.albedo_color=Color("c48b6d");skin.roughness=.70
 	for side in [-1,1]:
@@ -944,6 +989,7 @@ func _make_arms() -> void:
 		rig.position=Vector3(side*.32,-.36,-.49)
 		intro_arms.append(rig)
 		_capsule(rig,Vector3(0,-.071,.086),.075,.42,coat).rotation.x=-1.0
+		_capsule(rig,Vector3(0,.012,-.045),.062,.128,cuff).rotation.x=-1.10
 		_capsule(rig,Vector3(-side*.007,.045,-.116),.058,.209,skin).rotation.x=-1.34
 		_capsule(rig,Vector3(-side*.051,.07,-.125),.026,.114,skin).rotation=Vector3(-1.28,0,side*.48)
 		for f in 4:
@@ -952,7 +998,7 @@ func _make_arms() -> void:
 func _capsule(parent: Node3D,p: Vector3,r: float,h: float,m: Material) -> MeshInstance3D:
 	var capsule:=CapsuleMesh.new();capsule.radius=r;capsule.height=h
 	capsule.radial_segments=12;capsule.rings=5;capsule.material=m
-	var mesh:=MeshInstance3D.new();mesh.mesh=capsule;parent.add_child(mesh);mesh.position=p
+	var mesh:=MeshInstance3D.new();mesh.mesh=capsule;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(mesh);mesh.position=p
 	return mesh
 
 func _clear_arms() -> void:
@@ -961,51 +1007,78 @@ func _clear_arms() -> void:
 	intro_arms.clear()
 
 func _intro(t: float) -> void:
-	if t>=INTRO_DURATION: _finish_intro();return
 	torch.hide()
-	var rot:=0.0
-	var fade:=0.0
-	if t<4.17:
-		var walk:=minf(t,2.18)
-		var fall:=smoothstep(2.21,3.40,t)
-		var clip:=smoothstep(3.31,4.15,t)
-		var x:=sin(walk*7.8)*(.0 if reduced else .062)+fall*.25
-		var y:=1.67+(0.0 if reduced else cos(walk*9.5)*.038)-fall*1.46-clip*1.9
-		var z:=.6-walk*1.63-fall*.96
-		var angle: float=-.035-fall*(.39 if reduced else .73)
-		rot=-fall*(.09 if reduced else .42)
-		cam.position=Vector3(x,y,z)
-		cam.rotation=Vector3(angle,.04,rot)
+	if t>=INTRO_DURATION and intro_switched:
+		_finish_intro()
+		return
+	var fade:=0.
+	if t<4.06 and world!=null and not intro_switched:
+		var walk:=minf(t,2.13)
+		var look:=smoothstep(.19,1.09,t)*(1.-smoothstep(1.24,2.06,t))
+		var check_step:=smoothstep(1.66,2.35,t)
+		var stumble:=smoothstep(2.16,2.62,t)
+		var impact:=smoothstep(2.65,3.11,t)
+		var sink:=smoothstep(3.28,4.02,t)
+		var gait:=TAU*1.8*walk
+		var spice:=0. if reduced else 1.
+		var bounce:=sin(t*31.)*exp(-maxf(t-3.02,0.)*12.)*smoothstep(3.02,3.09,t)*.033*spice
+		cam.position=Vector3(sin(gait*.5)*.036*spice+stumble*.11+impact*.13,1.68+cos(gait)*.029*spice-.26*stumble-1.15*impact-1.21*sink+bounce,.68-walk*1.57-.49*stumble-.67*impact)
+		cam.rotation=Vector3(-.017-.09*check_step-.24*stumble-.45*impact,(-.91*look+.026*sin(gait*.5))*spice+.075*stumble,-(.11*stumble+.235*impact)*(.22+.78*spice))
 		for i in intro_arms.size():
-			var side: float=-1.0 if i==0 else 1.0
-			var reach:=smoothstep(2.23,2.86,t)
-			intro_arms[i].position=Vector3(side*(.31-reach*.055),-.54+reach*.265,-.40-reach*.32)
-			intro_arms[i].rotation=Vector3(-.33+reach*.71,side*.17,side*.17)
-		if t>=3.0 and not fall_played:
-			fall_played=true;sound.cue(2)
-		fade=maxf(1.-smoothstep(0.,.58,t),smoothstep(3.49,4.11,t))
+			var side:float=-1. if i==0 else 1.
+			var reach:=smoothstep(2.18+i*.12,2.72+i*.07,t)
+			var bend:=smoothstep(2.80,3.13,t)
+			var wave:=sin(gait*.5+i*PI)*spice
+			intro_arms[i].visible=t>2.12 and t<3.91
+			intro_arms[i].position=Vector3(side*(.365-.093*reach+.04*bend),-.63+reach*.29+.022*wave,-.34-reach*.41+bend*.087)
+			intro_arms[i].rotation=Vector3(-.40+reach*.62-bend*.31,side*(.19-.09*reach),side*(.15+.094*bend))
+		if t>=3.02 and not fall_played:
+			fall_played=true
+			sound.cue(2)
+		if t<2.13:
+			var foot:=floori((t+.1)*1.8)
+			if foot>intro_foot:
+				intro_foot=foot
+				sound.step(false,false)
+		fade=maxf(1.-smoothstep(0.,.49,t),smoothstep(3.37,4.03,t))
 		if t>.66 and not intro_radio:
 			intro_radio=true
 			sound.cue(3)
-		subtitle.text="DISPATCH  /  Nora missed her check-in. Is anyone on the service floor?" if t<2.19 else ("YOU  /  I'm here. Hang on—" if t<3.30 else "")
+		subtitle.text="DISPATCH  /  Nora missed her check-in. Is anyone on the service floor?" if t<2.19 else ("YOU  /  I'm here. Hang on…" if t<3.09 else "")
 	else:
 		if not intro_switched:
-			intro_switched=true;_build(0,true);sound.ambient(1);sound.cue(4)
+			dim.color=Color(.018,.02,.016,1.)
+			if world!=null:
+				_retire_world()
+				return
+			if Engine.get_process_frames()<=stage_released_frame+1: return
+			intro_switched=true
+			state_time=minf(state_time,4.58)
+			_build(0,true)
+			sound.ambient(1)
+			sound.cue(4)
+			return
 		var wake:=smoothstep(5.16,7.83,t)
 		cam.position=Vector3(position2.x,.30+wake*1.36,position2.y)
-		cam.rotation=Vector3(-.36*(1.-wake),yaw,(-.15 if reduced else -.28)*(1.-wake))
+		cam.rotation=Vector3(-.36*(1.-wake),yaw,(-.09 if reduced else -.23)*(1.-wake))
 		for i in intro_arms.size():
-			var side: float=-1.0 if i==0 else 1.0
+			var side:float=-1. if i==0 else 1.
+			intro_arms[i].visible=wake<.92
 			intro_arms[i].position=Vector3(side*.32,-.29-wake*.36,-.65)
 			intro_arms[i].rotation=Vector3(.25,side*.22,side*.12)
-		fade=1.-smoothstep(4.41,5.26,t)
+		fade=1.-smoothstep(4.63,5.38,t)
 		chapter_plate.text="23:47   /   NO SIGNAL"
 		subtitle.text="YOU  /  Dispatch? That isn't the service floor." if t>6.17 else ""
 	dim.color=Color(.018,.02,.016,fade)
 
+func _skip_intro()->void:
+	if intro_switched and is_instance_valid(world): _finish_intro()
+	else: _request_loading(0,_finish_intro)
+
 func _finish_intro() -> void:
 	_clear_arms()
-	_enter(0)
+	# Normal finish keeps the already loaded lobby. A skip from the service floor builds it once.
+	_enter(0,true,intro_switched and is_instance_valid(world))
 
 func _start_transit(level: int,label: String) -> void:
 	next_stage=level;transition_label=label
@@ -1122,8 +1195,10 @@ func _request_loading(dest:int,job:Callable)->void:
 func _loading_tick(t:float)->void:
 	if load_built or not load_job.is_valid(): return
 	loading.tick(t)
-	# Let the loading board reach the display before synchronous scene assembly.
-	if t<.63: return
+	# Present the loading board, then release the outgoing scene on a separate frame.
+	# In particular, avoid holding the old Level 94 textures while uploading the next room.
+	if t>=.36 and world!=null: _retire_world()
+	if t<.63 or Engine.get_process_frames()<=stage_released_frame+1: return
 	load_built=true
 	var job:=load_job
 	load_job=Callable()

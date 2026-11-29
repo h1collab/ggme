@@ -13,9 +13,16 @@ func _ready() -> void:
 	bed=AudioStreamPlayer.new();add_child(bed)
 	fx=AudioStreamPlayer.new();add_child(fx)
 	foot=AudioStreamPlayer.new();add_child(foot)
-	for i in 9: loops.append(_clip(i,4.0,true))
-	loops.append(_clip(9,4.8,true))
-	for i in 15: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82,.69,.42,.81][i],false))
+	loops.resize(10)
+	hits.resize(15)
+
+func get_loop(i:int)->AudioStreamWAV:
+	if loops[i]==null: loops[i]=_clip(i,4.8 if i==9 else 4.0,true)
+	return loops[i]
+
+func _get_hit(i:int)->AudioStreamWAV:
+	if hits[i]==null: hits[i]=_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82,.69,.42,.81][i],false)
+	return hits[i]
 
 func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 	var size:=int(sec*RATE)
@@ -78,17 +85,17 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 func ambient(i: int) -> void:
 	if last_mode==i and bed.playing: return
 	last_mode=i
-	bed.stream=loops[i]
+	bed.stream=get_loop(i)
 	bed.volume_db=-80 if quiet else (-11 if last_mode==9 else -14)
 	bed.play()
 
 func cue(i: int) -> void:
 	if quiet: return
-	fx.stream=hits[i];fx.volume_db=-11 if i==2 else -15;fx.play()
+	fx.stream=_get_hit(i);fx.volume_db=-11 if i==2 else -15;fx.play()
 
 func step(is_carpet: bool, sprint: bool, outdoors: bool=false,wet:bool=false) -> void:
 	if quiet: return
-	foot.stream=hits[13 if wet else (8 if outdoors else (0 if is_carpet else 1))]
+	foot.stream=_get_hit(13 if wet else (8 if outdoors else (0 if is_carpet else 1)))
 	foot.volume_db=-25 if not sprint else -20
 	foot.pitch_scale=randf_range(.87,1.11)
 	foot.play()
