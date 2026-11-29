@@ -6,8 +6,8 @@ const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Field = preload("res://backrooms/field94.gd")
 const Skinstealer=preload("res://backrooms/skinstealer.gd")
-const HALL_FACE=preload("res://backrooms/smiler_hall.svg")
-const HALL_FACE_SHADER=preload("res://backrooms/smiler0.gdshader")
+const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
+const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const CELL = 6.0
@@ -636,12 +636,15 @@ func _hall() -> void:
 	_light(Vector3(0,2.67,14.0),Color("ee5740"),.53,6.1)
 	_label(Vector3(0,2.65,119.0),"EXIT  /  01",1.56,.30,PI,"e2edcc","395e47")
 	_frame(Vector2(0,126.85),PI,"EXIT",true)
-	skinstealer=Skinstealer.new()
-	skinstealer.name="Skinstealer"
-	add_child(skinstealer)
-	skinstealer.build()
-	hunter=skinstealer
-	_mimic_grounding()
+	if Skinstealer.available():
+		skinstealer=Skinstealer.new()
+		skinstealer.name="Skinstealer"
+		add_child(skinstealer)
+		skinstealer.build()
+		hunter=skinstealer
+		_mimic_grounding()
+	else:
+		_entity()
 	_place_hall_smiler()
 
 func _mimic_grounding()->void:
@@ -674,7 +677,7 @@ func _place_hall_smiler()->void:
 	hall_smiler_material.shader=HALL_FACE_SHADER
 	hall_smiler_material.set_shader_parameter("face",HALL_FACE)
 	var surface:=QuadMesh.new()
-	surface.size=Vector2(1.39,.695)
+	surface.size=Vector2(1.45,.93)
 	surface.material=hall_smiler_material
 	hall_smiler=MeshInstance3D.new()
 	hall_smiler.name="SmilerAtWardDoor"

@@ -329,6 +329,7 @@ func _mode(m: int) -> void:
 			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",func():_request_loading(FIELD_ZONE,_field_shortcut))
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("DRAG LEFT TO MOVE    SWIPE RIGHT TO LOOK" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
+			_text("SKINSTEALER BASE MODEL: VINISH.DEV / CC BY 4.0",15,Color("a9a58e"))
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
 		State.PAUSE:

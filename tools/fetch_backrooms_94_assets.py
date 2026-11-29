@@ -1,4 +1,4 @@
-"""Build the Backrooms photographic materials from pinned Poly Haven CC0 originals."""
+"""Build the Backrooms photographic materials from pinned, licensed source files."""
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -24,7 +24,7 @@ def fetch(record, staging):
             if local and local.is_file():
                 data = local.read_bytes()
             else:
-                req = Request(url, headers={"User-Agent": "BackroomsBelowZero/1.3 (CC0 asset builder)"})
+                req = Request(url, headers={"User-Agent": "BackroomsBelowZero/1.8 (licensed asset builder)"})
                 with urlopen(req, timeout=40) as response:
                     data = response.read(32 * 1024 * 1024)
             if sha256(data).hexdigest() != expected:
@@ -39,6 +39,7 @@ def fetch(record, staging):
 
 def prepare(staging):
     OUT.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(staging / "skinstealer_office.glb", OUT / "skinstealer_office.glb")
     for name in ("meadow", "meadow_n", "track", "track_n", "siding", "siding_n", "roof", "roof_n"):
         shutil.copyfile(staging / f"{name}.jpg", OUT / f"{name}.jpg")
     for name in ("lobby_cover", "lobby_cover_n", "hall_plaster", "hall_plaster_n"):

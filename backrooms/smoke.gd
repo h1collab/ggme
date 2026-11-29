@@ -152,10 +152,14 @@ func run() -> void:
 	verify_loading()
 	check(game.zone==1 and game.state==Game.State.CHASE_INTRO and game.saved_stage==0,"Opening the exit shows the chase intro before writing a checkpoint")
 	var mimic:=game.world.skinstealer
-	check(mimic!=null and game.world.hunter==mimic and mimic.mesh_parts>=22 and mimic.shoulders.size()==2 and mimic.knees.size()==2,"The cutscene uses the new modeled and jointed Skinstealer")
-	var idle:=mimic.shoulders[0].rotation.x
-	mimic.pose(.24,.95)
-	check(absf(mimic.shoulders[0].rotation.x-idle)>.1,"The Skinstealer animates its chase limbs")
+	if "--require-photo94" in OS.get_cmdline_user_args() or mimic!=null:
+		check(mimic!=null and game.world.hunter==mimic and mimic.mesh_parts>=1 and mimic.textured_surfaces>=4 and mimic.skeleton!=null,"The cutscene uses the downloaded, textured, skinned model")
+		if mimic!=null and mimic.animation!=null:
+			check(mimic.animation.has_animation("Idle") and mimic.animation.has_animation("Walk") and mimic.animation.has_animation("Run"),"All required animation clips are present")
+			mimic.pose(.24,.95)
+			check(mimic.active_clip=="Run" and mimic.animation.current_animation=="Run","The original skeletal run plays during pursuit")
+		else:
+			check(false,"The imported GLB supplies an animation player")
 	check(not game.transfer_bands[1].visible and game.sound.last_mode==2,"The transfer tear disappears and the chase music waits")
 	var height_before:=game.cam.position.y
 	game._chase_intro_tick(.97)
@@ -190,6 +194,8 @@ func run() -> void:
 	check(doors>150,"Door frames, cart rails and conduits have actual batched geometry")
 	var smile:=game.world.hall_smiler
 	check(smile!=null and smile.mesh is QuadMesh and not smile.visible,"Level ! Smiler is a separate, initially hidden face mesh")
+	var face:=game.world.hall_smiler_material.get_shader_parameter("face") as Texture2D
+	check(face!=null and face.get_size()==Vector2(1280.,1018.),"Level ! uses the supplied Smiler photograph as the source texture")
 	game.world.glimpse_hall_smiler(29.)
 	check(smile.visible and game.world.hall_smiler_material.get_shader_parameter("opacity")>.7,"Smiler appears on approach to its ward door")
 	game.world.glimpse_hall_smiler(39.)

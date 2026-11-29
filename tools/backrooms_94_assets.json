@@ -78,5 +78,10 @@
     "file": "hall_plaster_n.jpg",
     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_nor_gl_2k.jpg",
     "sha256": "2d601a46ed5ce2af866741c53cafa3cba472620c272e633b6484d4de16a80eb1"
+  },
+  {
+    "file": "skinstealer_office.glb",
+    "url": "https://vinish-models.pages.dev/zombies/zombie-office-worker.glb",
+    "sha256": "101a54a6673e983445f882f236992e74d06bda41f822ffba1a4e1bb4cdb69efc"
   }
 ]
