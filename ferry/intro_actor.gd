@@ -10,6 +10,8 @@ var neutral: Array[Transform3D] = []
 var imported := false
 var head := -1
 var neck := -1
+var shoulder_left := -1
+var shoulder_right := -1
 var chest := -1
 var look_turn := 0.0
 var stride_mix := 0.0
@@ -33,6 +35,8 @@ func build(depot: Node3D) -> bool:
 	head=skeleton.find_bone("head")
 	neck=skeleton.find_bone("neck_01")
 	chest=skeleton.find_bone("spine_03")
+	shoulder_left=skeleton.find_bone("upperarm_l")
+	shoulder_right=skeleton.find_bone("upperarm_r")
 	if head<0 or neck<0 or chest<0:
 		figure.free()
 		return false
@@ -96,11 +100,29 @@ func animate(at:float) -> void:
 		skeleton.set_bone_pose_position(i,frame.origin)
 		skeleton.set_bone_pose_rotation(i,frame.basis.get_rotation_quaternion())
 		skeleton.set_bone_pose_scale(i,frame.basis.get_scale())
+	# Take some of the authored A-pose width out of the shoulders rather
+	# than exaggerating the arm swing. Offset the two sides in phase.
+	_relax_arm(shoulder_left,"l",sin(phase*TAU/walk.length)*.055)
+	_relax_arm(shoulder_right,"r",-sin(phase*TAU/walk.length)*.055)
+	var breathing:=sin((at-3.10)*4.2)*.018
+	_add_look(chest,sin(phase*TAU/walk.length)*.048*stride_mix+breathing)
 	look_turn=smoothstep(4.49,5.10,at)*(1.0-.11*smoothstep(5.30,5.60,at))
 	if look_turn>.001:
 		_add_look(chest,-.17*look_turn)
 		_add_look(neck,-.22*look_turn)
 		_add_look(head,-.41*look_turn)
+
+func _relax_arm(upper:int,side:String,offset:float) -> void:
+	if upper<0: return
+	var lower:=skeleton.find_bone("lowerarm_"+side)
+	if lower<0: return
+	var arm:=skeleton.get_bone_global_pose(lower).origin-skeleton.get_bone_global_pose(upper).origin
+	var lateral:Vector3=skeleton.global_basis.inverse()*global_basis.x.normalized()
+	lateral=lateral.normalized()
+	var forward:Vector3=(skeleton.global_basis.inverse()*global_basis.z.normalized()).normalized()
+	var relaxed:=arm-lateral*arm.dot(lateral)*.58+forward*offset*arm.length()
+	if relaxed.length_squared()>.001:
+		_apply_world_twist(upper,Quaternion(arm.normalized(),relaxed.normalized()))
 
 func _add_look(index:int,angle:float) -> void:
 	var parent:=skeleton.get_bone_parent(index)
@@ -118,9 +140,9 @@ func pin_walk(stage: Node3D, mark: Vector3, at: float) -> void:
 	var right_b:=mark+Vector3(-.426,.073,-.343)
 	var right_c:=mark+Vector3(-.128,.073,-.036)
 	var left:=_swing(left_a+Vector3(.018,0,.038),left_a,at,3.12,3.305,.052)
-	if at>=3.305: left=_swing(left_a,left_b,at,3.80,4.230,.091)
-	var right:=_swing(right_a,right_b,at,3.32,3.730,.094)
-	if at>=3.91: right=_swing(right_b,right_c,at,4.220,4.650,.077)
+	if at>=3.305: left=_swing(left_a,left_b,at,3.79,4.230,.080)
+	var right:=_swing(right_a,right_b,at,3.32,3.730,.083)
+	if at>=3.91: right=_swing(right_b,right_c,at,4.220,4.650,.061)
 	_plant("l",skeleton.to_local(stage.to_global(left)))
 	_plant("r",skeleton.to_local(stage.to_global(right)))
 

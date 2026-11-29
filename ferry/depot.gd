@@ -7,6 +7,8 @@ const RADIO := Vector2i(13,3)
 const EXIT := Vector2i(9,1)
 const BEACON := Vector2i(10,2)
 const DISPATCH := Vector2i(8,2)
+const WRITING := Vector2i(7,14)
+const Desk = preload("res://ferry/writing_desk.gd")
 const EVIDENCE := [Vector2i(16,12), Vector2i(3,2), Vector2i(3,8)]
 const GHOST := Vector2i(9,5)
 const HIDES := [Vector2i(5,12),Vector2i(6,5),Vector2i(12,5),Vector2i(13,12)]
@@ -27,6 +29,7 @@ var switch_light: OmniLight3D
 var beacon_light: OmniLight3D
 var beacon_spill: OmniLight3D
 var dispatch_lamp: MeshInstance3D
+var writing: Desk
 var beacon_indicator: MeshInstance3D
 var evidence_nodes: Array[Node3D] = []
 var cube: BoxMesh
@@ -123,6 +126,11 @@ func init_depot() -> void:
 	_dress_terminal()
 	_dress_evidence()
 	_dress_dispatch()
+	writing=Desk.new()
+	writing.position=pos(WRITING)+Vector3(-.52,0,-.39)
+	add_child(writing)
+	writing.build(materials)
+	_solid_fixture(writing.position,Vector2(1.48,.83))
 	_gate()
 	_ghost()
 	_flush()

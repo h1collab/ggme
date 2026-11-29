@@ -13,4 +13,6 @@
 
 - [Locomotion collection: Harper](https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-harper-3d-person-animated-797e1e2a), Innerscene, adapted from MakeHuman/MPFB, CC0. The opening uses the textured character with the idle and relaxed walk clips, downsized embedded textures, and an original blended head turn, lighting and shadow cue.
 
+- [LXGW WenKai Lite](https://github.com/lxgw/LxgwWenKai-Lite), unmodified release v1.530, SIL OFL 1.1. It renders player-entered text on the correction slip. See the full notice in `ferry/fonts/OFL-LXGW-WenKai-Lite.txt`.
+
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.

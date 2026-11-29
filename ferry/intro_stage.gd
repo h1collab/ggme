@@ -23,6 +23,7 @@ var elapsed := 0.0
 var shot := 0
 var vanished := false
 var radio_glow: OmniLight3D
+var real_radio := false
 
 func build(depot: Node3D) -> void:
 	position=Vector3(176,0,0)
@@ -62,7 +63,7 @@ func build(depot: Node3D) -> void:
 	for y in [.944,.951,.957]:
 		_block(Vector3(BOOK.x,y,BOOK.z+.351),Vector3(1.133,.003,.002),"spine")
 	_create_ledger()
-	_create_opening_radio()
+	_create_opening_radio(depot)
 	# A compact brass lamp physically lights the desk and open pages.
 	var base:=CylinderMesh.new()
 	base.top_radius=.086
@@ -89,26 +90,43 @@ func build(depot: Node3D) -> void:
 	hide()
 	paper_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
-func _create_opening_radio() -> void:
+func _create_opening_radio(depot:Node3D) -> void:
 	var at:=Vector3(-2.65,.855,1.03)
 	_block(at,Vector3(1.44,.14,.95),"desk")
 	for x in [-.60,.60]:
 		for z in [-.34,.34]:
 			_block(Vector3(at.x+x,.39,at.z+z),Vector3(.078,.78,.078),"trim")
 	var body:=at+Vector3(0,.27,-.015)
-	# Wall dispatch set: slotted speaker, two dials and an amber pilot lamp.
-	_block(body,Vector3(.64,.26,.30),"pipe")
-	_block(body+Vector3(0,0,.154),Vector3(.58,.213,.036),"trim")
-	for i in 6:
-		_block(body+Vector3(-.125,-.076+i*.028,.177),Vector3(.263,.010,.014),"ink")
-	var dial:=CylinderMesh.new()
-	dial.top_radius=.046
-	dial.bottom_radius=.046
-	dial.height=.036
-	for y in [-.055,.055]:
-		_mesh(dial,body+Vector3(.192,y,.187),"brass").rotation.x=PI*.5
-	_block(body+Vector3(.11,.072,.184),Vector3(.045,.018,.018),"amber")
-	_block(body+Vector3(-.245,.205,-.087),Vector3(.012,.19,.015),"pipe").rotation.z=.32
+	if depot.assets.has("radio"):
+		var radio:=depot.assets["radio"].instantiate() as Node3D
+		var bounds: AABB=depot._bounds(radio,Transform3D.IDENTITY)
+		if bounds.has_volume():
+			var root:=Node3D.new()
+			root.position=at+Vector3(0,.073,-.015)
+			root.rotation.y=.12
+			add_child(root)
+			root.add_child(radio)
+			var k:=minf(.69/bounds.size.x,.41/bounds.size.y)
+			var center:=bounds.get_center()
+			radio.scale*=k
+			radio.position=-Vector3(center.x,bounds.position.y,center.z)*k
+			real_radio=true
+		else:
+			radio.free()
+	if not real_radio:
+		# Wall dispatch set: slotted speaker, two dials and an amber pilot lamp.
+		_block(body,Vector3(.64,.26,.30),"pipe")
+		_block(body+Vector3(0,0,.154),Vector3(.58,.213,.036),"trim")
+		for i in 6:
+			_block(body+Vector3(-.125,-.076+i*.028,.177),Vector3(.263,.010,.014),"ink")
+		var dial:=CylinderMesh.new()
+		dial.top_radius=.046
+		dial.bottom_radius=.046
+		dial.height=.036
+		for y in [-.055,.055]:
+			_mesh(dial,body+Vector3(.192,y,.187),"brass").rotation.x=PI*.5
+		_block(body+Vector3(.11,.072,.184),Vector3(.045,.018,.018),"amber")
+		_block(body+Vector3(-.245,.205,-.087),Vector3(.012,.19,.015),"pipe").rotation.z=.32
 	radio_glow=OmniLight3D.new()
 	radio_glow.position=body+Vector3(.06,.11,.27)
 	radio_glow.light_color=Color("#ffb658")

@@ -13,7 +13,7 @@ const TAPE_NOTES := [
 	"LOG B / 1. The departure board kept showing yesterday. The same woman came back to ask whether we had counted everyone.",
 	"LOG C / 7. Set the radio to the recall channel. Read A, B, C in order; Pier 04 should answer.",
 ]
-enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE, INTRO }
+enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE, INTRO, WRITE }
 var depot: Node3D
 var camera: Camera3D
 var torch: SpotLight3D
@@ -84,6 +84,11 @@ var opening_caption: Label
 var opening_meter: ProgressBar
 var opening_skip: Button
 var opening_elapsed := 0.0
+var writing_ui: Control
+var write_field: LineEdit
+var write_status: Label
+var written_text := ""
+var writing_solved := false
 
 func _ready() -> void:
 	touch_mode = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
@@ -143,6 +148,16 @@ func _capture() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-case-file.png")
 	_mode(Mode.PLAY)
+	player_pos=depot.pos(Depot.WRITING)+Vector3(.56,0,.41)
+	_interact()
+	if mode==Mode.WRITE:
+		write_field.text="夜雾遮住了港口"
+		_write_content(write_field.text)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/ferry-writing.png")
+		_leave_writing()
 	player_pos=depot.pos(Vector2i(7,14))+Vector3(.73,0,-.28)
 	yaw=1.04
 	pitch=-.37
@@ -186,6 +201,9 @@ func _reset_round() -> void:
 	evidence=[false,false,false]
 	archive_synced=false
 	beacon_on=false
+	written_text=""
+	writing_solved=false
+	depot.writing.update_sheet("",false)
 	dispatch_stage=0
 	depot.set_dispatch(0)
 	outcome=""
@@ -221,7 +239,8 @@ func _reset_round() -> void:
 func _mode(value: Mode) -> void:
 	mode=value
 	_clear_touches()
-	overlay.visible=mode!=Mode.PLAY and mode!=Mode.INTRO
+	overlay.visible=mode!=Mode.PLAY and mode!=Mode.INTRO and mode!=Mode.WRITE
+	writing_ui.visible=mode==Mode.WRITE
 	opening_ui.visible=mode==Mode.INTRO
 	menu.visible=mode==Mode.MENU
 	grade.visible=mode==Mode.MENU
@@ -236,7 +255,7 @@ func _mode(value: Mode) -> void:
 	if mode==Mode.PLAY:
 		if depot.ghost_player: depot.ghost_player.active=depot.ghost.visible
 		return
-	if mode==Mode.INTRO: return
+	if mode==Mode.INTRO or mode==Mode.WRITE: return
 	if depot.ghost_player: depot.ghost_player.active=false
 	for child in modal.get_children():
 		modal.remove_child(child)
@@ -321,6 +340,7 @@ func _draw_case() -> void:
 	elif case_page==3:
 		_headline(page,CaseFile.DISPATCH_TITLE,35,Color("#e9d5ac"))
 		_prose(page,CaseFile.DISPATCH_LOG[dispatch_stage],22,Color("#d7e2d9"),610)
+		if writing_solved: _prose(page,"Recovered slip: keep the return line open after the beacon is lit.",17,Color("#e2c28b"),610)
 		if dispatch_stage==1: _prose(page,"When the beacon answers, try the handset again.",19,Color("#b8d0c4"),610)
 	else:
 		_headline(page,CaseFile.TITLES[case_page] if evidence[case_page] else "UNRECOVERED DOCUMENT",35,Color("#e9d5ac"))
@@ -404,6 +424,12 @@ func _toggle_audio() -> void:
 	_mode(Mode.PAUSE)
 
 func _input(event: InputEvent) -> void:
+	if mode==Mode.WRITE:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+			if write_field.has_ime_text(): write_field.cancel_ime()
+			else: _leave_writing()
+			get_viewport().set_input_as_handled()
+		return
 	if mode==Mode.INTRO:
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_SPACE]:
 			_finish_opening()
@@ -575,6 +601,7 @@ func _find_target() -> void:
 	for i in Depot.EVIDENCE.size():
 		if not evidence[i]: best=_near("document",i,depot.pos(Depot.EVIDENCE[i]),best)
 	best=_near("radio",0,depot.pos(Depot.RADIO),best)
+	best=_near("write",0,depot.pos(Depot.WRITING),best)
 	if broadcast: best=_near("dispatch",0,depot.pos(Depot.DISPATCH),best)
 	if archive_synced and not beacon_on and depot.gate.position.y>2.35:
 		best=_near("beacon",0,depot.pos(Depot.BEACON),best)
@@ -592,6 +619,7 @@ func _interact() -> void:
 	if mode!=Mode.PLAY:return
 	_find_target()
 	match target:
+		"write": _open_writing()
 		"tape":
 			tapes[target_index]=true
 			depot.tapes[target_index].hide()
@@ -745,7 +773,7 @@ func _set_hud() -> void:
 		objective.text="ANSWER THE RETURN LINE  /  OR BOARD"
 	danger_text.text="HEARD" if chase>.55 else ""
 	_find_target()
-	var labels:={"tape":"TAKE LOG","document":"READ DOCUMENT","beacon":"RESTORE BEACON","dispatch":("ANSWER RETURN CALL" if beacon_on else "LISTEN TO DISPATCH"),"battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
+	var labels:={"tape":"TAKE LOG","write":"SIT AND WRITE","document":"READ DOCUMENT","beacon":"RESTORE BEACON","dispatch":("ANSWER RETURN CALL" if beacon_on else "LISTEN TO DISPATCH"),"battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
 	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
 	_touch_feedback()
 
@@ -870,6 +898,93 @@ func _build_ui() -> void:
 	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_build_title()
 	_build_opening_ui()
+	_build_writing_ui()
+
+func _build_writing_ui() -> void:
+	writing_ui=Control.new()
+	screen.add_child(writing_ui)
+	writing_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	writing_ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var panel:=PanelContainer.new()
+	panel.size=Vector2(437,262)
+	var style:=_style(Color(.035,.078,.080,.96),Color("#86948a"))
+	style.content_margin_left=18
+	style.content_margin_right=18
+	style.content_margin_top=12
+	style.content_margin_bottom=14
+	panel.add_theme_stylebox_override("panel",style)
+	writing_ui.add_child(panel)
+	_pin(panel,Control.PRESET_TOP_RIGHT,Vector2(-28,34))
+	var col:=VBoxContainer.new()
+	col.add_theme_constant_override("separation",8)
+	panel.add_child(col)
+	_headline(col,"THE CORRECTION DESK",37,Color("#f4e5c6"))
+	_prose(col,"Whose name is missing from line 42? Check the passenger manifest in the case file.",17,Color("#d8e1d5"),391)
+	write_field=LineEdit.new()
+	write_field.max_length=48
+	write_field.custom_minimum_size=Vector2(391,52)
+	write_field.placeholder_text="Write a name…"
+	write_field.virtual_keyboard_enabled=true
+	write_field.virtual_keyboard_show_on_focus=true
+	write_field.add_theme_font_override("font",depot.writing.page.writing_font)
+	write_field.add_theme_font_size_override("font_size",25)
+	write_field.add_theme_stylebox_override("normal",_style(Color("#eee6d1"),Color("#a69777")))
+	write_field.add_theme_color_override("font_color",Color("#263134"))
+	write_field.add_theme_color_override("font_placeholder_color",Color("#686f69"))
+	write_field.add_theme_color_override("caret_color",Color("#263134"))
+	col.add_child(write_field)
+	write_field.text_changed.connect(_write_content)
+	write_field.text_submitted.connect(func(_value:String):_check_writing())
+	write_status=_prose(col,"",17,Color("#e8c996"),391)
+	var row:=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",10)
+	col.add_child(row)
+	_button(row,"CHECK NAME",_check_writing,Vector2(181,45))
+	_button(row,"STAND UP",_leave_writing,Vector2(181,45))
+	writing_ui.hide()
+
+func _open_writing() -> void:
+	_mode(Mode.WRITE)
+	camera.fov=53
+	camera.global_position=depot.writing.to_global(Vector3(.47,1.79,.97))
+	camera.look_at(depot.writing.to_global(Vector3(.47,.92,.035)))
+	torch.hide()
+	write_field.text=written_text
+	write_field.caret_column=written_text.length()
+	write_status.text="Check the drawer below." if writing_solved else "Your writing appears on the sheet as you type."
+	if not touch_mode and DisplayServer.get_name()!="headless":
+		write_field.grab_focus()
+
+func _write_content(value: String) -> void:
+	written_text=value.left(48)
+	depot.writing.update_sheet(written_text,writing_solved)
+
+func _check_writing() -> void:
+	if mode!=Mode.WRITE: return
+	write_field.apply_ime()
+	_write_content(write_field.text)
+	var key:=written_text.to_lower()
+	for sep in [" ","　","	",".","．","·","・","-","–","—"]: key=key.replace(sep,"")
+	if key in ["maravenn","mvenn","玛拉文","瑪拉文","马拉文","瑪拉溫","玛拉温"]:
+		var fresh:=not writing_solved
+		writing_solved=true
+		depot.writing.update_sheet(written_text,true)
+		write_status.text="The drawer opens. Note: answer the handset again after restoring the beacon."
+		if fresh: _cue(1.13,-16)
+	else:
+		write_status.text="That name does not match the manifest. Your writing is still on the paper."
+	write_field.release_focus()
+
+func _leave_writing() -> void:
+	if mode!=Mode.WRITE: return
+	write_field.apply_ime()
+	_write_content(write_field.text)
+	write_field.release_focus()
+	camera.fov=71
+	_camera(1.0)
+	_mode(Mode.PLAY)
+	if writing_solved: _note("CORRECTION SLIP / Keep the return line open after the beacon is lit.",6)
 
 func _build_opening_ui() -> void:
 	opening_ui=Control.new()
@@ -940,6 +1055,8 @@ func _build_title() -> void:
 	guide_band.size=Vector2(284,1)
 	_pin(guide_band,Control.PRESET_BOTTOM_LEFT,Vector2(80,-67))
 	_pin(guide,Control.PRESET_BOTTOM_LEFT,Vector2(80,-40))
+	var edition:=_line(menu,"INK EDITION   /   1.8.0",15,Color("#b3c9bb"))
+	_pin(edition,Control.PRESET_BOTTOM_RIGHT,Vector2(-45,-40))
 
 func _pin(a:Control,b:int,c:Vector2) -> void:
 	a.set_anchors_and_offsets_preset(b,Control.PRESET_MODE_KEEP_SIZE)

@@ -14,3 +14,5 @@ GitHub Actions 使用仓库现有 Sketchfab Secret 仅在构建时下载模型�
 本地若要使用正式墙地材质，先运行 `python3 tools/fetch_ferry_photomaps.py`，再打开 Godot。正式包强制验证墙地各自的原生 2K 色彩与法线图、1K 粗糙度图。
 
 本地要预览正式开场角色，安装 Pillow 后运行 `python3 tools/fetch_ferry_actor.py` 再导入；否则编辑器会用占位角色。正式 Android 构建要求带贴图的骨骼模型加载成功。
+
+初始候船厅左边新增 **SIT AND WRITE** 写字桌。点输入框可用系统输入法，提交后的字会出现在游戏纸张上；错字也可以留在纸上。对照调查手记的乘客名单找缺掉的名字，正确时打开抽屉。不改变之前的三种结局条件。手机桌面上的新版本显示为 **Last Ferry · Ink**。

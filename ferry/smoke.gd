@@ -82,6 +82,8 @@ func _run()->void:
 	check(g.opening.ledger.erased>=.999,"the name vanishes from the register")
 	g._sample_opening(11.52)
 	check(g.opening.shot==3 and "MARA" in g.opening_caption.text,"new prologue chapter shows the unanswered call")
+	if "--require-real" in OS.get_cmdline_user_args() or "--require-radio" in OS.get_cmdline_user_args():
+		check(g.opening.real_radio,"opening uses the textured Sketchfab vintage radio, not a box")
 	g._process(15.9)
 	check(g.mode==g.Mode.PLAY and not g.opening.visible and g.camera.fov==71 and g.player_pos==g.depot.pos(g.Depot.SPAWN),"natural completion hands the camera back to gameplay")
 	await process_frame
@@ -152,6 +154,24 @@ func _run()->void:
 	crouch_touch.pressed=false
 	root.push_input(crouch_touch,true)
 	check(g.depot.seat_shell.get_surface_count()==1 and g.depot.seat_shell.get_aabb().size.y>.47,"waiting seats use the shared curved shell mesh")
+	var seat_at:Vector3=g.depot.pos(g.Depot.WRITING)+Vector3(.58,0,.44)
+	g.player_pos=seat_at
+	check(g.depot.walkable(seat_at),"player can stand in front of the writing desk")
+	g._interact()
+	check(g.mode==g.Mode.WRITE and g.write_field.virtual_keyboard_enabled and g.write_field.max_length==48,"writing desk opens a native-keyboard text field")
+	if "--require-ink" in OS.get_cmdline_user_args() or "--require-real" in OS.get_cmdline_user_args():
+		check(g.depot.writing.page.writing_font.has_char("雾".unicode_at(0)) and g.depot.writing.page.writing_font.has_char("玛".unicode_at(0)),"the imported handwriting font covers Simplified Chinese")
+	g.write_field.text="夜雾遮住了港口"
+	g.write_field.text_changed.emit(g.write_field.text)
+	check(g.depot.writing.page.entered=="夜雾遮住了港口","committed Chinese text flows to the physical sheet")
+	g._check_writing()
+	check(not g.writing_solved and g.depot.writing.drawer.position.z==0.0,"incorrect name stays written but does not open the drawer")
+	g.write_field.text="玛拉·文"
+	g.write_field.text_changed.emit(g.write_field.text)
+	g._check_writing()
+	check(g.writing_solved and g.depot.writing.drawer.position.z>.30,"correct Chinese clue unlocks the drawer")
+	g._leave_writing()
+	check(g.mode==g.Mode.PLAY and g.camera.fov==71 and g.depot.writing.page.entered=="玛拉·文","the completed handwriting remains on the world prop after standing up")
 	g.player_pos=g.depot.pos(g.Depot.EXIT)
 	g._interact()
 	check(g.mode==g.Mode.PLAY and not g.broadcast,"cannot skip directly to the gate")

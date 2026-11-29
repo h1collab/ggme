@@ -14,3 +14,7 @@ ferry/photomaps/*.jpg
 
 # Licensed opening character built from the locked CC0 source.
 ferry/actor/
+
+# Pinned OFL handwriting font, fetched for the local or CI build.
+ferry/fonts/LXGWWenKaiLite-Regular.ttf
+ferry/fonts/LXGWWenKaiLite-Regular.ttf.import
