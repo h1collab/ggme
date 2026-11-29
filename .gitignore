@@ -11,3 +11,6 @@ harbor/environment/forest_floor.jpg*
 
 # Verified download-only photographic maps for Last Ferry.
 ferry/photomaps/*.jpg
+
+# Licensed opening character built from the locked CC0 source.
+ferry/actor/

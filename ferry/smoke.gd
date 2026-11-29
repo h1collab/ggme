@@ -47,10 +47,21 @@ func _run()->void:
 	var first_view: Vector3=g.camera.position
 	g._sample_opening(2.78)
 	check(g.opening.shot==0 and first_view.distance_to(g.camera.position)>.1 and g.camera.fov<48,"first shot pushes in toward the physical register")
-	g._sample_opening(4.77)
+	if "--require-actor" in OS.get_cmdline_user_args() or "--require-real" in OS.get_cmdline_user_args():
+		check(is_instance_valid(g.opening.real_clerk) and g.opening.real_clerk.imported,"opening uses the textured skinned clerk, not the fallback")
+		if is_instance_valid(g.opening.real_clerk):
+			g._sample_opening(3.52)
+			var first_foot: Quaternion=g.opening.real_clerk.skeleton.get_bone_pose_rotation(g.opening.real_clerk.skeleton.find_bone("thigh_l"))
+			g._sample_opening(3.95)
+			var next_foot: Quaternion=g.opening.real_clerk.skeleton.get_bone_pose_rotation(g.opening.real_clerk.skeleton.find_bone("thigh_l"))
+			check(first_foot.angle_to(next_foot)>.04,"skeletal gait bends the leg, not just the actor root")
+			g._sample_opening(5.11)
+			check(g.opening.real_clerk.stride_mix==0.0 and g.opening.real_clerk.look_turn>.8,"walk blends into standing and separate head turn")
+			check(g.opening.shadow_contact.visible and g.opening.silhouette_key.shadow_enabled,"character casts a floor shadow before vanishing")
+	g._sample_opening(5.24)
 	check(g.opening.figure.visible and g.opening.fog.visible and g.opening.shot==1,"black mist crosses the visible silhouette")
 	g._sample_opening(6.12)
-	check(not g.opening.figure.visible and g.opening.fog.visible,"silhouette disappears during the mist pass")
+	check(not g.opening.figure.visible and not g.opening.shadow_contact.visible and g.opening.fog.visible,"person and ground shadow disappear during the mist pass")
 	g._sample_opening(7.2)
 	check(g.opening.shot==2 and g.opening.ledger.erased<.20,"register close-up shows the intact name before it fades")
 	g._sample_opening(9.54)

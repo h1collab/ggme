@@ -116,7 +116,7 @@ func _capture() -> void:
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-title.png")
 	set_process(false)
 	_start()
-	for frame in [[2.78,"book"],[4.77,"mist"],[7.21,"name"],[9.54,"erased"]]:
+	for frame in [[2.78,"book"],[4.20,"actor"],[5.24,"mist"],[7.21,"name"],[9.54,"erased"]]:
 		_sample_opening(float(frame[0]))
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -335,7 +335,9 @@ func _process(dt: float) -> void:
 	var previous:=opening_elapsed
 	opening_elapsed=minf(OpeningStage.DURATION,opening_elapsed+dt)
 	if previous<3.32 and opening_elapsed>=3.32: _cue(.48,-17)
-	if previous<4.21 and opening_elapsed>=4.21: _cue(.34,-10)
+	if previous<3.69 and opening_elapsed>=3.69: _cue(.62,-19)
+	if previous<4.24 and opening_elapsed>=4.24: _cue(.53,-19)
+	if previous<4.60 and opening_elapsed>=4.60: _cue(.34,-12)
 	if previous<6.42 and opening_elapsed>=6.42: _cue(.83,-20)
 	if previous<8.22 and opening_elapsed>=8.22: _cue(1.21,-26)
 	if opening_elapsed>=OpeningStage.DURATION:

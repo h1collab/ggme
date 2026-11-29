@@ -1,12 +1,17 @@
 extends Node3D
 
 const Page = preload("res://ferry/intro_page.gd")
+const Clerk = preload("res://ferry/intro_actor.gd")
 const DURATION := 11.8
 const BOOK := Vector3(-.78,.950,.22)
 var ledger: Page
 var paper_view: SubViewport
 var figure: Node3D
 var figure_anim: AnimationPlayer
+var real_clerk: Clerk
+var shadow_contact: MeshInstance3D
+var shadow_mat: ShaderMaterial
+var silhouette_key: SpotLight3D
 var fog: MeshInstance3D
 var fog_mat: ShaderMaterial
 var actor_mark := Vector3(1.57,0,-1.98)
@@ -68,10 +73,12 @@ func build(depot: Node3D) -> void:
 	_block(Vector3(-1.31,1.307,-.110),Vector3(.161,.012,.132),"amber")
 	_light(Vector3(-1.22,1.25,-.04),Color("#ffd6a6"),1.04,3.1)
 	_light(Vector3(-.52,1.83,1.22),Color("#c5e2d9"),.66,3.8)
-	_light(Vector3(1.47,2.42,-2.51),Color("#9cafaf"),.98,5.4)
-	_light(Vector3(2.85,1.25,-.49),Color("#bbb09d"),.46,4.3)
+	_light(Vector3(1.47,2.42,-2.51),Color("#a7bec6"),.77,5.4)
+	_light(Vector3(2.13,1.86,.21),Color("#f0dbc0"),.57,4.6)
+	_light(Vector3(2.85,1.28,-.67),Color("#94b9bd"),.32,4.0)
 	_block(Vector3(1.47,2.42,-3.12),Vector3(.45,.081,.16),"cool")
 	_create_figure(depot)
+	_create_shadows()
 	_create_fog()
 	hide()
 	paper_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -104,6 +111,12 @@ func _create_figure(depot: Node3D) -> void:
 	figure=Node3D.new()
 	figure.position=actor_mark
 	add_child(figure)
+	var actor:=Clerk.new()
+	figure.add_child(actor)
+	if actor.build(depot):
+		real_clerk=actor
+		return
+	actor.queue_free()
 	if depot.assets.has("walker"):
 		var model:Node3D=depot.assets["walker"].instantiate()
 		var b:AABB=depot._bounds(model,Transform3D.IDENTITY)
@@ -141,6 +154,30 @@ func _create_figure(depot: Node3D) -> void:
 		_block(Vector3(x*.109,1.263,.129),Vector3(.077,.044,.016),"coat_edge",figure)
 	_block(Vector3(0,1.109,.137),Vector3(.017,.478,.020),"coat_edge",figure)
 
+func _create_shadows() -> void:
+	silhouette_key=SpotLight3D.new()
+	silhouette_key.position=Vector3(2.57,2.86,-3.31)
+	silhouette_key.light_color=Color("#d1e1de")
+	silhouette_key.light_energy=2.22
+	silhouette_key.spot_range=6.0
+	silhouette_key.spot_angle=48
+	silhouette_key.shadow_enabled=true
+	silhouette_key.shadow_bias=.025
+	silhouette_key.shadow_normal_bias=.48
+	silhouette_key.shadow_blur=1.7
+	add_child(silhouette_key)
+	silhouette_key.look_at(to_global(Vector3(1.24,.72,-.76)))
+	var glow_plane:=QuadMesh.new()
+	glow_plane.size=Vector2(.59,.70)
+	shadow_contact=MeshInstance3D.new()
+	shadow_contact.mesh=glow_plane
+	shadow_contact.rotation.x=-PI*.5
+	shadow_contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow_mat=ShaderMaterial.new()
+	shadow_mat.shader=preload("res://ferry/intro_contact.gdshader")
+	shadow_contact.material_override=shadow_mat
+	add_child(shadow_contact)
+
 func _create_fog() -> void:
 	fog=MeshInstance3D.new()
 	var sheet:=QuadMesh.new()
@@ -166,11 +203,18 @@ func start(camera: Camera3D) -> void:
 func sample(at: float,camera:Camera3D) -> void:
 	elapsed=at
 	fog.hide()
-	figure.visible=at<5.84
-	figure.position=actor_mark+Vector3(-.20+smoothstep(3.32,4.73,at)*.20,0,0)
-	figure.rotation.y=.16-smoothstep(3.32,4.73,at)*.28
-	if figure_anim and at>=3.32 and at<5.84:
-		figure_anim.seek(.45+clampf(at-3.32,0.0,1.4)*.54,true)
+	figure.visible=at<5.74
+	var step:=smoothstep(3.15,4.55,at)
+	figure.position=actor_mark+Vector3(-.63*(1.0-step),0,-1.00*(1.0-step))
+	figure.rotation.y=.55-.32*smoothstep(4.10,4.74,at)
+	if real_clerk and figure.visible:
+		real_clerk.animate(at)
+	elif figure_anim and at>=3.32 and figure.visible:
+		figure_anim.seek(.45+clampf(at-3.32,0.0,1.2)*.56,true)
+	var shadow_weight:=1.0-smoothstep(5.34,5.74,at)
+	shadow_contact.visible=figure.visible
+	shadow_contact.position=Vector3(figure.position.x,.007,figure.position.z+.095)
+	shadow_mat.set_shader_parameter("strength",.55*shadow_weight)
 	var erase:=floorf(smoothstep(6.87,9.37,at)*55.0)/55.0
 	if not is_equal_approx(ledger.erased,erase):
 		ledger.set_erase(erase)
@@ -182,11 +226,11 @@ func sample(at: float,camera:Camera3D) -> void:
 	elif at<6.42:
 		shot=1
 		var k:=smoothstep(3.32,6.42,at)
-		_aim(camera,Vector3(2.08,1.39,1.62).lerp(Vector3(1.81,1.47,.91),k),actor_mark+Vector3(0,.94,0),43.0)
-		if at>=4.00:
+		_aim(camera,Vector3(2.61,1.41,1.65).lerp(Vector3(1.97,1.32,.86),k),actor_mark+Vector3(-.25*(1.0-step),.90,-.08),43.5-k*1.5)
+		if at>=4.45:
 			fog.show()
-			fog_mat.set_shader_parameter("phase",clampf((at-4.00)/2.32,0.0,1.0))
-			fog_mat.set_shader_parameter("strength",1.23)
+			fog_mat.set_shader_parameter("phase",clampf((at-4.45)/1.83,0.0,1.0))
+			fog_mat.set_shader_parameter("strength",.68+.62*smoothstep(4.61,5.39,at))
 	else:
 		shot=2
 		var k:=smoothstep(6.42,10.0,at)

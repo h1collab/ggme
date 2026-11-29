@@ -11,4 +11,6 @@
 
 - [Bebas Neue](https://github.com/dharmatype/Bebas-Neue) for titles and [Source Sans 3](https://github.com/adobe-fonts/source-sans) for the UI and story text. Both are bundled unmodified under SIL OFL 1.1. License files are in `ferry/fonts/`.
 
+- [Locomotion collection: Harper](https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-harper-3d-person-animated-797e1e2a), Innerscene, adapted from MakeHuman/MPFB, CC0. The opening uses the textured character with the idle and relaxed walk clips, downsized embedded textures, and an original blended head turn, lighting and shadow cue.
+
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.
