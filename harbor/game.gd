@@ -26,7 +26,8 @@ var status_line: Label
 var nav_line: Label
 var speed_line: Label
 var charge_line: Label
-var nitro_bar: ProgressBar
+var nitro_bar: ColorRect
+var nitro_track: ColorRect
 var tuning_text: Label
 var camera_mode := 0
 var action_line: Label
@@ -514,8 +515,8 @@ func _update_hud(dt: float) -> void:
 	status_line.text = ("%02d:%02d   •   GATE %d/%d" % [int(ceil(timer))/60,int(ceil(timer))%60,checkpoint_ix+1,route.size()]) if active else "FREE ROAM"
 	speed_line.text = "%03d" % roundi(magn*3.6) if driving else "WALK"
 	charge_line.text = "KM/H" if driving else "ON FOOT"
-	nitro_bar.value = charge
-	nitro_bar.visible = driving
+	nitro_bar.size.x = 98.0*charge
+	nitro_track.visible = driving
 	action_line.text = "%s CR" % gold
 	nav_line.text = ""
 	if active:
@@ -608,16 +609,17 @@ func _make_hud() -> void:
 	charge_line = _text(dial,Vector2(0,49),"KM/H",13,soft)
 	charge_line.size.x = 165
 	charge_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	nitro_bar = ProgressBar.new()
-	nitro_bar.position = Vector2(66,70)
-	nitro_bar.size = Vector2(98,6)
-	nitro_bar.max_value = 1.0
-	nitro_bar.step = 0.0
-	nitro_bar.show_percentage = false
+	nitro_track = ColorRect.new()
+	nitro_track.position = Vector2(66,70)
+	nitro_track.size = Vector2(98,5)
+	nitro_track.color = Color(0.06,0.10,0.13,0.80)
+	nitro_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dial.add_child(nitro_track)
+	nitro_bar = ColorRect.new()
+	nitro_bar.size = Vector2(98,5)
+	nitro_bar.color = aqua
 	nitro_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nitro_bar.add_theme_stylebox_override("background",_style(Color(0.06,0.10,0.13,0.80),Color.TRANSPARENT,2))
-	nitro_bar.add_theme_stylebox_override("fill",_style(aqua,Color.TRANSPARENT,2))
-	dial.add_child(nitro_bar)
+	nitro_track.add_child(nitro_bar)
 	action_line = _text(dial,Vector2(0,78),"",14,soft)
 	action_line.size.x = 164
 	action_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

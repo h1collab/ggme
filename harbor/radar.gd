@@ -22,7 +22,8 @@ func clipped_line(a: Vector2,b: Vector2,color: Color,width: float) -> void:
 	var qa := d.length_squared()
 	if qa <= 0.001: return
 	var qb := 2.0*a.dot(d)
-	var qc := a.length_squared()-RADIUS*RADIUS
+	var pad := RADIUS-width*0.48
+	var qc := a.length_squared()-pad*pad
 	var delta := qb*qb-4.0*qa*qc
 	if delta < 0.0: return
 	var root := sqrt(delta)
