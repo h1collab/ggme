@@ -31,6 +31,9 @@ func _test() -> void:
 		check(g.city.forest.draw_batches > 10,"woodland uses spatially grouped shared meshes")
 		check(g.city.panorama_loaded and g.city.terrain_ready,"verified outdoor panorama and ground photo loaded")
 		check(g.person.using_import and g.person.clip_states.size()==3,"actual avatar has separate idle, walk and run playback")
+		if g.person.using_import:
+			var rig := g.person.get_child(0).get_child(0) as Node3D
+			check(rig.scale.y > 0.9 and rig.scale.y < 1.2 and absf(rig.position.y) < 0.08,"walker uses the authored standing height rather than the sideways bind AABB")
 		check(g.city.imported_counts["sedan"] + g.city.imported_counts["compact"] == g.traffic.size(),"all street traffic uses downloaded vehicles")
 	check(g.city.mounted_signs >= 16 and g.city.sign_materials.size() >= 9,"wall-mounted signage uses imported textures across town")
 	check(g.city.sign_materials["vesper"].get_shader_parameter("art") is Texture2D,"Vesper sign face is a real artwork texture")

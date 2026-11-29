@@ -53,6 +53,12 @@ func place(slot: String, dimensions: Vector3) -> Node3D:
 		pivot.scale = Vector3.ONE * target
 	# Align the asset footprint to the same collision origin as the old prop.
 	pivot.position = -Vector3(center.x,rotated.position.y,center.z) * pivot.scale
+	if slot == "walker":
+		# The pinned FBX rig binds its vertical axis through the skeleton.
+		# The static AABB is in mesh bind space, not standing world space.
+		# 10.309 bind units × 0.167286 authored armature scale = 1.7246 m.
+		pivot.scale = Vector3.ONE * (dimensions.y/1.7246)
+		pivot.position = Vector3.ZERO
 	wrapper.set_meta("sketchfab_slot",slot)
 	return wrapper
 
