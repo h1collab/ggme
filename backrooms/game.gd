@@ -159,7 +159,7 @@ func _ready() -> void:
 	add_child(sound)
 	sound.mute(not selected_music)
 	_interface()
-	_build(0,false)
+	_build(0,false,false,true)
 	sound.ambient(1)
 	_mode(State.TITLE)
 
@@ -241,10 +241,10 @@ func _retire_world()->void:
 	torch.hide()
 	stage_released_frame=Engine.get_process_frames()
 
-func _build(level: int, reset: bool, reuse:bool=false) -> void:
+func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> void:
 	if not reuse or world==null:
 		if world!=null: _retire_world()
-		world=World.new(level,layout_seed if level>=0 else 0)
+		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview)
 		add_child(world)
 	zone=level
 	arrival_fade=0.;cam.fov=73.
@@ -268,7 +268,7 @@ func _build(level: int, reset: bool, reuse:bool=false) -> void:
 	if reset:
 		collected=[false,false,false]
 		torch_on=zone!=0
-	if zone==0 and zero_cleared:
+	if zone==0 and zero_cleared and is_instance_valid(world.zero_event):
 		world.zero_event.complete_previously()
 	enemy=Vector2(0,-5) if zone==1 else Vector2(60,42)
 	enemy_tick=0.0; enemy_alarm=0.0; enemy_nodes.clear();patrol_at=0
@@ -333,7 +333,7 @@ func _menu_exit()->void:
 	_request_loading(0,_title)
 
 func _title() -> void:
-	_build(0,true)
+	_build(0,true,false,true)
 	sound.ambient(1)
 	_mode(State.TITLE)
 
@@ -378,7 +378,7 @@ func _mode(m: int) -> void:
 		core.remove_child(c); c.queue_free()
 	match state:
 		State.TITLE:
-			shade.color=Color(.061,.046,.020,.16)
+			shade.color=Color(.063,.049,.031,.075)
 			_title_camera()
 			title_front.show_home(
 				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"audio":selected_music,"reduced":reduced},
@@ -422,10 +422,13 @@ func _toggle_camera_option()->void:
 	_save()
 
 func _title_camera()->void:
-	var drift:=0. if reduced else sin(age*.19)
-	cam.fov=69.
-	cam.position=Vector3(26.15+drift*.18,1.57,43.35+drift*.17)
-	cam.rotation=Vector3(-.043,-1.34+drift*.028,0.)
+	# Smooth lateral dolly and forward tracking give actual parallax between pillars.
+	var t:=0. if reduced else age*.42
+	var lateral:=0. if reduced else sin(t)*.57
+	var push:=0. if reduced else (1.-cos(t))*.63
+	cam.fov=72.
+	cam.position=Vector3(10.55+lateral,1.58,26.55-push)
+	cam.look_at(Vector3(11.36-lateral*.36,1.56,12.05),Vector3.UP)
 	torch.hide()
 
 func _survey_here()->Dictionary:

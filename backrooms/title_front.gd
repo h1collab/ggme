@@ -1,12 +1,13 @@
 extends Control
 
+const STRIP=preload("res://backrooms/title_paper.gdshader")
 const HEAD=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const BODY=preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.0"
+const BUILD:="1.9.1"
 const NORMAL=0
 const OPTIONS=1
 const CONFIRM=2
@@ -26,8 +27,8 @@ func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	gradient=TextureRect.new()
 	var ramp:=Gradient.new()
-	ramp.offsets=PackedFloat32Array([0.,.31,.62,.88,1.])
-	ramp.colors=PackedColorArray([Color(.045,.05,.038,.995),Color(.045,.05,.038,.97),Color(.045,.05,.038,.79),Color(.045,.05,.038,.20),Color(.045,.05,.038,0.)])
+	ramp.offsets=PackedFloat32Array([0.,.27,.48,.73,1.])
+	ramp.colors=PackedColorArray([Color(.04,.033,.022,.83),Color(.04,.033,.022,.74),Color(.04,.033,.022,.56),Color(.04,.033,.022,.18),Color(.04,.033,.022,0.)])
 	var surface:=GradientTexture2D.new()
 	surface.gradient=ramp;surface.width=512;surface.height=8
 	gradient.texture=surface
@@ -38,7 +39,7 @@ func _ready()->void:
 	cluster=Control.new();cluster.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(cluster)
 	column=VBoxContainer.new();column.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation",10)
+	column.add_theme_constant_override("separation",7)
 	cluster.add_child(column)
 	resized.connect(_layout)
 	hide()
@@ -116,29 +117,35 @@ func _action(parent:Control,id:String,label:String,index:String,accent:bool,job:
 	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size.y=62. if accent else 55.
 	b.focus_mode=Control.FOCUS_NONE if is_touch else Control.FOCUS_ALL
-	b.add_theme_font_override("font",BODY)
-	b.add_theme_font_size_override("font_size",24 if accent else 22)
+	b.add_theme_font_override("font",HEAD)
+	b.add_theme_font_size_override("font_size",28 if accent else 25)
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		b.add_theme_color_override(key,INK if accent else WHITE)
+		b.add_theme_color_override(key,INK)
 	for key in ["normal","hover","pressed","focus"]:
 		var box:=StyleBoxFlat.new()
-		if key=="focus":
-			box.draw_center=false
+		box.draw_center=false
+		if key!="normal":
 			box.set_border_width_all(2)
-			box.border_color=WHITE
-		else:
-			box.bg_color=(GOLD if key=="normal" else Color("f0d19b")) if accent else (Color(.073,.084,.066,.83) if key=="normal" else Color("38372a"))
-			box.border_color=Color("b7985e") if accent else Color("4e5143")
-			box.set_border_width_all(2)
-			if accent: box.border_width_left=4
-		box.content_margin_left=18.;box.content_margin_right=12.
+			box.border_color=Color("423224") if key=="pressed" else Color("ffedbe")
+		box.content_margin_left=17.;box.content_margin_right=12.
 		b.add_theme_stylebox_override(key,box)
+	var tape:=ColorRect.new()
+	tape.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tape.show_behind_parent=true
+	var strip_mat:=ShaderMaterial.new()
+	strip_mat.shader=STRIP
+	strip_mat.set_shader_parameter("marked",1. if accent else 0.)
+	tape.material=strip_mat
+	b.add_child(tape)
+	tape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.mouse_entered.connect(func(): strip_mat.set_shader_parameter("marked",1.))
+	b.mouse_exited.connect(func(): strip_mat.set_shader_parameter("marked",1. if accent else 0.))
 	if not index.is_empty():
 		var hint:=Label.new()
 		hint.text=index
 		hint.add_theme_font_override("font",BODY)
 		hint.add_theme_font_size_override("font_size",17)
-		hint.add_theme_color_override("font_color",Color("564627") if accent else GOLD)
+		hint.add_theme_color_override("font_color",Color("4e4230"))
 		hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		b.add_child(hint)
@@ -150,7 +157,7 @@ func _action(parent:Control,id:String,label:String,index:String,accent:bool,job:
 	return b
 
 func _left()->float:
-	return clampf(size.x*.065,46.,114.)
+	return clampf(size.x*.055,46.,103.)
 
 func _unit()->float:
 	return clampf(size.y/720.,.72,1.12)
@@ -161,10 +168,10 @@ func _top()->float:
 func _layout()->void:
 	if cluster==null: return
 	var s:=_unit()
-	gradient.size=Vector2(minf(size.x,maxf(750.*s,size.x*.77)),size.y)
-	cluster.position=Vector2(_left(),_top()+(345. if page==NORMAL else 282.)*s)
+	gradient.size=Vector2(minf(size.x,maxf(670.*s,size.x*.52)),size.y)
+	cluster.position=Vector2(_left(),_top()+(334. if page==NORMAL else 282.)*s)
 	cluster.scale=Vector2.ONE*s
-	column.size=Vector2(clampf((size.x*.55-_left())/s,345.,438.),1.)
+	column.size=Vector2(clampf((size.x*.55-_left())/s,295.,363.),1.)
 	queue_redraw()
 
 func _soft_rule(a:Vector2,b:Vector2,c:Color)->void:
@@ -177,33 +184,18 @@ func _draw()->void:
 	var s:=_unit()
 	var top:=_top()
 	var l:=_left()
-	# Restrained optical-frame marks, not another fully opaque panel.
-	draw_rect(Rect2(22.,21.,w-44.,h-42.),Color(.71,.65,.48,.29),false,1.)
-	draw_rect(Rect2(22.,21.,32.,3.),GOLD)
-	draw_rect(Rect2(w-54.,h-24.,32.,3.),GOLD)
-	draw_rect(Rect2(0.,h-56.*s,w,56.*s),Color(.035,.039,.031,.85))
-	_soft_rule(Vector2(22.,h-56.*s),Vector2(w-22.,h-56.*s),Color(.71,.65,.48,.47))
-	var small:=int(18.*s)
-	draw_string(BODY,Vector2(l,top+75.*s),"ZORIX     /     FIELD ARCHIVE",HORIZONTAL_ALIGNMENT_LEFT,-1,small,GOLD)
-	_soft_rule(Vector2(l,top+89.*s),Vector2(l+245.*s,top+89.*s),Color(.68,.54,.34,.56))
+	draw_string(BODY,Vector2(l,top+82.*s),"ZORIX    /    FIELD ARCHIVE",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("d3c1a3"))
 	if page==NORMAL:
-		draw_string(HEAD,Vector2(l-3.*s,top+198.*s),"BACKROOMS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(119.*s),WHITE)
-		draw_string(HEAD,Vector2(l,top+255.*s),"BELOW ZERO",HORIZONTAL_ALIGNMENT_LEFT,-1,int(62.*s),GOLD)
-		draw_string(BODY,Vector2(l,top+298.*s),"The signal ends where the walls begin.",HORIZONTAL_ALIGNMENT_LEFT,-1,int(23.*s),MUTED)
+		draw_string(HEAD,Vector2(l-2.*s,top+184.*s),"BACKROOMS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(119.*s),WHITE)
+		draw_string(HEAD,Vector2(l,top+249.*s),"BELOW ZERO",HORIZONTAL_ALIGNMENT_LEFT,-1,int(82.*s),WHITE)
+		draw_string(BODY,Vector2(l,top+289.*s),"The signal ends where the walls begin.",HORIZONTAL_ALIGNMENT_LEFT,-1,int(19.*s),Color("d1c8b2"))
 	elif page==OPTIONS:
 		draw_string(HEAD,Vector2(l,top+181.*s),"SETTINGS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(90.*s),WHITE)
 		draw_string(BODY,Vector2(l,top+229.*s),"Adjust the recording before you enter.",HORIZONTAL_ALIGNMENT_LEFT,-1,int(22.*s),MUTED)
 	else:
 		draw_string(HEAD,Vector2(l,top+181.*s),"NEW RECORDING",HORIZONTAL_ALIGNMENT_LEFT,-1,int(81.*s),WHITE)
 		draw_string(BODY,Vector2(l,top+228.*s),"Previous checkpoint: "+str(data["checkpoint"]),HORIZONTAL_ALIGNMENT_LEFT,-1,int(22.*s),MUTED)
-	var source:=Vector2(w-255.*s,top+49.*s)
-	draw_rect(Rect2(source,Vector2(198.,34.)*s),Color(.044,.052,.041,.79))
-	draw_circle(source+Vector2(15.,17.)*s,3.5*s,Color("d9875f"))
-	draw_string(BODY,source+Vector2(28.,23.)*s,"ARCHIVE FEED  /  00",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),WHITE)
-	var reel:=Vector2(w-234.*s,h-108.*s)
-	draw_rect(Rect2(reel-Vector2(15.,28.)*s,Vector2(191.,67.)*s),Color(.04,.047,.036,.77))
-	draw_string(BODY,reel,"SECTOR 00   /   LIVE FEED",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),GOLD)
-	draw_string(BODY,reel+Vector2(0.,26.)*s,"THE YELLOW ROOMS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(17.*s),WHITE)
-	var footer:="LEFT DRAG  MOVE    /    RIGHT SWIPE  LOOK    /    MAP TO SURVEY" if is_touch else "WASD  MOVE    /    MOUSE  LOOK    /    M  MAP"
-	draw_string(BODY,Vector2(l,h-22.*s),footer,HORIZONTAL_ALIGNMENT_LEFT,-1,small,MUTED)
-	draw_string(BODY,Vector2(w-126.*s,h-22.*s),"BUILD "+BUILD,HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),GOLD)
+	var feed:=Vector2(w-188.*s,h-35.*s)
+	draw_circle(feed+Vector2(-12.,-5.)*s,2.5*s,Color("d59767"))
+	draw_string(BODY,feed,"LIVE    /    LEVEL 0",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("eee2c8"))
+	draw_string(BODY,Vector2(l,h-29.*s),"BUILD "+BUILD,HORIZONTAL_ALIGNMENT_LEFT,-1,int(15.*s),Color("c2b59a"))

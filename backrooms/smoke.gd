@@ -25,6 +25,17 @@ func run() -> void:
 	await process_frame
 	check(game.state==Game.State.TITLE,"Boot must show the title")
 	check(game.title_front.visible and not game.archive_ui.visible,"Title has the field-recording layout")
+	check(game.world.is_title_set and game.world.zero_event==null,"Title uses a compact live 3D set, not the whole campaign map")
+	game.age=0.
+	game._title_camera()
+	var home_camera:=game.cam.global_transform
+	game.age=4.
+	game._title_camera()
+	check(home_camera.origin.distance_to(game.cam.position)>.5,"Live lobby camera has clearly visible parallax")
+	game.reduced=true
+	game._title_camera()
+	check(home_camera.is_equal_approx(game.cam.global_transform),"Reduced motion holds the exact still camera shot")
+	game.reduced=false
 	check(game.display_touch,"Landscape touch mode did not activate")
 	check(not game.hints.visible,"Menu has no gameplay hints")
 	for arg in OS.get_cmdline_user_args():

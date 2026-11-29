@@ -48,6 +48,7 @@ var spawn := Vector2.ZERO
 var spawn_yaw := 0.0
 var map: Array=[]
 var zone := -1
+var is_title_set:=false
 var layout_seed:=0
 var hall_course:Array[Vector2]=[]
 var pieces: Array[Node3D]=[]
@@ -70,8 +71,9 @@ var zero_event: Blackout
 var depths: Depths
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int, seed_value:int=0) -> void:
+func _init(level: int, seed_value:int=0, preview:bool=false) -> void:
 	zone=level
+	is_title_set=preview and zone==0
 	layout_seed=seed_value
 	if zone in [Depths.POOL,Depths.COURT]:
 		depths=Depths.new(zone,layout_seed)
@@ -84,6 +86,10 @@ func _init(level: int, seed_value:int=0) -> void:
 	decor.seed=6803+zone*311
 	_palette()
 	_env()
+	if is_title_set:
+		_title_lobby()
+		_flush()
+		return
 	match zone:
 		-1: Service.build(self)
 		0:
@@ -362,6 +368,51 @@ func _grid(layout: Array) -> void:
 	if zone==2:
 		_report(center(Vector2i(9,1)))
 		_entity()
+
+func _title_lobby()->void:
+	# A light, dedicated Level 0 set, with the same scanned materials as the campaign.
+	breaker_env.ambient_light_energy=.35
+	breaker_env.fog_density=.007
+	materials[26]=_flat(Color("fff3d4"))
+	materials[26].shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	materials[27]=_flat(Color("70634b"))
+	materials[28]=_flat(Color("322c20"))
+	_box(Vector3(11.,-.105,18.),Vector3(23.,.20,31.),1)
+	_box(Vector3(11.,3.18,18.),Vector3(23.,.24,31.),2)
+	for part in [
+		[Vector2(.15,17.),Vector2(.28,30.4)],
+		[Vector2(21.40,17.),Vector2(.28,30.4)],
+		[Vector2(13.95,5.75),Vector2(15.,.32)],
+		[Vector2(3.18,9.02),Vector2(6.8,.30)],
+		[Vector2(16.86,24.98),Vector2(.34,8.35)],
+		[Vector2(19.16,20.92),Vector2(4.86,.34)],
+		[Vector2(6.76,23.97),Vector2(2.71,5.25)],
+		[Vector2(7.20,13.74),Vector2(4.30,3.12)],
+		[Vector2(16.82,13.39),Vector2(2.28,3.05)],
+		[Vector2(12.45,8.88),Vector2(1.33,2.54)],
+	]:
+		var ct:Vector2=part[0]
+		var panel:Vector2=part[1]
+		_box(Vector3(ct.x,1.53,ct.y),Vector3(panel.x,3.06,panel.y),0)
+		_box(Vector3(ct.x,.074,ct.y),Vector3(panel.x+.046,.145,panel.y+.046),5)
+	for x in range(22):
+		_box(Vector3(x*.98,3.056,18.),Vector3(.014,.016,29.6),27)
+	for z in range(31):
+		_box(Vector3(11.,3.056,3.2+z*.98),Vector3(21.58,.016,.014),27)
+	var lights:=Image.create(15,11,false,Image.FORMAT_RGBA8)
+	for fixture in [Vector2(12,24),Vector2(12,18),Vector2(12,12),Vector2(18,18),Vector2(6,18),Vector2(18,6)]:
+		var x:float=fixture.x
+		var z:float=fixture.y
+		_box(Vector3(x,2.999,z),Vector3(1.192,.109,1.68),28)
+		_box(Vector3(x,2.935,z),Vector3(1.104,.023,1.59),27)
+		for across in [-.399,-.133,.133,.399]:
+			_box(Vector3(x+across,2.911,z),Vector3(.075,.029,1.46),26)
+		_light(Vector3(x,2.78,z),Color("fff2ce"),.97 if z>=18. else .75,7.8)
+		lights.set_pixel(roundi(x/6.),roundi(z/6.),Color(.94,1.,0.,1.))
+	lobby_lightmap=ImageTexture.create_from_image(lights)
+	for id in range(10):
+		var mat:=materials[id] as ShaderMaterial
+		if mat!=null: mat.set_shader_parameter("lobby_fixtures",lobby_lightmap)
 
 func _lobby_optics()->void:
 	var lamps:=Image.create(map[0].length(),map.size(),false,Image.FORMAT_RGBA8)
