@@ -29,6 +29,9 @@ var zone:=0
 var salvage: Salvage
 var salvage_map_id:=0
 var map_button: Button
+var chest_card: Label
+var chest_status: ProgressBar
+var chest_subject: Salvage.Chest
 var salvage_best:=0
 var salvage_result:=""
 var scan_button: Button
@@ -187,6 +190,7 @@ func _build(level: int, reset: bool) -> void:
 		remove_child(world)
 		world.queue_free()
 	zone=level
+	chest_subject=null;cam.fov=73.
 	world=World.new(zone,salvage_map_id)
 	add_child(world)
 	if zone==FIELD_ZONE: world.items=world.field.items
@@ -265,6 +269,7 @@ func _mode(m: int) -> void:
 	salvage_stats.visible=playable and zone==Salvage.ZONE
 	scan_button.visible=controls.visible and zone==Salvage.ZONE
 	map_button.visible=scan_button.visible
+	chest_card.hide();chest_status.hide()
 	for element in [future_filter,future_stamp,future_rec,future_exit,future_caption]:
 		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
@@ -488,6 +493,10 @@ func _interface() -> void:
 	map_button=_touch_button("MAP",Vector2(1,0),Rect2(-112,91,83,56),_open_blueprint)
 	salvage_stats=_label_at(hud,Vector2(1,0),Rect2(-460,25,340,55),25,PAPER)
 	salvage_stats.add_theme_stylebox_override("normal",_panel(Color(.035,.055,.057,.94),Color("8d9f95"),6))
+	chest_card=_label_at(hud,Vector2(.5,0),Rect2(-195,143,390,77),25,PAPER)
+	chest_card.add_theme_stylebox_override("normal",_panel(Color(.026,.05,.054,.89),Color("86734d"),7))
+	chest_status=_bar(hud,Vector2(.5,0),Rect2(-163,229,326,5),Color("dcca8f"))
+
 	future_filter=ColorRect.new();_fill(future_filter,ui)
 	var filter_mat:=ShaderMaterial.new();filter_mat.shader=VHS;future_filter.material=filter_mat
 	future_stamp=_label_at(ui,Vector2(0,1),Rect2(46,-158,455,128),48,Color.WHITE)
@@ -1051,9 +1060,19 @@ func _salvage_tick(dt: float) -> void:
 	if salvage.left<=0.:
 		_finish_salvage(false,"Time ran out before you reached the lift.")
 		return
+	var pull:=0.
 	for item in world.items:
 		if item.kind=="loot" and item.node.opening and not item.taken:
-			item.node.animate(dt,age)
+			var chest: Salvage.Chest=item.node
+			var was:=chest.phase
+			chest.animate(dt,age)
+			if chest==chest_subject and position2.distance_to(item.at)<2.7:
+				if was!=chest.phase:
+					if chest.phase==1: sound.cue(14 if item.tier==1 else 13)
+					if chest.phase==2: sound.cue(17 if item.tier==2 else 16)
+				var t:=chest.open_fraction
+				pull=smoothstep(.005,.35,t)*(1.-smoothstep(.73,1.,t))
+	cam.fov=lerpf(cam.fov,73.-(0. if reduced else 4.6*pull),minf(1.,dt*9.))
 
 func _open_blueprint() -> void:
 	if state==State.PLAY and zone==Salvage.ZONE: _mode(State.BLUEPRINT)
@@ -1081,13 +1100,13 @@ func _salvage_use(item: Dictionary) -> void:
 		"loot":
 			if not item.node.opening:
 				item.node.opening=true
-				sound.cue(12)
-				_note("%s  /  LATCH OPENING"%item.chest,1.4)
+				item.node.reduce_fx=reduced
+				chest_subject=item.node
+				sound.cue(15)
 			elif item.node.open_fraction<1.: return
 			elif salvage.collect(item.value):
 				item.taken=true
-				item.node.emptied=true
-				item.node.treasure.hide()
+				item.node.empty()
 				sound.cue(5)
 				_note("%s  /  +%d CR TO BAG"%[item.name,item.value],2.6)
 			else:
@@ -1124,12 +1143,22 @@ func _refresh_salvage() -> void:
 	energy.value=stamina
 	var item:=_near()
 	var prompt:=""
+	chest_card.hide();chest_status.hide()
 	if not item.is_empty():
 		match item.kind:
 			"loot":
-				if not item.node.opening: prompt="OPEN  /  "+item.chest
-				elif item.node.open_fraction<1.: prompt="OPENING..."
+				var chest: Salvage.Chest=item.node
+				if not chest.opening: prompt="OPEN  /  "+item.chest
+				elif chest.open_fraction<1.:
+					prompt=["RELEASING LATCH","LIFTING LID" if item.tier!=1 else "SWINGING DOOR","REVEALING LOOT"][mini(chest.phase,2)]
+					chest_status.visible=true;chest_status.value=chest.open_fraction
 				else: prompt="%s  /  %d CR"%[item.name,item.value]
+				if chest.opening:
+					chest_card.visible=true
+					chest_card.add_theme_color_override("font_color",chest.glow)
+					var grade: String=["FIELD SUPPLY","RESTRICTED","RARE FIND"][item.tier]
+					chest_card.text=item.chest+"\n"+prompt if chest.phase<2 else grade+"\n"+(item.name+"  /  %d CR"%item.value)
+
 			"deposit": prompt="DEPOSIT  /  %d CR"%salvage.bag
 			"extract": prompt="TAKE LIFT" if salvage.ready_to_leave() else "CHECK LIFT"
 	var cue:=_salvage_scan_text()

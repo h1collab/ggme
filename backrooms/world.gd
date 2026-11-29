@@ -337,7 +337,7 @@ func _salvage() -> void:
 		var at:=center(sites[i])+Vector2(1.55,-.82)
 		var box:=Salvage.Chest.new();box.position=Vector3(at.x,0.,at.y);add_child(box)
 		var tier: int=Salvage.LOOT[i][2]
-		box.setup(tier,i,TYPE)
+		box.setup(tier,i,Salvage.CHESTS[tier],TYPE,Salvage.LOOT[i][0])
 		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"chest":Salvage.CHESTS[tier].name,"tier":tier,"node":box,"taken":false})
 	var dock:=spawn+Vector2(2.,1.24)
 	_box(Vector3(dock.x,.43,dock.y),Vector3(.93,.86,.78),5,true)

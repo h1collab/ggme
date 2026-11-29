@@ -1,5 +1,6 @@
 extends RefCounted
 ## One independent solo extraction run. Campaign state is never written here.
+const Chest = preload("res://backrooms/chest.gd")
 const ZONE := 95
 const QUOTA := 320
 const LIMIT := 165.
@@ -83,75 +84,6 @@ func pulse() -> bool:
 func clock_text() -> String:
 	var remain:=ceili(left)
 	return "%02d:%02d" %[remain/60,remain%60]
-
-class Chest extends Node3D:
-	var lid: Node3D
-	var treasure: MeshInstance3D
-	var open_fraction:=0.
-	var opening:=false
-	var emptied:=false
-	var height: float
-	var glow: Color
-
-	func setup(tier: int, index: int, title_font: Font) -> void:
-		var spec: Dictionary=CHESTS[tier]
-		var dimensions: Vector3=spec.size
-		height=dimensions.y
-		var a:=dimensions.x;var d:=dimensions.z
-		glow=Color(spec.glow)
-		var body:=_mat(Color(spec.shell),.38 if tier!=0 else .84)
-		var edge:=_mat(Color(spec.edge),.38)
-		var dark:=_mat(Color("181e20"),.8)
-		var lamp:=_mat(glow,.25,true)
-		_piece(self,Vector3(0,.08,0),Vector3(a,.12,d),edge)
-		for side in [-1.,1.]:
-			_piece(self,Vector3(side*(a-.09)*.5,height*.50,0),Vector3(.09,height*.83,d),body)
-			_piece(self,Vector3(0,height*.50,side*(d-.09)*.5),Vector3(a-.16,height*.83,.085),body)
-			_piece(self,Vector3(side*(a-.14)*.5,.15,d*.5+.008),Vector3(.081,.23,.035),edge)
-		_piece(self,Vector3(0,.16,0),Vector3(a-.20,.08,d-.18),dark)
-		_piece(self,Vector3(0,height*.67,d*.5+.012),Vector3(.19,.15,.052),edge)
-		_piece(self,Vector3(0,height*.67,d*.5+.041),Vector3(.085,.028,.012),lamp)
-		if tier==1:
-			for n in [-.23,.23]: _piece(self,Vector3(n,height*.7,d*.5+.018),Vector3(.04,.25,.042),edge)
-		if tier==2:
-			for n in [-.37,.37]: _piece(self,Vector3(n,.37,d*.5+.015),Vector3(.076,.42,.044),edge)
-		lid=Node3D.new();add_child(lid);lid.position=Vector3(0,height,-d*.5)
-		_piece(lid,Vector3(0,.025,d*.50),Vector3(a+.03,.115,d+.035),body)
-		_piece(lid,Vector3(0,.086,d*.56),Vector3(a*.59,.012,d*.37),edge)
-		for side in [-1.,1.]:
-			_piece(lid,Vector3(side*a*.34,.089,d*.5),Vector3(.052,.024,d+.025),edge)
-		var mark:=Label3D.new();mark.font=title_font;mark.font_size=32;mark.pixel_size=.0029
-		mark.text=spec.name;mark.modulate=Color("f4f1da");mark.outline_size=2
-		mark.rotation.x=-PI/2;mark.position=Vector3(0,.096,d*.58);lid.add_child(mark)
-		treasure=MeshInstance3D.new()
-		if tier==2:
-			var shape:=PrismMesh.new();shape.size=Vector3(.25,.33,.24);treasure.mesh=shape
-		elif tier==1:
-			var shape:=CylinderMesh.new();shape.top_radius=.15;shape.bottom_radius=.15;shape.height=.078;shape.radial_segments=12
-			treasure.mesh=shape
-		else:
-			var shape:=BoxMesh.new();shape.size=Vector3(.24,.06,.13);treasure.mesh=shape
-		treasure.rotation_degrees=Vector3(21.,24.+index*9.,18.)
-		treasure.material_override=lamp
-		treasure.position=Vector3(0,.18,0);add_child(treasure);treasure.hide()
-
-	func _mat(color: Color,roughness: float,lit: bool=false) -> StandardMaterial3D:
-		var mat:=StandardMaterial3D.new();mat.albedo_color=color;mat.roughness=roughness;mat.metallic=.38 if roughness<.5 else .06
-		mat.emission_enabled=lit;mat.emission=color;mat.emission_energy_multiplier=.45
-		return mat
-
-	func _piece(parent: Node3D,p: Vector3,d: Vector3,mat: Material) -> void:
-		var m:=MeshInstance3D.new();var shape:=BoxMesh.new();shape.size=d;shape.material=mat
-		m.position=p;m.mesh=shape;parent.add_child(m)
-
-	func animate(dt: float,clock: float) -> void:
-		if not opening: return
-		open_fraction=move_toward(open_fraction,1.,dt*2.45)
-		lid.rotation.x=-1.83*smoothstep(0.,1.,open_fraction)
-		treasure.visible=not emptied and open_fraction>.52
-		treasure.position.y=.23+height*.87*smoothstep(.45,1.,open_fraction)+.035*sin(clock*4.0)
-		if treasure.visible: treasure.rotation.y+=dt*.92
-
 
 class Blueprint extends Control:
 	var layout: Array=[]
