@@ -27,6 +27,15 @@ func run() -> void:
 	check(game.archive_ui.visible and game.archive_ui.design==0,"Title has the field-recording layout")
 	check(game.display_touch,"Landscape touch mode did not activate")
 	check(not game.hints.visible,"Menu has no gameplay hints")
+	var menu_entry:Button
+	for child in game.core.get_children():
+		if child is Button and child.text=="START RECORDING": menu_entry=child
+	check(menu_entry!=null,"Fresh title has a public Start Recording button")
+	menu_entry.pressed.emit()
+	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR","Loading screen announces the destination")
+	verify_loading()
+	check(game.state==Game.State.INTRO,"Menu loading delivers its requested prologue")
+
 
 	game._begin()
 	game._intro(1.1)
@@ -126,6 +135,7 @@ func run() -> void:
 	press_use()
 	check(game.state==Game.State.TRANSIT and game.next_stage==1,"Level 0 must open into Level !")
 	game._transit(1.5)
+	verify_loading()
 	check(game.zone==1 and game.saved_stage==1,"Level ! checkpoint")
 	for cart in World.COURSE:
 		check(not game.world.walkable(cart),"Medical cart must block movement")
@@ -143,6 +153,7 @@ func run() -> void:
 	check(game.deaths==1 and game.state==Game.State.TRANSIT and game.next_stage==2,"Full chase can be completed without shortcuts")
 	check(game.dialogue_flag==2,"Both red hallway announcements play before the steel door")
 	game._transit(1.5)
+	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
 	game.torch_on=false
 	var elevator: Dictionary={}
@@ -176,6 +187,7 @@ func run() -> void:
 	press_use()
 	check(game.state==Game.State.TRANSIT and game.next_stage==3,"Powered lift starts the chapter outro")
 	game._transit(1.5)
+	verify_loading()
 	check(game.state==Game.State.LIFT and game.zone==3 and game.world.lift_floor.text=="01","Lift cutscene renders a cabin and floor counter")
 	game._lift_tick(4.8)
 	check(game.world.lift_floor.text=="--" and "GROUND" in game.subtitle.text,"Nora warns about the wrong caller")
@@ -185,6 +197,7 @@ func run() -> void:
 	game._lift_tick(10.0)
 	check(game.world.lift_floor.text=="94" and absf(game.world.lift_panels[0].position.x)>1.45,"Lift opens at 94 with daylight")
 	game._lift_tick(12.0)
+	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==94 and game.saved_stage==94 and game.chapter_one_done,"Elevator flows into playable Level 94")
 	check(game.world.field.grass_mat.shader!=null,"Grass uses physical blade geometry and a wind shader")
 	check(game.world.field.road_center(-38.)>10. and game.world.field.road_center(-94.)<2.,"Paved road curves right and returns toward the station")
@@ -289,6 +302,7 @@ func run() -> void:
 	press_use()
 	check(game.state==Game.State.TRANSIT and game.next_stage==Depths.POOL and game.field_done,"Level 94 now opens the path into Level 37")
 	game._transit(1.45)
+	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==Depths.POOL and game.saved_stage==37,"The transfer enters Poolrooms and creates a checkpoint")
 	_depths_smoke()
 	var cfg:=ConfigFile.new()
@@ -376,6 +390,7 @@ func _depths_smoke() -> void:
 	_depth_use("pool_exit")
 	check(game.state==Game.State.TRANSIT and game.next_stage==Depths.COURT,"Playing through Level 37 opens Level 188")
 	game._transit(1.45)
+	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==188 and game.sound.last_mode==8 and game.saved_stage==188,"Courtyard is a separately saved scene with different audio")
 	_depth_use("court_exit")
 	check(game.state==Game.State.PLAY and not game.campaign_done,"Courtyard exit is locked before calls")
@@ -429,3 +444,12 @@ func _depth_use(kind:String,id:int=-9) -> void:
 	game._refresh()
 	check(game._near().get("at")==d and game.hints.action.visible and game.prompt_ready,"Physical touch interaction prompt reaches "+kind)
 	press_use()
+
+
+func verify_loading()->void:
+	check(game.state==Game.State.LOADING and game.loading.visible,"A visible loading screen covers scene construction")
+	var before:=game.zone
+	game._loading_tick(.18)
+	check(game.zone==before and game.loading.visible and not game.load_built,"Loading art gets a frame before the next level is assembled")
+	game._loading_tick(.68)
+	check(game.state!=Game.State.LOADING and not game.loading.visible,"Completed loading switches to the requested scene")

@@ -1,5 +1,6 @@
 extends Node3D
 
+const Loading = preload("res://backrooms/loading_board.gd")
 const Hints = preload("res://backrooms/pc_hints.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Future = preload("res://backrooms/future94.gd")
@@ -23,13 +24,16 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING }
 
 var state:=State.TITLE
 var zone:=0
 var campaign_done:=false
 var depth_progress:=0
 var arrival_fade:=0.
+var loading: Loading
+var load_job: Callable
+var load_built:=false
 var future: Future
 var future_filter: ColorRect
 var future_stamp: Label
@@ -250,6 +254,15 @@ func _continue() -> void:
 	elif chapter_one_done: _start_lift()
 	else: _begin()
 
+func _menu_continue()->void:
+	if campaign_done:
+		_continue()
+		return
+	var target:=saved_stage
+	if target==FIELD_ZONE and field_done: target=Depths.POOL
+	if target<0 and chapter_one_done: target=3
+	_request_loading(target,_continue)
+
 func _field_shortcut() -> void:
 	field_done=false
 	campaign_done=false
@@ -306,9 +319,9 @@ func _mode(m: int) -> void:
 			_text("BACKROOMS",104,PAPER,HEAD)
 			_text("BELOW ZERO",54,GOLD,HEAD)
 			_text("01   /   THE SERVICE FLOOR",27,PAPER)
-			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_continue,true)
-			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",_begin)
-			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",_field_shortcut)
+			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_menu_continue,true)
+			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",func():_request_loading(-1,_begin))
+			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",func():_request_loading(FIELD_ZONE,_field_shortcut))
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("DRAG LEFT TO MOVE    SWIPE RIGHT TO LOOK" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
 		State.INTRO,State.TRANSIT,State.LIFT:
@@ -335,6 +348,7 @@ func _mode(m: int) -> void:
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_title)
 		_: pass
+	if is_instance_valid(loading) and state!=State.LOADING: loading.hide()
 	if state==State.PLAY: _refresh()
 
 func _checkpoint_name() -> String:
@@ -477,6 +491,7 @@ func _interface() -> void:
 	_fill(hints,ui)
 
 	ui.move_child(dim,-1)
+	loading=Loading.new();_fill(loading,ui)
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -516,8 +531,8 @@ func _light_available()->bool:
 
 func _film_action()->void:
 	match state:
-		State.INTRO: _finish_intro()
-		State.LIFT: _finish_chapter()
+		State.INTRO: _request_loading(0,_finish_intro)
+		State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 		State.FUTURE: _stop_future()
 
 func _notification(what: int) -> void:
@@ -530,8 +545,8 @@ func _input(event: InputEvent) -> void:
 				State.PLAY: _mode(State.PAUSE)
 				State.PAUSE,State.READING: _mode(State.PLAY)
 				State.ARCHIVE: _mode(archive_from)
-				State.LIFT: _finish_chapter()
-				State.INTRO: _finish_intro()
+				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
+				State.INTRO: _request_loading(0,_finish_intro)
 				State.FUTURE: _stop_future()
 			return
 		if state==State.PLAY:
@@ -620,6 +635,7 @@ func _process(dt: float) -> void:
 			modal.offset_right=-ui.size.x*.39
 		State.INTRO: _intro(state_time)
 		State.TRANSIT: _transit(state_time)
+		State.LOADING: _loading_tick(state_time)
 		State.LIFT: _lift_tick(state_time)
 		State.FUTURE: _future_tick(state_time)
 		State.PLAY:
@@ -988,12 +1004,39 @@ func _transit(t: float) -> void:
 	subtitle.text=transition_label if t>.42 else ""
 	dim.color=Color(.015,.018,.015,factor*.78)
 	if t>=1.41:
-		if next_stage==3: _start_lift()
-		else:
-			_enter(next_stage)
-			if is_instance_valid(world.depths):
-				arrival_fade=.72
-				dim.color=Color(.02,.05,.06,.72)
+		var dest:=next_stage
+		_request_loading(dest,_start_lift if dest==3 else func():_enter(dest))
+
+func _request_loading(dest:int,job:Callable)->void:
+	if state==State.LOADING: return
+	var names: Dictionary={
+		-1:["PROLOGUE","THE SERVICE FLOOR","A maintenance call after hours."],
+		0:["LEVEL 0","THE LOBBY","The fluorescent hum never stops."],
+		1:["LEVEL !","RUN FOR YOUR LIFE","Keep moving. The steel door is real."],
+		2:["LEVEL 1","THE GARAGE","Look for the amber pipes."],
+		3:["ACCESS TRANSFER","LIFT 01","Listen before pressing the next button."],
+		FIELD_ZONE:["LEVEL 94","MOTION","A town caught between daylight and dusk."],
+		Depths.POOL:["LEVEL 37","SUBLIMITY","Every sound comes back through the water."],
+		Depths.COURT:["LEVEL 188","COURTYARD OF WINDOWS","Some of the windows answer back."]
+	}
+	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
+	load_job=job
+	load_built=false
+	_mode(State.LOADING)
+	loading.prepare(entry[0],entry[1],entry[2],reduced)
+
+func _loading_tick(t:float)->void:
+	if load_built or not load_job.is_valid(): return
+	loading.tick(t)
+	# Let the loading board reach the display before synchronous scene assembly.
+	if t<.63: return
+	load_built=true
+	var job:=load_job
+	load_job=Callable()
+	job.call()
+	if state==State.PLAY:
+		arrival_fade=.42
+		dim.color=Color(.02,.05,.06,.42)
 
 func _start_lift() -> void:
 	_build(3,false)
@@ -1017,7 +1060,7 @@ func _lift_tick(t: float) -> void:
 	world.lift_floor.modulate=Color("f0bb62") if stop<3 else (Color("ff836b") if stop==3 else Color("d4e993"))
 	subtitle.text=Archive.LIFT_LINES[stop] if stop<3 else ("LIFT 01  /  Incoming call: GROUND." if stop==3 else "NORA  /  If the doors open on grass, follow the road.")
 	dim.color=Color(.012,.018,.013,maxf(1.-smoothstep(0.,.67,t),smoothstep(10.30,11.15,t)))
-	if t>=11.24: _finish_chapter()
+	if t>=11.24: _request_loading(FIELD_ZONE,_finish_chapter)
 
 func _finish_chapter() -> void:
 	chapter_one_done=true
