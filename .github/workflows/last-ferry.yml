@@ -75,6 +75,7 @@ jobs:
           test -s /tmp/ferry-title.png
           test -s /tmp/ferry-terminal.png
           test -s /tmp/ferry-radio.png
+          test -s /tmp/ferry-watchman.png
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/ferry-render.log
       - uses: actions/upload-artifact@v4
         with:
@@ -83,4 +84,5 @@ jobs:
             /tmp/ferry-title.png
             /tmp/ferry-terminal.png
             /tmp/ferry-radio.png
+            /tmp/ferry-watchman.png
           if-no-files-found: error

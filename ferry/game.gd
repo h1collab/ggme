@@ -108,6 +108,20 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-radio.png")
+	set_physics_process(false)
+	player_pos=depot.pos(Vector2i(9,8))
+	depot.ghost.position=depot.pos(Vector2i(9,6))
+	depot.ghost.rotation.y=PI
+	depot.ghost.show()
+	depot.switch_light.light_energy=1.9
+	yaw=0
+	pitch=0
+	chase=.63
+	_camera(1.0)
+	_set_hud()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-watchman.png")
 	get_tree().quit()
 
 func _reset_round() -> void:

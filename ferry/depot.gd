@@ -56,12 +56,12 @@ func init_depot() -> void:
 		box(p+Vector3.UP*2.96,Vector3(.25,.13,1.18),"trim")
 		box(p+Vector3.UP*2.88,Vector3(.18,.037,1.04),"amber" if j==14 or j==8 else "cool")
 		light(p+Vector3.UP*2.63,Color("#ffd1a3") if j==14 or j==8 else Color("#a1d7dd"),1.35,7.9)
-	notice("TERMINAL 04",pos(SPAWN)+Vector3(0,2.03,-1.42),.010,Color("#d7ded2"))
-	notice("03 : 17",pos(SPAWN)+Vector3(0,2.53,-1.41),.009,Color("#d6a063"))
+	notice("TERMINAL 04",pos(SPAWN)+Vector3(0,2.30,-4.39),.0085,Color("#d7ded2"))
+	notice("03 : 17",pos(SPAWN)+Vector3(0,2.71,-4.37),.005,Color("#d6a063"))
 	notice("PUMP // C",pos(Vector2i(4,4))+Vector3(0,1.95,-.88),.008,Color("#c5d8d4"))
 	notice("FREIGHT // A",pos(Vector2i(3,12))+Vector3(0,1.98,-1.1),.008,Color("#d2b08e"))
 	notice("TICKETS // B",pos(Vector2i(14,11))+Vector3(0,1.98,-1.1),.008,Color("#d2b08e"))
-	notice("CONTROL // RADIO",pos(Vector2i(13,4))+Vector3(0,1.99,-1.1),.008,Color("#b5d9d1"))
+	notice("CONTROL  /  RADIO",pos(Vector2i(13,3))+Vector3(0.38,2.33,-1.31),.0059,Color("#b5d9d1"))
 	notice("← FREIGHT     /     TICKETS →",pos(Vector2i(9,11))+Vector3(0,2.24,-.68),.007,Color("#cab08e"))
 	notice("← PUMP     /     CONTROL →",pos(Vector2i(9,5))+Vector3(0,2.24,-.70),.007,Color("#a7cbc8"))
 	notice("PIER 04    /    GATE",pos(EXIT)+Vector3(0,2.57,.61),.009,Color("#dce4c9"))
@@ -96,6 +96,7 @@ func init_depot() -> void:
 		if not model_at("crate",p,0.88):
 			box(p+Vector3.UP*.43,Vector3(.84,.86,.81),"pipe")
 	model_at("container",pos(Vector2i(2,10))+Vector3(0,0,.78),1.97,PI*.5)
+	_dress_terminal()
 	_gate()
 	_ghost()
 	_flush()
@@ -233,14 +234,60 @@ func light(at: Vector3,tone: Color,power: float,radius: float) -> OmniLight3D:
 	return n
 
 func notice(title: String,at: Vector3,scale_px:float,tone: Color) -> void:
+	var is_hide := title=="HIDE"
+	var scaled := scale_px*.63 if not is_hide else scale_px*.56
+	var width := maxf(.45,title.length()*scaled*53*.61+.24)
+	var height := scaled*52+.15
+	box(at+Vector3(0,0,-.038),Vector3(width,height,.084),"trim")
+	box(at+Vector3(0,-height*.5,-.014),Vector3(width,.026,.078),"band")
+	for side in [-1,1]:
+		box(at+Vector3(width*.464*side,0,.006),Vector3(.054,.047,.030),"pipe")
+		if not is_hide and title!="03 : 17":
+			var length := maxf(.14,3.0-at.y-height*.5)
+			box(at+Vector3(width*.37*side,height*.5+length*.5,-.045),Vector3(.037,length,.037),"pipe")
 	var sign := Label3D.new()
 	sign.text=title
-	sign.position=at
-	sign.pixel_size=scale_px
+	sign.position=at+Vector3(0,0,.012)
+	sign.pixel_size=scaled
 	sign.font_size=53
-	sign.outline_size=2
+	sign.outline_size=1
 	sign.modulate=tone
 	add_child(sign)
+
+func _bench(origin:Vector3,yaw:float=0.0) -> void:
+	var root := Node3D.new()
+	root.position=origin
+	root.rotation.y=yaw
+	add_child(root)
+	for row in [[Vector3(0,.51,0),Vector3(2.05,.09,.56),"pipe"],[Vector3(0,.87,-.23),Vector3(2.05,.44,.12),"pipe"],[Vector3(-.79,.26,0),Vector3(.08,.52,.48),"trim"],[Vector3(.79,.26,0),Vector3(.08,.52,.48),"trim"]]:
+		var shape:=BoxMesh.new()
+		shape.size=row[1]
+		mesh(shape,row[0],row[2],Vector3.ZERO,root)
+
+func _dress_terminal() -> void:
+	for st in [Vector2i(8,13),Vector2i(10,13),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:
+		var p := pos(st)
+		var side:= -1.0 if st.x<=8 else 1.0
+		_bench(p+Vector3(side*.87,0,.2),PI*.5*side)
+	for z in [6,9,12]:
+		var p := pos(Vector2i(9,z))
+		for side in [-1,1]:
+			box(p+Vector3(side*3.61,1.48,.08),Vector3(.36,2.96,.42),"pipe")
+			box(p+Vector3(side*3.38,.86,.09),Vector3(.13,.24,.56),"band")
+			box(p+Vector3(side*3.58,2.73,.10),Vector3(.41,.16,.53),"trim")
+	for z in [5,11]:
+		var p := pos(Vector2i(9,z))
+		box(p+Vector3(0,2.84,.12),Vector3(7.3,.24,.25),"pipe")
+		for sx in [-3.2,3.2]:
+			box(p+Vector3(sx,2.29,.09),Vector3(.27,.13,.26),"red")
+			light(p+Vector3(sx,2.19,.20),Color("#d46855"),.55,3.8)
+	var t := pos(Vector2i(13,3))
+	for y in [.31,.55,.76]:
+		box(t+Vector3(.48,y,-.085),Vector3(.99,.163,.065),"pipe")
+		box(t+Vector3(.48,y+.035,-.036),Vector3(.23,.036,.038),"band")
+	var e := pos(EXIT)
+	for sx in [-.75,-.45,-.15,.15,.45,.75]:
+		box(e+Vector3(sx,.014,.83),Vector3(.14,.028,.37),"band")
 
 func _cassette(at: Vector3,i: int) -> Node3D:
 	var obj := Node3D.new()
