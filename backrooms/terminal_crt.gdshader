@@ -22,5 +22,9 @@ void fragment(){
 	float line=1.-smoothstep(.0,.042,abs(uv.y-.73));
 	phosphor+=vec3(0.,.023,.033)*line;
 	float vignette=1.-.22*dot(q,q);
-	ALBEDO=mix(phosphor,live*.89,bloom)*vignette*mask;
+	float v=abs(dot(normalize(NORMAL),normalize(VIEW)));
+	float edge=pow(1.-v,2.);
+	float reflection=exp(-pow((uv.y-.19-uv.x*.14)*25.,2.))*exp(-pow((uv.x-.23)*3.1,2.));
+	ALBEDO=mix(phosphor,live*.89,bloom)*vignette*mask
+		+vec3(.34,.46,.49)*(edge*.075+reflection*.08*(1.-bloom*.73));
 }

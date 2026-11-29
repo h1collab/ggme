@@ -1,5 +1,6 @@
 extends Node3D
 
+const Hardware=preload("res://backrooms/terminal_hardware.gd")
 const SKY=preload("res://backrooms/terminal_sky.gdshader")
 const CRT=preload("res://backrooms/terminal_crt.gdshader")
 const TYPE=preload("res://ferry/fonts/SourceSans3-Regular.otf")
@@ -9,6 +10,7 @@ var windows:Array[Node3D]=[]
 var origins:Array[Vector3]=[]
 var monitor:ShaderMaterial
 var text:Label3D
+var screen_light:OmniLight3D
 
 func assemble(w)->void:
 	var mural:=ShaderMaterial.new();mural.shader=SKY
@@ -27,40 +29,24 @@ func assemble(w)->void:
 	for x in [-1.45,1.45]:
 		for z in [-2.96,-1.55]:
 			w._box(Vector3(x,.393,z),Vector3(.095,.78,.104),36)
-	w._box(Vector3(0,.989,-2.09),Vector3(1.79,.184,.91),32)
-	w._box(Vector3(0,1.108,-2.11),Vector3(1.36,.062,.76),37)
-	w._box(Vector3(0,1.605,-2.31),Vector3(1.96,1.20,1.02),32)
-	w._box(Vector3(0.,1.601,-1.81),Vector3(2.06,1.26,.195),31)
-	w._box(Vector3(0.,1.663,-1.705),Vector3(1.83,1.065,.035),33)
-	var plane:=QuadMesh.new();plane.size=Vector2(1.746,.995)
-	var screen:=MeshInstance3D.new();screen.mesh=plane;screen.position=Vector3(0,1.663,-1.677);add_child(screen)
+	var screen:=Hardware.construct(self)
 	monitor=ShaderMaterial.new();monitor.shader=CRT
 	monitor.set_shader_parameter("lobby_still",load("res://backrooms/loading_art/lobby.webp"))
 	screen.material_override=monitor
-	screen.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in 12:
-		w._box(Vector3(-.57+i*.106,2.211,-2.23),Vector3(.035,.009,.32),33)
-	w._box(Vector3(.76,1.105,-1.696),Vector3(.051,.022,.015),41)
-	w._box(Vector3(-.47,1.104,-1.694),Vector3(.89,.046,.022),32)
-	for i in 3:
-		w._box(Vector3(-.79+i*.207,.985,-1.624),Vector3(.126,.064,.025),33)
-	w._box(Vector3(.41,.983,-1.622),Vector3(.38,.054,.024),33)
-	w._box(Vector3(.42,.983,-1.606),Vector3(.35,.012,.012),37)
+	Hardware.keyboard(self)
+	Hardware.mouse(self)
 	w._box(Vector3(-1.15,1.132,-2.38),Vector3(.39,.47,.72),31)
 	for i in 3: w._box(Vector3(-1.15,1.01+i*.082,-2.011),Vector3(.25,.032,.034),33)
-	w._box(Vector3(-.18,.923,-1.470),Vector3(1.59,.069,.33),32)
-	for row in 4:
-		for col in 16:
-			w._box(Vector3(-.886+col*.092,.969,-1.589+row*.062),Vector3(.076,.025,.044),31 if col%5 else 37)
-	w._box(Vector3(.98,.935,-1.575),Vector3(.21,.085,.32),31)
-	w._box(Vector3(.98,.979,-1.538),Vector3(.013,.013,.12),33)
 	# Paper note taped on frame, separate from emissive screen.
 	w._box(Vector3(.71,2.174,-1.669),Vector3(.22,.19,.009),38)
 	_label(self,Vector3(.71,2.178,-1.658),"03:17",.0013,Color("493e36"))
 	w._light(Vector3(0,2.8,-.59),Color("d0ddff"),1.03,7.8)
 	w._light(Vector3(-1.72,1.77,-2.62),Color("79a9ff"),.75,4.6)
 	w._light(Vector3(1.6,2.43,-2.32),Color("bdd4ff"),.57,4.7)
-	text=_label(self,Vector3(0,1.639,-1.668),"",.00295,Color("c5ffe7"))
+	screen_light=OmniLight3D.new()
+	screen_light.light_color=Color("87bcab");screen_light.omni_range=2.7
+	screen_light.omni_attenuation=1.35;screen_light.position=Vector3(0,1.68,-1.45);add_child(screen_light)
+	text=_label(self,Vector3(0,1.639,-1.755),"",.00295,Color("c5ffe7"))
 	text.width=540
 	_window(w,Vector3(-2.55,1.49,-2.45),.20,"ARCHIVE CACHE","nora_0317.rec","LOCAL COPY")
 	_window(w,Vector3(-1.96,2.22,-3.9),.077,"FIELD ALERT","MISSING SIGNAL","03:17")
@@ -91,6 +77,7 @@ func present(t:float,link:float,still:bool)->void:
 	monitor.set_shader_parameter("clock",t)
 	monitor.set_shader_parameter("steady",still)
 	monitor.set_shader_parameter("progress",link)
+	screen_light.light_energy=.14+link*.27
 	var next:="FIELD ARCHIVE\nLEVEL 0  /  READY" if link<=0. else "LINK ESTABLISHED"
 	if link>.46: next=""
 	if next!=text.text: text.text=next

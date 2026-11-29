@@ -77,6 +77,8 @@ func run() -> void:
 
 	var prologue:WeakRef=weakref(game.world)
 	check(game.world.terminal!=null and game.world.terminal.windows.size()==4,"Portal wakes up inside the desktop-style CRT room")
+	var crt:=game.world.terminal.get_node("CurvedCRTGlass") as MeshInstance3D
+	check(crt!=null and crt.mesh.get_aabb().size.z>.06 and crt.mesh.get_aabb().size.y>.9,"The portal screen is a physically curved mesh, not a flat quad")
 	game._intro(1.1)
 	var first_camera:Vector3=game.cam.position
 	game._intro(6.0)
