@@ -18,8 +18,10 @@ void sky(){
 		vec3 day=texture(day_photo,vec2(u-.028,top)).rgb;
 		vec3 evening=texture(dusk_photo,vec2(u+.59,top)).rgb;
 		vec3 ground_haze=mix(vec3(.50,.53,.54),vec3(.32,.32,.31),dusk);
-		vec3 shot=mix(day*.90,evening*.74,dusk);
-		COLOR=mix(shot,ground_haze,smoothstep(.449,.482,v));
+		vec3 shot=mix(day*.82,evening*.70,dusk);
+		float light_right=smoothstep(.18,.91,ray.x*.65+.37)*(1.-smoothstep(.10,.51,ray.y));
+		vec3 glare=mix(vec3(.72,.68,.55),vec3(.50,.41,.33),dusk);
+		COLOR=mix(mix(shot,ground_haze,smoothstep(.449,.482,v)),glare,light_right*.54);
 	}else{
 	float y=clamp(ray.y,0.0,1.0);
 	vec3 horizon=mix(vec3(.62,.76,.88),vec3(.89,.58,.43),dusk);

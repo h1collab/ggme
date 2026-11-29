@@ -163,7 +163,7 @@ func _build(level: int, reset: bool) -> void:
 	add_child(world)
 	if zone==FIELD_ZONE: world.items=world.field.items
 	position2=world.spawn
-	yaw=world.spawn_yaw;pitch=0.0
+	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
 	stride=0.0;pace=0.0
 	sprint_touch=zone==1
 	stamina=1.0
@@ -197,7 +197,7 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		0: _note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
 		1: _note("NORA'S TAPE  /  Don't answer. Run to the steel door.",4.2)
 		2: _note("YOU  /  Amber pipes. This has to be the garage Nora meant.",5.)
-		FIELD_ZONE: _note("NORA  /  Follow the dirt road. Check the three relays by the numbered houses.",6.)
+		FIELD_ZONE: _note("NORA  /  Follow the paved road. Check the three relays by the numbered houses.",6.)
 
 func _continue() -> void:
 	if field_done: _mode(State.END)

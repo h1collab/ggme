@@ -380,8 +380,11 @@ func _lift() -> void:
 			for d in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
 				var v: Vector2=Vector2(x,z)+d
 				var rolling:=sin(v.x*.15+v.y*.08)*cos(v.y*.12)*1.24+.51*sin(v.y*.15)
-				var n:=smoothstep(2.,7.5,absf(v.x))*smoothstep(3.,13.,-v.y)
-				outside.set_color(Color("a18d61") if absf(v.x)<1.25 else Color("607943").lerp(Color("7e9952"),.5+.26*sin(v.x*.45+v.y*.7)))
+				var road_x:=absf(v.x-Field.road_center(v.y))
+				var n:=smoothstep(2.8,7.5,road_x)*smoothstep(3.,13.,-v.y)
+				var grass:=Color("535e34").lerp(Color("7a8150"),.5+.26*sin(v.x*.45+v.y*.7))
+				var shade:=Color("8c783d") if road_x<.30 else Color("434338")
+				outside.set_color(shade if road_x<2.67 else grass)
 				outside.add_vertex(Vector3(v.x,rolling*n-.12,v.y))
 	outside.generate_normals()
 	var planted:=MeshInstance3D.new();planted.mesh=outside.commit()
@@ -390,10 +393,10 @@ func _lift() -> void:
 	planted.material_override=green;add_child(planted)
 	materials[19]=_flat(Color("c69567"),true)
 	materials[20]=_flat(Color("815d48"),true)
-	var far:=Vector3(-6,1.26,-20.5)
-	_box(far,Vector3(4.7,2.5,4.3),19)
+	var far:=Vector3(-12,2.95,-22.5)
+	_box(far,Vector3(4.7,4.8,4.3),19)
 	for side in [-1,1]:
-		var slab:=prop(self,far+Vector3(side*1.25,1.70,0),Vector3(2.8,.12,4.65),20)
+		var slab:=prop(self,far+Vector3(side*1.25,2.87,0),Vector3(2.8,.12,4.65),20)
 		slab.rotate_z(-side*.40)
 	lift_daylight=OmniLight3D.new()
 	lift_daylight.light_color=Color("d8efdd");lift_daylight.light_energy=0.

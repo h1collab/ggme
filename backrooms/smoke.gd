@@ -128,6 +128,7 @@ func run() -> void:
 	game._lift_tick(12.0)
 	check(game.state==Game.State.PLAY and game.zone==94 and game.saved_stage==94 and game.chapter_one_done,"Elevator flows into playable Level 94")
 	check(game.world.field.grass_mat.shader!=null,"Grass uses physical blade geometry and a wind shader")
+	check(game.world.field.road_center(-38.)>10. and game.world.field.road_center(-94.)<2.,"Paved road curves right and returns toward the station")
 	if "--require-photo94" in OS.get_cmdline_user_args():
 		check(game.world.field.photos,"All Level 94 photographic materials are installed")
 		check(game.world.field.meadow_material.get_shader_parameter("use_photo"),"Photographic road/meadow and detail normals are active")

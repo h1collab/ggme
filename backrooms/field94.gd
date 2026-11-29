@@ -27,7 +27,7 @@ func _ready() -> void:
 	_light()
 	_meadow()
 	_grass()
-	if not photos: _road(3,-96,2.45)
+	_verge()
 	_roadside()
 	_elevator()
 	for i in 3:
@@ -41,12 +41,19 @@ func _ready() -> void:
 	_landmarks()
 	_atmosphere(0.0,Vector2.ZERO,0,0.0)
 
+static func road_center(z: float) -> float:
+	var a:=maxf(0.,-z)
+	return 1.8*smoothstep(3.,14.,a)+10.4*smoothstep(10.,38.,a)-9.0*smoothstep(47.,72.,a)-3.2*smoothstep(73.,92.,a)
+
 func elevation(p: Vector2) -> float:
-	var h:=2.65*sin(p.x*.077+p.y*.050)*cos(p.y*.049)+1.73*sin(p.x*.153-p.y*.045)+1.37*cos(p.x*.068+p.y*.093)-.7
-	h=lerpf(h,-.08,1.-smoothstep(2.65,8.5,absf(p.x)))
+	var h:=2.22*sin(p.x*.077+p.y*.050)*cos(p.y*.049)+1.44*sin(p.x*.153-p.y*.045)+1.27*cos(p.x*.068+p.y*.093)-.62
+	h+=2.75*exp(-p.distance_squared_to(Vector2(-13.,-22.))/128.)
+	h=lerpf(h,h*.47-.08,smoothstep(2.8,6.5,p.x)*smoothstep(-23.,-8.,p.y))
+	var road_z: float=.22*sin(p.y*.055)+.17*sin(p.y*.155)
+	h=lerpf(h,road_z,1.-smoothstep(2.86,5.8,absf(p.x-road_center(p.y))))
 	for i in SITES.size():
 		var f:=1.-smoothstep(4.65,11.0,p.distance_to(SITES[i]))
-		h=lerpf(h,[.30,.72,.15][i],f)
+		h=lerpf(h,[2.05,.87,1.24][i],f)
 	for q in [Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)]:
 		h=lerpf(h,.46,1.-smoothstep(4.1,7.65,p.distance_to(q)))
 	h=lerpf(h,.16,1.-smoothstep(6.0,12.0,p.distance_to(STATION)))
@@ -57,7 +64,7 @@ func _light() -> void:
 	scene_env.background_mode=Environment.BG_SKY
 	scene_env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	scene_env.ambient_light_color=Color("b9d4e7");scene_env.ambient_light_energy=.48
-	scene_env.fog_enabled=true;scene_env.fog_density=.0042;scene_env.fog_sky_affect=0.
+	scene_env.fog_enabled=true;scene_env.fog_density=.016;scene_env.fog_sky_affect=0.
 	scene_env.fog_light_color=Color("b6d3dc")
 	sky_mat=Photo.sky_material(SKY,photos)
 	var sky:=Sky.new()
@@ -166,13 +173,13 @@ func _grass() -> void:
 			var across:=absf(cx+6.5)
 			for i in (520 if photos and across<16. else (318 if photos else 258)):
 				var p:=Vector2(cx+rng.randf()*13.0,cz+rng.randf()*15.0)
-				if absf(p.x)<1.22+sin(p.y*.62)*.22 or p.distance_to(STATION)<4.3: continue
+				if absf(p.x-road_center(p.y))<2.85 or p.distance_to(STATION)<4.3: continue
 				if photos and absf(p.x)>2.7 and sin(p.x*.66+p.y*.31)*cos(p.x*.17-p.y*.22)<-.61 and rng.randf()<.57: continue
 				var inside:=false
 				for q in SITES:
 					if absf(p.x-q.x)<3.55 and absf(p.y-q.y)<3.5: inside=true;break
 				if inside: continue
-				var sc:=rng.randf_range(.53,1.40) if photos else rng.randf_range(.62,1.60)
+				var sc:=rng.randf_range(.45,1.15) if photos else rng.randf_range(.62,1.60)
 				var basis:=Basis.from_scale(Vector3(sc,sc,sc)).rotated(Vector3.UP,rng.randf()*TAU)
 				samples.append(Transform3D(basis,Vector3(p.x,elevation(p)-.045,p.y)))
 			if samples.is_empty(): continue
@@ -183,18 +190,19 @@ func _grass() -> void:
 			batch.extra_cull_margin=1.5;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(batch)
 
-func _road(first: int,last: int,width: float) -> void:
+func _verge() -> void:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(last,first):
-		var a:=width*.5+sin(z*.37)*.10
-		var b:=width*.5+sin((z+1)*.37)*.10
-		var pts:=[Vector2(-a,z),Vector2(a,z),Vector2(b,z+1),Vector2(-b,z+1)]
-		for j in [0,1,2,0,2,3]:
-			var p: Vector2=pts[j]
-			st.set_color(Color("847453").lerp(Color("aa9a73"),.5+sin(p.y*1.82+p.x*2.3)*.31))
-			st.add_vertex(Vector3(p.x,elevation(p)+.026,p.y))
-	st.generate_normals()
-	var m:=StandardMaterial3D.new();m.vertex_color_use_as_albedo=true;m.cull_mode=BaseMaterial3D.CULL_DISABLED;m.roughness=.98
+	for side in [-1.,1.]:
+		for z in range(-95,3):
+			var p:=Vector2(road_center(float(z))+2.68*side,z)
+			var q:=Vector2(road_center(float(z+1))+2.68*side,z+1)
+			for k in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
+				var w:=p.lerp(q,k.y)+Vector2(side*.12*k.x,0)
+				var col:=Color("777264") if k.x<.5 else Color("4c4a3d")
+				st.set_color(col)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(w.x,elevation(w)+.047,w.y))
+	var m:=StandardMaterial3D.new();m.vertex_color_use_as_albedo=true;m.roughness=.97;m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	_geom(st,m,false)
 
 func _box(at: Vector3,s: Vector3,c: Color,hit: bool=false,lit: bool=false) -> MeshInstance3D:
@@ -211,46 +219,49 @@ func _sign(at: Vector3,text: String,w: float,px: float=.005) -> void:
 
 func _house(p: Vector2,i: int,active: bool) -> void:
 	var base:=elevation(p)
-	var siding:=Color(["dc9b67","adbda0","d8c28c"][i])
+	var siding:=Color(["cab171","bfbb91","b3a474"][i])
 	var frame:=Color("e9e0c3")
 	var roof:=Color(["795244","617169","8e584c"][i])
 	_box(Vector3(p.x,base+.17,p.y),Vector3(6.50,.44,5.42),Color("807967"))
-	var walls:=_box(Vector3(p.x,base+1.62,p.y),Vector3(6.22,2.98,5.08),siding,true)
-	if photos: walls.material_override=_photo_material("siding",Color(["ead2ad","cfddbf","e6cbb7"][i]))
+	var walls:=_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true)
+	if photos: walls.material_override=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
 	for row in (0 if photos else 15):
 		var y:=base+.29+row*.188
 		_box(Vector3(p.x,y,p.y+2.568),Vector3(6.24,.042,.042),siding.darkened(.17))
 		for side in [-1,1]:
 			_box(Vector3(p.x+side*3.13,y,p.y),Vector3(.04,.043,5.15),siding.darkened(.16))
 	for side in [-1,1]:
-		var slant:=_box(Vector3(p.x+side*1.61,base+3.93,p.y),Vector3(3.80,.16,5.56),roof)
+		var slant:=_box(Vector3(p.x+side*1.61,base+5.95,p.y),Vector3(3.80,.16,5.56),roof)
 		slant.rotate_z(-side*.46)
 		if photos: slant.material_override=_photo_material("roof",Color(["c9b0a1","b6c4bf","bfaaa0"][i]))
-		_box(Vector3(p.x+side*3.105,base+1.64,p.y+2.59),Vector3(.13,2.94,.102),frame)
+		_box(Vector3(p.x+side*3.105,base+2.64,p.y+2.59),Vector3(.13,4.96,.102),frame)
 		for w in [-1,1]:
 			if w!=side: continue
 			_window(Vector3(p.x+w*1.87,base+1.83,p.y+2.615),frame)
+			_window(Vector3(p.x+w*1.87,base+3.91,p.y+2.615),frame)
 	var g:=SurfaceTool.new();g.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [1,-1]:
 		var z: float=p.y+side*2.55
-		for p3 in [Vector3(p.x-3.08,base+3.07,z),Vector3(p.x,base+4.71,z),Vector3(p.x+3.08,base+3.07,z)]: g.add_vertex(p3)
+		for p3 in [Vector3(p.x-3.08,base+5.09,z),Vector3(p.x,base+6.73,z),Vector3(p.x+3.08,base+5.09,z)]: g.add_vertex(p3)
 	g.generate_normals()
 	var gm:=StandardMaterial3D.new();gm.albedo_color=siding;gm.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var peak:=_geom(g,gm)
 	if photos:
-		var peak_mat:=_photo_material("siding",Color(["ead2ad","cfddbf","e6cbb7"][i])).duplicate() as StandardMaterial3D
+		var peak_mat:=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i])).duplicate() as StandardMaterial3D
 		peak_mat.cull_mode=BaseMaterial3D.CULL_DISABLED;peak.material_override=peak_mat
-		_box(Vector3(p.x,base+4.76,p.y),Vector3(.16,.097,5.62),Color("645a4e"))
+		_box(Vector3(p.x,base+6.78,p.y),Vector3(.16,.097,5.62),Color("645a4e"))
 		for side in [-1,1]:
-			_box(Vector3(p.x+side*3.21,base+3.17,p.y),Vector3(.095,.095,5.69),Color("716657"))
+			_box(Vector3(p.x+side*3.21,base+5.19,p.y),Vector3(.095,.095,5.69),Color("716657"))
 			_box(Vector3(p.x+side*3.17,base+1.78,p.y+2.58),Vector3(.058,2.66,.059),Color("807564"))
 	_box(Vector3(p.x,base+1.34,p.y+2.59),Vector3(1.22,2.19,.12),frame)
 	_box(Vector3(p.x,base+1.33,p.y+2.66),Vector3(.99,2.02,.07),Color("55634c"))
 	_box(Vector3(p.x+.35,base+1.30,p.y+2.71),Vector3(.085,.09,.07),Color("bea16a"))
 	_box(Vector3(p.x,base+.16,p.y+3.04),Vector3(2.32,.30,.86),Color("ac9573"))
 	_box(Vector3(p.x,base+.06,p.y+3.56),Vector3(2.22,.11,.34),Color("ad9b7d"))
-	_box(Vector3(p.x+2.02,base+4.36,p.y-.48),Vector3(.50,1.18,.52),Color("7e5747"))
-	_box(Vector3(p.x+2.02,base+4.95,p.y-.48),Vector3(.64,.14,.63),Color("58473e"))
+	_box(Vector3(p.x+2.02,base+6.38,p.y-.48),Vector3(.50,1.18,.52),Color("7e5747"))
+	_box(Vector3(p.x+2.02,base+6.97,p.y-.48),Vector3(.64,.14,.63),Color("58473e"))
+	var side_trim:=_box(Vector3(p.x,base+2.61,p.y+2.58),Vector3(6.23,.091,.055),frame.darkened(.39))
+	side_trim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if active: _sign(Vector3(p.x,base+2.71,p.y+2.63),"NUMBER 0%d"%(i+1),1.06,.0035)
 
 func _window(at: Vector3,frame: Color) -> void:
@@ -307,41 +318,42 @@ func _strut(a: Vector3,b: Vector3,width: float,color: Color) -> void:
 	m.look_at(b,Vector3.UP)
 
 func _roadside() -> void:
-	var last:=Vector3.ZERO
-	for i in 7:
-		var p:=Vector2(3.7+(sin(i*.78)*.54),-7.5-i*12.45)
-		var h:=elevation(p)
-		var high:=Vector3(p.x,h+5.32,p.y)
-		var pole:=_box(Vector3(p.x,h+2.65,p.y),Vector3(.17,5.35,.17),Color("645745"))
-		if photos: pole.material_override=_photo_material("siding",Color("b6a599"))
-		_box(high+Vector3(0,-.22,0),Vector3(1.25,.105,.11),Color("6e6250"))
-		for j in [-1,1]:
-			_box(high+Vector3(j*.44,-.12,0),Vector3(.09,.14,.09),Color("a0a097"))
-		if i>0:
-			for wire in [-1,1]:
-				for step in 8:
-					var a:=float(step)/8.
-					var b:=float(step+1)/8.
-					var off:=Vector3(wire*.44,-.06,0)
-					_strut(last.lerp(high,a)+off-Vector3.UP*(sin(a*PI)*.51),last.lerp(high,b)+off-Vector3.UP*(sin(b*PI)*.51),.018,Color("4d4a43"))
-		last=high
-	for row in 12:
-		var p:=Vector2(-4.8-sin(row*.31)*.62,-10.-row*2.62)
-		var h:=elevation(p)
-		var post:=_box(Vector3(p.x,h+.46,p.y),Vector3(.108,.94,.109),Color("897863"))
-		if photos: post.material_override=_photo_material("siding",Color("c9bcaa"))
-		if row==11 or row==5: continue
-		var q:=Vector2(-4.8-sin((row+1)*.31)*.62,-10.-(row+1)*2.62)
-		for y in [.46,.75]:
-			_strut(Vector3(p.x,h+y,p.y),Vector3(q.x,elevation(q)+y,q.y),.016,Color("6b6254"))
+	_turn_sign(-8.1)
+	for z in [-18.,-27.,-37.,-48.,-59.,-71.,-82.]:
+		for side in [-1.,1.]:
+			var p:=Vector2(road_center(z)+side*3.46,z)
+			var h:=elevation(p)
+			_box(Vector3(p.x,h+.31,p.y),Vector3(.115,.62,.115),Color("b6aa93"))
+			_box(Vector3(p.x,h+.51,p.y+.062),Vector3(.092,.105,.021),Color("796c52"))
+
+func _turn_sign(z: float) -> void:
+	var at:=Vector2(road_center(z)+4.26,z)
+	var y:=elevation(at)
+	_box(Vector3(at.x,y+.76,at.y),Vector3(.063,1.51,.074),Color("656757"))
+	var sign_at:=Vector3(at.x,y+1.62,at.y)
+	var m:=MeshInstance3D.new()
+	var disk:=CylinderMesh.new();disk.top_radius=.415;disk.bottom_radius=.415;disk.height=.048;disk.radial_segments=48
+	disk.material=_material(Color("783331"))
+	m.mesh=disk;m.rotation.x=PI*.5;m.position=sign_at;add_child(m)
+	var plate:=MeshInstance3D.new()
+	var face:=CylinderMesh.new();face.top_radius=.362;face.bottom_radius=.362;face.height=.016;face.radial_segments=48
+	face.material=_material(Color("b2b6a8"));plate.mesh=face;plate.rotation.x=PI*.5;plate.position=sign_at+Vector3(0,0,.032);add_child(plate)
+	var ink:=Color("272824")
+	_box(sign_at+Vector3(-.106,-.085,.051),Vector3(.060,.248,.014),ink)
+	var points:=[Vector2(-.106,.038),Vector2(-.085,.103),Vector2(-.03,.137),Vector2(.112,.137)]
+	for i in range(points.size()-1):
+		var a: Vector2=points[i];var b: Vector2=points[i+1]
+		_strut(sign_at+Vector3(a.x,a.y,.053),sign_at+Vector3(b.x,b.y,.053),.060,ink)
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in [Vector2(.077,.224),Vector2(.193,.139),Vector2(.080,.053)]:
+		st.set_normal(Vector3(0,0,1))
+		st.add_vertex(sign_at+Vector3(p.x,p.y,.064))
+	var c:=_material(ink).duplicate() as StandardMaterial3D
+	c.cull_mode=BaseMaterial3D.CULL_DISABLED
+	_geom(st,c)
 
 func _landmarks() -> void:
-	for index in 12:
-		var p:=Vector2(-3.6 if index%2==0 else 3.6,-6-index*7.6)
-		var h:=elevation(p)
-		_box(Vector3(p.x,h+.36,p.y),Vector3(.13,.73,.13),Color("8a7652"))
-		_box(Vector3(p.x,h+.64,p.y+.054),Vector3(.12,.16,.04),Color("d6b475"))
-	var far:=Vector2(24,-127)
+	var far:=Vector2(43,-137)
 	var top:=elevation(far)+1.5
 	_box(Vector3(far.x,top+3.1,far.y),Vector3(12,6.2,6),Color("625f51"))
 	for side in [-1,1]:
@@ -375,7 +387,7 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
 	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)
 	scene_env.ambient_light_energy=lerpf(.67,.46,dusk)
-	scene_env.fog_light_color=Color("bbc1b5").lerp(Color("a79b8b"),dusk)
+	scene_env.fog_light_color=Color("b7b09a").lerp(Color("8f806e"),dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
 	var tempo:=floorf(clock*4.)*.25
 	var q:=Vector2(12.0+sin(tempo*.8)*3.2,-70+cos(tempo*.69)*1.3)

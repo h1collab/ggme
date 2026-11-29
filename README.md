@@ -14,7 +14,7 @@ required to play.
 
 ## Play
 
-- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Level 94 Realism installs separately from earlier sideloads and does not inherit their device saves.
+- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Level 94 Curve installs separately from earlier sideloads and does not inherit their device saves.
 - Touch: left stick moves, drag the right side to look, tap **USE** on an item,
   and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
 - Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
@@ -42,7 +42,7 @@ To add a level, extend the chapter sequence and checkpoint routing in
 `backrooms/game.gd`, then give the stage an environment and exit in
 `backrooms/world.gd`. Existing chapters should retain their checkpoint indices.
 
-Level 94 uses original terrain, sky, houses and grass meshes. Wind and footsteps animate the grass blades in one instanced shader. The level was inspired by [Backrooms Wiki: Level 94 — Motion](https://backrooms-wiki.wikidot.com/level-94), without reusing its prose or images.
+Level 94 uses original hills, two-storey houses and grass geometry. The paved road curves right under a low overcast, with a physical arrow sign and weathered yellow center line. The user-supplied visual reference was used for layout and atmosphere only and is not packaged. Wind and footsteps animate the grass blades in one instanced shader. The level was inspired by [Backrooms Wiki: Level 94 — Motion](https://backrooms-wiki.wikidot.com/level-94), without reusing its prose or images.
 
 ### Level 94 photographic sources
 
