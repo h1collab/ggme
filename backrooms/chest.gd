@@ -251,7 +251,14 @@ func animate(dt: float,clock: float) -> void:
 		latch.rotation.x=unlatch*1.19
 	var reveal:=smoothstep(.59,.96,t)
 	treasure.visible=not emptied and t>=.59
-	treasure.position=Vector3(0,lerpf(height*.40,height+.23,reveal)+(0. if reduce_fx else .027*sin(clock*3.8)*reveal),(.09 if display_tier!=1 else .13)*reveal)
+	var hover:=0. if reduce_fx else .027*sin(clock*3.8)*reveal
+	if display_tier==1:
+		# The reward slides past the door frame before lifting; it never crosses the solid roof.
+		var egress:=smoothstep(.59,.78,t)
+		var lift:=smoothstep(.78,1.,t)
+		treasure.position=Vector3(0,lerpf(height*.53,height+.18,lift)+hover,egress*(depth*.5+.25))
+	else:
+		treasure.position=Vector3(0,lerpf(height*.40,height+.23,reveal)+hover,.09*reveal)
 	if treasure.visible and not reduce_fx: treasure.rotation.y+=dt*1.17
 	var pulse:=sin(clampf((t-.46)/.52,0.,1.)*PI)
 	bloom.visible=not emptied and (pulse>.01 or treasure.visible)

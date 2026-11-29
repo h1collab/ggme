@@ -378,6 +378,7 @@ func _salvage_smoke() -> void:
 			for frame in 52: game._play_tick(Vector2.ZERO,false,1./60.)
 			check(chest.open_fraction==1. and chest.treasure.visible and chest.bloom.visible and loot[i].name in game.chest_card.text,"Final phase reveals the physical loot and its value before pickup")
 			check(absf(chest.lid.rotation.y)>1.4 if loot[i].tier==1 else absf(chest.lid.rotation.x)>1.7,"Safe swings horizontally while other lids lift up")
+			if loot[i].tier==1: check(chest.treasure.position.z>chest.depth*.5+.20,"Safe reward moves clear of the solid roof")
 			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
 		check(game.salvage.slots==3 and game.salvage.bank==0 and loot[3].taken and loot[3].node.visible and not loot[3].node.treasure.visible,"Taking fills the bag and leaves an empty open chest")
 		check(not loot[5].taken and loot[5].node.treasure.visible and "BAG FULL" in game.subtitle.text,"Fourth item stays in the open chest when the bag is full")
