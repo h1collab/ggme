@@ -46,7 +46,8 @@ func _draw() -> void:
 		clipped_line(r,s,Color("#858b8a"),9)
 	clipped_line(project(Vector3(136,0,-139)),project(Vector3(136,0,139)),Color("#54838b"),4)
 	if active:
-		clipped_line(Vector2.ZERO,project(target),AQUA,3.0)
+		var first: Vector3 = route[next+1] if route.size()>next+1 else target
+		clipped_line(Vector2.ZERO,project(first),AQUA,3.0)
 		for i in range(next,route.size()-1):
 			clipped_line(project(route[i]),project(route[i+1]),Color("#52a685"),3.0)
 		var goal := project(target).limit_length(RADIUS-5.5)

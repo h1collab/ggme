@@ -5,6 +5,16 @@ const Car = preload("res://harbor/car.gd")
 const Radar = preload("res://harbor/radar.gd")
 const Walker = preload("res://harbor/walker.gd")
 const Quality = preload("res://harbor/quality.gd")
+const PauseMenu = preload("res://harbor/pause_menu.gd")
+var pause_menu: Control
+var map_open := false
+var pause_audio_muted := false
+var waypoint: Variant
+var waypoint_path: Array = []
+var landmark_banner: Label
+var control_hint: Label
+var last_district := ""
+var district_time := 0.0
 var quality := Quality.new()
 var hud_elapsed := 0.0
 const TITLE := ["01 / NIGHT DELIVERY","02 / QUAYSIDE SPRINT","03 / LAST LIGHT"]
@@ -87,6 +97,9 @@ func _ready() -> void:
 	_make_traffic()
 	_make_audio()
 	_load_records()
+	pause_menu = PauseMenu.new()
+	screen.add_child(pause_menu)
+	pause_menu.construct(self)
 	touch_ui.visible = touch_enabled
 	quality.load_choice(touch_enabled)
 	if "--capture-4k" in OS.get_cmdline_user_args():
@@ -151,6 +164,12 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-on-foot.png")
+	screen.show()
+	_set_waypoint(Vector3(116,0,63))
+	_toggle_pause()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-city-atlas.png")
 	get_tree().quit()
 
 func _person() -> Node3D:
@@ -373,19 +392,22 @@ func _switch_driver() -> void:
 		_message("Your coupe is marked on the radar",2.3)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode==KEY_TAB or event.physical_keycode==KEY_ESCAPE):
+		if credits.visible:
+			_toggle_credits()
+		else:
+			_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if map_open:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_E: _interact()
 			KEY_F: _switch_driver()
 			KEY_R:
 				if driving: _start_contract()
-			KEY_ESCAPE:
-				if active:
-					active = false
-					checkpoint.hide()
-					_message("CONTRACT CANCELLED  /  Free roam",3)
-				else:
-					_message("FREE ROAM  /  E starts the next contract",2.5)
+
 			KEY_C: _toggle_credits()
 			KEY_V: _toggle_camera()
 			KEY_P: _toggle_quality()
@@ -413,6 +435,7 @@ func _touch_once(pos: Vector2) -> void:
 		"INFO": _toggle_credits()
 		"CAM": _toggle_camera()
 		"GFX": _toggle_quality()
+		"MAP": _toggle_pause()
 		"USE": _interact()
 		"EXIT": _switch_driver()
 		"RETRY":
@@ -431,7 +454,7 @@ func _touch_hold(name: String) -> bool:
 	return false
 
 func _physics_process(dt: float) -> void:
-	if credits.visible:
+	if credits.visible or map_open:
 		return
 	clock += dt
 	hit_cd = maxf(0,hit_cd-dt)
@@ -522,6 +545,84 @@ func _walk(dt: float, axis: Vector2, sprint: bool) -> void:
 	person.locomotion(dt,person.position.distance_to(start)/maxf(dt,0.0001),sprint)
 	engine.volume_db = lerpf(engine.volume_db,-46.0,dt*6.0)
 
+func _toggle_pause() -> void:
+	map_open = not map_open
+	touches.clear()
+	pause_menu.visible = map_open
+	if map_open:
+		pause_audio_muted = engine.stream_paused
+		engine.stream_paused = true
+		person.pause_motion()
+		pause_menu.show_tab(0)
+	else:
+		engine.stream_paused = pause_audio_muted
+		_update_hud(0.06)
+
+func _abandon_from_map() -> void:
+	if not active:
+		return
+	active = false
+	checkpoint.hide()
+	_message("Contract abandoned  /  Free roam",3.3)
+	_refresh_route()
+	pause_menu.refresh()
+
+func _district(at: Vector3) -> String:
+	if at.x > 72.0:
+		return "PORTO INDUSTRIALE"
+	if at.x < -58.0 and at.z > 62.0:
+		return "GIARDINI DEL LAGO"
+	if at.z < -16.0:
+		return "CITTÀ VECCHIA"
+	return "CENTRO"
+
+func _nearest_grid(n: float) -> float:
+	return clampf(roundf(n/60.0)*60.0,-120.0,120.0)
+
+func _snap_road(at: Vector3) -> Vector3:
+	var x := _nearest_grid(at.x)
+	var z := _nearest_grid(at.z)
+	if absf(x-at.x) < absf(z-at.z):
+		return Vector3(x,0,clampf(at.z,-130.0,130.0))
+	return Vector3(clampf(at.x,-130.0,130.0),0,z)
+
+func _set_waypoint(at: Vector3) -> void:
+	waypoint = _snap_road(at)
+	_refresh_route()
+	if is_instance_valid(pause_menu):
+		pause_menu.refresh()
+
+func _clear_waypoint() -> void:
+	waypoint = null
+	waypoint_path.clear()
+	if is_instance_valid(pause_menu):
+		pause_menu.refresh()
+
+func _refresh_route() -> void:
+	if not waypoint is Vector3:
+		return
+	var pos: Vector3 = car.position if driving else person.position
+	var start := _snap_road(pos)
+	var end: Vector3 = waypoint
+	var a := Vector3(_nearest_grid(start.x),0,_nearest_grid(start.z))
+	var b := Vector3(_nearest_grid(end.x),0,_nearest_grid(end.z))
+	var plan: Array = [start,end] if is_equal_approx(start.x,end.x) or is_equal_approx(start.z,end.z) else [start,a,Vector3(a.x,0,b.z),b,end]
+	waypoint_path = []
+	for p in plan:
+		if waypoint_path.is_empty() or waypoint_path.back().distance_squared_to(p)>0.5:
+			waypoint_path.append(p)
+
+func _navigation_target() -> Variant:
+	if active:
+		return route[checkpoint_ix]
+	return waypoint
+
+func _navigation_path() -> Array:
+	if active:
+		var start: Vector3 = car.position
+		return [start]+route.slice(checkpoint_ix)
+	return waypoint_path
+
 func _toggle_quality() -> void:
 	quality.index = (quality.index+1)%3
 	var label := quality.apply(self)
@@ -566,7 +667,15 @@ func _update_hud(dt: float) -> void:
 	hud_elapsed = 0.0
 	var magn := car_velocity.length()
 	var location: Vector3 = car.position if driving else person.position
-	var district := "PORTO INDUSTRIALE" if location.x>72 else ("CITTÀ VECCHIA" if location.z<-16 else "CENTRO")
+	var district := _district(location)
+	if district != last_district:
+		last_district = district
+		district_time = 3.6
+		landmark_banner.text = district
+	district_time = maxf(0.0,district_time-0.055)
+	landmark_banner.modulate.a = minf(1.0,district_time*1.35)
+	landmark_banner.visible = district_time>0.0 and not touch_enabled
+	control_hint.visible = not touch_enabled and clock < 10.0
 	tuning_text.text = district
 	contract_line.text = TITLE[contract].get_slice(" / ",1) if active else "NEON HARBOR"
 	status_line.text = ("%02d:%02d   •   GATE %d/%d" % [int(ceil(timer))/60,int(ceil(timer))%60,checkpoint_ix+1,route.size()]) if active else "FREE ROAM"
@@ -575,19 +684,30 @@ func _update_hud(dt: float) -> void:
 	nitro_bar.size.x = 98.0*charge
 	nitro_track.visible = driving
 	action_line.text = "%s CR" % gold
+	if waypoint is Vector3 and not active:
+		if location.distance_to(waypoint)<5.4:
+			_clear_waypoint()
+			_message("Waypoint reached",2.5)
+		else:
+			_refresh_route()
+	var nav_point: Variant = _navigation_target()
+	var nav_path: Array = _navigation_path()
 	nav_line.text = ""
-	if active:
-		var diff: Vector3 = route[checkpoint_ix]-car.position
-		var angle := wrapf(atan2(-diff.x,-diff.z)-car_yaw,-PI,PI)
+	if nav_point is Vector3:
+		var lead: Vector3 = nav_point
+		if not active and nav_path.size()>1:
+			lead = nav_path[1]
+		var diff: Vector3 = lead-location
+		var angle := wrapf(atan2(-diff.x,-diff.z)-(car_yaw if driving else facing),-PI,PI)
 		var arrow := "↑" if absf(angle)<0.38 else ("←" if angle>0 else "→")
 		if absf(angle)>2.38: arrow = "↓"
-		nav_line.text = "%s   %d m" % [arrow,roundi(diff.length())]
-	radar.car = car.position if driving else person.position
+		nav_line.text = "%s   %d m" % [arrow,roundi(location.distance_to(nav_point))]
+	radar.car = location
 	radar.yaw = car_yaw if driving else facing
-	radar.active = active
-	radar.route = route
-	radar.next = checkpoint_ix
-	radar.target = route[checkpoint_ix] if active else car.position
+	radar.active = nav_point is Vector3
+	radar.route = nav_path
+	radar.next = 0
+	radar.target = nav_point if nav_point is Vector3 else car.position
 	radar.queue_redraw()
 
 func _text(parent: Control, p: Vector2, value: String, font_size: int, col: Color) -> Label:
@@ -690,7 +810,10 @@ func _make_hud() -> void:
 	toast_line.custom_minimum_size.x = 560
 	toast_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin(toast_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-90))
-	var help := _text(screen,Vector2.ZERO,"WASD  Drive   ·   SPACE  Drift   ·   SHIFT  Boost   ·   E  Job   ·   F  Exit   ·   V  Camera   ·   P  Graphics   ·   C  Credits",12,soft)
+	landmark_banner = _text(screen,Vector2.ZERO,"",25,white)
+	_pin(landmark_banner,Control.PRESET_BOTTOM_LEFT,Vector2(29,-236))
+	var help := _text(screen,Vector2.ZERO,"WASD  Drive   ·   SPACE  Drift   ·   SHIFT  Boost   ·   E  Job   ·   F  Exit   ·   TAB  City Atlas",13,soft)
+	control_hint = help
 	help.custom_minimum_size.x = 635
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin(help,Control.PRESET_CENTER_BOTTOM,Vector2(0,-19))
@@ -704,7 +827,7 @@ func _make_hud() -> void:
 		["GO","▲",Vector2(-22,-19),true],["BRAKE","▼",Vector2(-105,-19),true],
 		["DRIFT","DRIFT",Vector2(22,-93),false],["BOOST","BOOST",Vector2(105,-93),false],
 		["USE","JOB",Vector2(22,-166),false],["EXIT","CAR",Vector2(105,-166),false],
-		["RETRY","ESC",Vector2(-22,-250),true],["INFO","INFO",Vector2(-22,-323),true],["CAM","CAM",Vector2(-105,-250),true],["GFX","GFX",Vector2(-105,-323),true],
+		["MAP","MAP",Vector2(-22,-250),true],["INFO","INFO",Vector2(-22,-323),true],["CAM","CAM",Vector2(-105,-250),true],["GFX","GFX",Vector2(-105,-323),true],
 	]:
 		var key := _panel(touch_ui,Vector2.ZERO,Vector2(72,61),Color(0.03,0.07,0.10,0.56),Color(0.67,0.79,0.77,0.64))
 		_pin(key,Control.PRESET_BOTTOM_RIGHT if entry[3] else Control.PRESET_BOTTOM_LEFT,entry[2])
@@ -765,3 +888,5 @@ func _make_credits() -> void:
 
 func _toggle_credits() -> void:
 	credits.visible = not credits.visible
+	if credits.visible:
+		person.pause_motion()

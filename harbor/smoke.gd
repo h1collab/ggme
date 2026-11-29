@@ -77,8 +77,26 @@ func _test() -> void:
 	g.records = [0.0,0.0,0.0]
 	key(KEY_E,g)
 	check(g.active and g.checkpoint.visible and g.checkpoint_ix == 0,"keyboard starts a contract and shows checkpoint")
+	var position: Vector3 = g.car.position
+	var duration: float = g.timer
 	key(KEY_ESCAPE,g)
-	check(not g.active and not g.checkpoint.visible,"cancel returns to free roam")
+	g._physics_process(0.3)
+	check(g.map_open and g.pause_menu.visible and g.active and g.timer==duration and g.car.position==position,"pause map freezes the scene and does not abandon the job")
+	g.pause_menu.show_tab(1)
+	check(g.pause_menu.jobs_view.visible and not g.pause_menu.map_view.visible,"contracts tab replaces the atlas")
+	g.pause_menu.show_tab(2)
+	check(g.pause_menu.options_view.visible,"settings tab shows graphics controls")
+	key(KEY_ESCAPE,g)
+	check(not g.map_open and g.active,"return to streets resumes without resetting the job")
+	g._abandon_from_map()
+	check(not g.active and not g.checkpoint.visible,"explicit abandon returns to free roam")
+	g._set_waypoint(Vector3(71,0,44))
+	check(g.waypoint is Vector3 and (g.waypoint.x==60 or g.waypoint.z==60),"waypoint snaps to a street")
+	check(g._navigation_path().size()>=2,"free roam GPS follows road grid")
+	for n in range(g.waypoint_path.size()-1):
+		check(g.waypoint_path[n].x==g.waypoint_path[n+1].x or g.waypoint_path[n].z==g.waypoint_path[n+1].z,"route segment stays on orthogonal roads")
+	g._clear_waypoint()
+	check(g._navigation_target()==null,"clearing waypoint removes free roam navigation")
 	key(KEY_E,g)
 	g.timer = 0.02
 	g._physics_process(0.03)
@@ -121,4 +139,12 @@ func _test() -> void:
 	touch.pressed = false
 	g._input(touch)
 	check(g.touches.is_empty(),"touch release is not sticky")
+	var map_button: Control = g.touch_buttons["MAP"]
+	var map_touch := InputEventScreenTouch.new()
+	map_touch.position = map_button.get_global_rect().get_center()
+	map_touch.pressed = true
+	g._input(map_touch)
+	check(g.map_open and g.active,"Android MAP button opens the atlas without cancelling")
+	check(g.touches.is_empty(),"opening atlas clears held gameplay controls")
+	g._toggle_pause()
 	quit(1 if failed > 0 else 0)
