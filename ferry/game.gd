@@ -120,54 +120,43 @@ func _ready() -> void:
 		call_deferred("_capture")
 
 func _capture() -> void:
-	await get_tree().create_timer(.6).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-title.png")
+	set_physics_process(false)
 	set_process(false)
+	print("Preview: starting capture")
+	await _preview_png("/tmp/ferry-title.png")
 	_start()
 	for frame in [[2.78,"book"],[4.20,"actor"],[5.24,"mist"],[5.91,"after-mist"],[7.21,"name"],[9.54,"erased"],[11.52,"return-line"]]:
 		_sample_opening(float(frame[0]))
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/ferry-intro-%s.png" % frame[1])
+		await _preview_png("/tmp/ferry-intro-%s.png" % frame[1])
 	_finish_opening()
 	_mode(Mode.PLAY)
 	player_pos=depot.pos(Depot.SPAWN)
 	_camera(1.0)
 	_set_hud()
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-terminal.png")
+	await _preview_png("/tmp/ferry-terminal.png")
 	if touch_mode:
 		joystick.state(Vector2(.42,-.70),true)
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/ferry-controls.png")
+		await _preview_png("/tmp/ferry-controls.png")
 		joystick.state(Vector2.ZERO,false)
 	# Open the first optional document through the same interaction used in gameplay.
 	player_pos=depot.pos(Depot.EVIDENCE[0])
 	_interact()
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-case-file.png")
+	await _preview_png("/tmp/ferry-case-file.png")
 	_mode(Mode.PLAY)
 	player_pos=depot.pos(Depot.WRITING)+Vector3(.56,0,.41)
 	_interact()
 	if mode==Mode.WRITE:
 		write_field.text="夜雾遮住了港口"
 		_write_content(write_field.text)
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/ferry-writing.png")
+		await _preview_png("/tmp/ferry-writing.png")
 		write_field.text="M. Venn"
 		_check_writing()
 		depot.writing.finish_drawer_motion()
+		write_field.text="••••••"
+		_write_content(write_field.text)
 		_lift_writing_letter()
 		depot.writing.letter_motion.custom_step(.54)
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/ferry-letter-lift.png")
+		await _preview_png("/tmp/ferry-letter-lift.png")
 		depot.writing.finish_letter_motion()
 		if mode==Mode.CASEFILE: _mode(Mode.WRITE)
 		_leave_writing()
@@ -176,18 +165,13 @@ func _capture() -> void:
 	pitch=-.37
 	_camera(1.0)
 	_set_hud()
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-material-closeup.png")
+	await _preview_png("/tmp/ferry-material-closeup.png")
 	player_pos=depot.pos(Vector2i(13,4))+Vector3(-.55,0,.26)
 	yaw=-.22
 	pitch=-.08
 	_camera(1.0)
 	_set_hud()
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-radio.png")
-	set_physics_process(false)
+	await _preview_png("/tmp/ferry-radio.png")
 	player_pos=depot.pos(Vector2i(9,8))
 	depot.ghost.position=depot.pos(Vector2i(9,6))
 	depot.ghost.rotation.y=PI
@@ -198,10 +182,21 @@ func _capture() -> void:
 	chase=.63
 	_camera(1.0)
 	_set_hud()
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/ferry-watchman.png")
+	await _preview_png("/tmp/ferry-watchman.png")
 	get_tree().quit()
+
+func _preview_png(path: String) -> void:
+	print("Preview: rendering ",path.get_file())
+	# Only read the viewport outside the renderer callback. Two completed
+	# frames also flush the paper's one-shot SubViewport before readback.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var render:=get_viewport().get_texture().get_image()
+	if render==null or render.is_empty() or render.save_png(path)!=OK:
+		push_error("Preview failed for "+path)
+		get_tree().quit(1)
+		return
+	print("Preview: saved ",path.get_file())
 
 func _reset_round() -> void:
 	player_pos=depot.pos(Depot.SPAWN)

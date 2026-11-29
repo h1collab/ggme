@@ -12,7 +12,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
@@ -88,7 +88,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y xvfb libgl1-mesa-dri
           set -o pipefail
-          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 150s xvfb-run -a -s '-screen 0 1920x1080x24' godot --path . --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4 timeout --kill-after=12s 360s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 1280x720 --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
           test -s /tmp/ferry-title.png
           for shot in book actor mist after-mist name erased return-line; do test -s "/tmp/ferry-intro-$shot.png" || exit 1; done
           test -s /tmp/ferry-terminal.png
