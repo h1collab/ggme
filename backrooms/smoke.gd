@@ -81,18 +81,18 @@ func run() -> void:
 	check(crt!=null and crt.mesh.get_aabb().size.z>.06 and crt.mesh.get_aabb().size.y>.9,"The portal screen is a physically curved mesh, not a flat quad")
 	game._intro(1.1)
 	var first_camera:Vector3=game.cam.position
-	game._intro(6.0)
-	check(game.world!=null and not game.intro_connected and game.intro_ready and game.hints.action.visible,"Cinematic waits for the user to connect")
-	check(game.cam.position.z<first_camera.z and game.hints.action.anchor_top>.72,"Camera frames the terminal with a separate prompt outside its glass")
+	game._intro(2.1)
+	check(game.cam.position.z<first_camera.z and not game.hints.action.visible and game.state==Game.State.INTRO,"The cinematic frames the terminal without an action prompt")
 	for obj in game.world.terminal.get_children():
 		check(not (obj is Label3D and absf(obj.position.x)<.89 and obj.position.y>1.10 and obj.position.y<2.24),"No text node overlays the CRT glass")
-	var connect_touch:=InputEventScreenTouch.new()
-	connect_touch.pressed=true
-	connect_touch.position=game.get_viewport().get_visible_rect().get_center()
-	game._input(connect_touch)
-	check(game.intro_connected and not game.hints.action.visible,"Tap activates the actual monitor")
+	var ignored_touch:=InputEventScreenTouch.new()
+	ignored_touch.pressed=true
+	ignored_touch.position=game.get_viewport().get_visible_rect().get_center()
+	var previous_clock:=game.state_time
+	game._input(ignored_touch)
+	check(game.state_time==previous_clock and not game.intro_tone_played,"Tapping the CRT does not control the cutscene")
 	game._intro(3.55)
-	check(float(game.world.terminal.monitor.get_shader_parameter("progress"))>.82 and game.cam.position.z<0.,"First-person camera and screen feed approach Level 0")
+	check(game.intro_tone_played and not game.hints.action.visible and float(game.world.terminal.monitor.get_shader_parameter("progress"))>.82 and game.cam.position.z<0.,"The CRT feed and camera automatically advance on the cinematic timeline")
 	game._intro(4.10)
 	check(game.world==null and game.dim.color.a==1.,"Real world is retired during an opaque cut")
 	game._intro(4.10)

@@ -114,8 +114,7 @@ var transfer_bands:Array[ColorRect]=[]
 var next_stage:=0
 var intro_arms: Array[Node3D]=[]
 var intro_switched:=false
-var intro_connected:=false
-var intro_ready:=false
+var intro_tone_played:=false
 var subtitle_box: StyleBoxFlat
 var unlocked:=0
 var stored_mask:=0
@@ -258,7 +257,7 @@ func _begin() -> void:
 	chapter_one_done=false
 	zero_cleared=false
 	_build(-1,true)
-	intro_switched=false;intro_connected=false;intro_ready=false
+	intro_switched=false;intro_tone_played=false
 	intro_transfer=0;intro_step_frame=-1;intro_skip=false
 	sound.ambient(0)
 	_mode(State.INTRO)
@@ -708,16 +707,6 @@ static func _pointer_press(event:InputEvent)->bool:
 	return (event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
 
 func _input(event: InputEvent) -> void:
-	if state==State.INTRO and intro_ready and not intro_connected:
-		var key:bool=event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_E,KEY_ENTER,KEY_SPACE]
-		var point:bool=false
-		if _pointer_press(event):
-			var size:=get_viewport().get_visible_rect().size
-			point=hints.action_hit(event.position) or Rect2(size*Vector2(.36,.23),size*Vector2(.28,.43)).has_point(event.position)
-		if key or point:
-			_connect_terminal()
-			get_viewport().set_input_as_handled()
-			return
 	if state==State.STUDIO:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]) or (_pointer_press(event) and studio.skip_hit(event.position)):
 			_skip_studio()
@@ -1154,32 +1143,25 @@ func _clear_arms() -> void:
 		cam.remove_child(rig);rig.queue_free()
 	intro_arms.clear()
 
-func _connect_terminal()->void:
-	if not intro_ready or intro_connected or intro_skip: return
-	intro_connected=true
-	intro_ready=false
-	state_time=2.39
-	hints.set_cinema_action("")
-	sound.cue(3)
-
 func _intro(t: float) -> void:
 	torch.hide()
 	if t>=INTRO_DURATION and intro_switched:
 		_finish_intro()
 		return
-	if intro_transfer==0 and not intro_skip and (not intro_connected or t<4.06):
+	if intro_transfer==0 and not intro_skip and t<4.06:
 		var approach:=1. if reduced else smoothstep(.13,2.29,t)
-		var level_feed:=smoothstep(2.4,3.79,t) if intro_connected else 0.
-		var push:=0. if reduced else smoothstep(2.81,4.03,t) if intro_connected else 0.
+		var level_feed:=smoothstep(2.4,3.79,t)
+		var push:=0. if reduced else smoothstep(2.81,4.03,t)
 		cam.fov=lerpf(66.,54.,push)
 		cam.position=Vector3(lerpf(.96,-.025,approach)*(1.-push),lerpf(1.75,1.67,approach),lerpf(lerpf(3.45,.87,approach),-1.47,push))
 		cam.look_at(World.Terminal.TARGET,Vector3.UP)
 		world.terminal.present(t,level_feed,reduced)
-		intro_ready=t>=1.68 and not intro_connected
-		hints.set_cinema_action("CONNECT" if intro_ready else "")
+		if t>=2.4 and not intro_tone_played:
+			intro_tone_played=true
+			sound.cue(3)
 		chapter_plate.text="03:17   /   TERMINAL"
-		subtitle.text=("SYSTEM  /  LEVEL 0 LINK ESTABLISHED." if intro_connected else ("NORA'S RECORDING  /  If you see my signal, open the link." if t>.83 and t<3.4 else ""))
-		var cover:=smoothstep(3.71,4.06,t) if intro_connected else 0.
+		subtitle.text="NORA'S RECORDING  /  The signal is coming through on its own." if t>.75 and t<2.73 else ""
+		var cover:=smoothstep(3.71,4.06,t)
 		dim.color=Color(.018,.02,.033,maxf(cover,1.-smoothstep(0.,.47,t)))
 		return
 	if not intro_switched:
@@ -1194,8 +1176,6 @@ func _intro(t: float) -> void:
 	subtitle.text="YOU  /  I'm on the other side of the screen." if t>5.48 else ""
 
 func _intro_handoff()->void:
-	hints.set_cinema_action("")
-	intro_ready=false
 	dim.color=Color(.018,.02,.016,1.)
 	subtitle.text=""
 	var tick:=Engine.get_process_frames()
