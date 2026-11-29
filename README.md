@@ -81,3 +81,5 @@ Version 1.7.6 puts a single full-width Backrooms still above an animated amber l
 Version 1.7.7 updates all seven Level 94 homes. Photographic siding and roof normals remain, surrounded by actual window recess layers and projecting sills, age-marked trim and metal gutters, a jointed rain pipe, cast concrete steps, and staggered chimney bricks. Glass shading changes with view angle, and some houses gain shutters or a gable vent. Details are combined by material per house. The entrance, walkable bedroom and both tapes at No. 01 are unchanged.
 
 Version 1.7.8 replaces the distant placeholder with a modeled castle on a ridge beyond Level 94: gatehouse, curtain wall, four towers, and warm-lit slits emerging at dusk. The castle is a scenery landmark, not a new destination. Playable boundaries, the numbered houses, and the campaign route are unchanged.
+
+Version 1.7.9 moves the castle farther beyond the town, extends the background hill mesh and the Level 94-only camera range, and preserves the fog and natural distance scale. It remains scenery, outside the playable boundaries.

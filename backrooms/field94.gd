@@ -10,7 +10,7 @@ const MEADOW = preload("res://backrooms/meadow94.gdshader")
 const SKY = preload("res://backrooms/sky94.gdshader")
 const SITES := [Vector2(-13,-22),Vector2(17,-44),Vector2(-21,-64)]
 const STATION := Vector2(4,-85)
-const CASTLE_SITE := Vector2(-34,-116)
+const CASTLE_SITE := Vector2(-49,-149)
 var blocks: Array[Rect2]=[]
 var items: Array[Dictionary]=[]
 var bulbs: Array[MeshInstance3D]=[]
@@ -66,10 +66,10 @@ func elevation(p: Vector2) -> float:
 		h=lerpf(h,.46,1.-smoothstep(4.1,7.65,p.distance_to(q)))
 	h=lerpf(h,.16,1.-smoothstep(6.0,12.0,p.distance_to(STATION)))
 	# Only shape the backdrop beyond the established southern walkable boundary.
-	if p.y<-100.:
+	if p.y<-115.:
 		var v:=(p-CASTLE_SITE)/Vector2(36.,20.)
 		var ridge:=exp(-pow(v.length(),2.6))
-		h+=11.2*ridge*(1.-smoothstep(-118.,-100.,p.y))
+		h+=11.2*ridge*(1.-smoothstep(-150.,-115.,p.y))
 	return h
 
 func _light() -> void:
@@ -132,8 +132,8 @@ func _geom(st: SurfaceTool, mat: Material, shadow: bool=true) -> MeshInstance3D:
 
 func _meadow() -> void:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(-145,37,2):
-		for x in range(-75,77,2):
+	for z in range(-189,37,2):
+		for x in range(-91 if z<-133 else -75,77,2):
 			var pts:=[Vector2(x,z),Vector2(x+2,z),Vector2(x+2,z+2),Vector2(x,z+2)]
 			for index in [0,1,2,0,2,3]:
 				var p: Vector2=pts[index]

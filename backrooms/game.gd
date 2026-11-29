@@ -191,6 +191,7 @@ func _build(level: int, reset: bool) -> void:
 		world.queue_free()
 	zone=level
 	arrival_fade=0.;cam.fov=73.
+	cam.far=218. if zone==FIELD_ZONE else 165.
 	depth_progress=0
 	world=World.new(zone)
 	add_child(world)

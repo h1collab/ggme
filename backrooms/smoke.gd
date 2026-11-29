@@ -218,6 +218,10 @@ func run() -> void:
 	check(castle.tower_count==4 and castle.count>150 and castle.get_child_count()==2,"A geometric castle replaces the old distant stand-in")
 	check(castle.mesh.get_surface_count()<=12 and castle.mesh.get_aabb().size.y>14.,"Castle remains a batched, full 3D skyline silhouette")
 	check(not game.world.walkable(Vector2(castle.position.x,castle.position.z)),"Castle is outside the existing level boundary")
+	var castle_site:=Vector2(castle.position.x,castle.position.z)
+	check(castle_site.distance_to(game.world.field.STATION)>82.,"Castle reads as a distant landmark well behind the broadcast station")
+	for edge in [Vector2(-46.,10.),Vector2(46.,10.),Vector2(-46.,-100.),Vector2(46.,-100.)]:
+		check(edge.distance_to(castle_site)+26.<game.cam.far,"Level 94 camera range includes the castle silhouette from the playable bounds")
 	var castle_foot:=castle.mesh.get_aabb().position.y+castle.position.y
 	for offset in [Vector3(-12.5,0,-6.1),Vector3(-12.5,0,6.1),Vector3(12.5,0,-6.1),Vector3(12.5,0,6.1)]:
 		var foot:=castle.to_global(offset)
