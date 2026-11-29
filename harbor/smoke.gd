@@ -26,6 +26,10 @@ func _test() -> void:
 	if "--require-sketchfab" in OS.get_cmdline_user_args():
 		for slot in ["coupe", "lamp", "container", "signal"]:
 			check(int(g.city.imported_counts[slot]) > 0, "real Sketchfab model rendered in slot " + slot)
+		for slot in ["spruce","broadleaf"]:
+			check(int(g.city.forest.actual_counts[slot]) >= 26,"textured tree is instanced in park and woodland: "+slot)
+		check(g.city.forest.draw_batches > 10,"woodland uses spatially grouped shared meshes")
+		check(g.city.panorama_loaded and g.city.terrain_ready,"verified outdoor panorama and ground photo loaded")
 	check(g.city.mounted_signs >= 16 and g.city.sign_materials.size() >= 9,"wall-mounted signage uses imported textures across town")
 	check(g.city.sign_materials["vesper"].get_shader_parameter("art") is Texture2D,"Vesper sign face is a real artwork texture")
 	check(g.city.crossing_signs == 5 and g.city.materials["shopglass"].albedo_texture is Texture2D,"real street signs and shop-window textures are installed")

@@ -184,7 +184,7 @@ def main():
     items=json.loads(MANIFEST.read_text())
     for index,item in enumerate(items):
         uid,slot=item["uid"],item["slot"]
-        if not re.fullmatch(r"[a-f0-9]{32}",uid) or slot not in {"coupe","lamp","container","signal"}:
+        if not re.fullmatch(r"[a-f0-9]{32}",uid) or slot not in {"coupe","lamp","container","signal","spruce","broadleaf"}:
             raise AssetError("unexpected asset manifest entry")
         tag=f"Sketchfab {slot}"
         meta=api_json(uid,tag+" metadata")
@@ -210,7 +210,7 @@ def main():
         except AssetError as e:
             raise AssetError(f"{tag}: {e}") from None
         print(f"{tag}: verified CC BY 4.0 model downloaded ({len(data):,} bytes)",flush=True)
-    print("Four credited Sketchfab models are ready for Godot.",flush=True)
+    print("Six credited Sketchfab models are ready for Godot.",flush=True)
 
 
 if __name__=="__main__":

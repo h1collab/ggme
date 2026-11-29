@@ -3,6 +3,11 @@ extends Node3D
 const ROAD := [-120, -60, 0, 60, 120]
 const LIMIT := 138.0
 const Models = preload("res://harbor/model_kit.gd")
+const Forest = preload("res://harbor/forest.gd")
+var forest := Forest.new()
+var forest_rng := RandomNumberGenerator.new()
+var panorama_loaded := false
+var terrain_ready := false
 var model_kit := Models.new()
 var imported_counts := {"coupe":0,"lamp":0,"container":0,"signal":0}
 var obstacles: Array[Rect2] = []
@@ -17,6 +22,7 @@ var rng := RandomNumberGenerator.new()
 
 func build() -> void:
 	rng.seed = 93042
+	forest_rng.seed = 5611
 	model_kit.load_models()
 	_setup_light()
 	_paint()
@@ -25,18 +31,7 @@ func build() -> void:
 	box_at(Vector3(-410,-0.58,0), Vector3(540,1,780), "ground")
 	box_at(Vector3(0,-0.56,-405), Vector3(300,1,536), "ground")
 	box_at(Vector3(0,-0.56,405), Vector3(300,1,536), "ground")
-	for i in range(32):
-		var angle := TAU * float(i) / 32.0
-		if cos(angle) > 0.32 and abs(sin(angle)) < 0.92:
-			continue
-		var h := rng.randf_range(13,57)
-		var at := Vector3(cos(angle)*rng.randf_range(290,440),-3,sin(angle)*rng.randf_range(290,450))
-		var hill := CylinderMesh.new()
-		hill.top_radius = rng.randf_range(11,26)
-		hill.bottom_radius = rng.randf_range(44,74)
-		hill.height = h
-		hill.radial_segments = 6
-		piece(self,hill,at+Vector3.UP*h*0.47,materials["hill"],Vector3(0,angle,0))
+	_make_woodland()
 	for road in ROAD:
 		for along in range(-132,133,4):
 			var nearest: float = 999.0
@@ -90,28 +85,38 @@ func build() -> void:
 	garage()
 	_streetfronts()
 	_downtown_details()
+	forest.build(self,model_kit)
 	_build_batches()
 
 func _setup_light() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sm := ShaderMaterial.new()
-	sm.shader = preload("res://harbor/sky.gdshader")
-	sky.sky_material = sm
+	var panorama_path := "res://harbor/environment/sunset.hdr"
+	if ResourceLoader.exists(panorama_path):
+		var photo := PanoramaSkyMaterial.new()
+		photo.panorama = load(panorama_path) as Texture2D
+		photo.energy_multiplier = 0.43
+		sky.sky_material = photo
+		panorama_loaded = photo.panorama != null
+	else:
+		var fallback := ShaderMaterial.new()
+		fallback.shader = preload("res://harbor/sky.gdshader")
+		sky.sky_material = fallback
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	env.sky_rotation.y = deg_to_rad(-24.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#809db8")
-	env.ambient_light_energy = 0.62
+	env.ambient_light_color = Color("#9db0c1")
+	env.ambient_light_energy = 0.65
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.41
+	env.tonemap_exposure = 1.33
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("#6e7f9c")
+	env.fog_light_color = Color("#7b8b99")
 	env.fog_density = 0.0031
-	env.fog_sky_affect = 0.23
+	env.fog_sky_affect = 0.10
 	env.fog_light_energy = 0.65
 	env.glow_enabled = true
 	env.glow_intensity = 0.61
@@ -119,8 +124,8 @@ func _setup_light() -> void:
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-28,-37,0)
-	moon.light_color = Color("#f8c69e")
+	moon.rotation_degrees = Vector3(-21,-37,0)
+	moon.light_color = Color("#f8d0a6")
 	moon.light_energy = 1.58
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 105
@@ -148,6 +153,15 @@ func _paint() -> void:
 	for key in palette:
 		var glow := 2.15 if key in ["teal","pink","amber","white","red","blue"] else 0.0
 		materials[key] = make_mat(Color(palette[key]),0.59,0.13,glow)
+	var terrain_photo := "res://harbor/environment/forest_floor.jpg"
+	if ResourceLoader.exists(terrain_photo):
+		var ground_tex := load(terrain_photo) as Texture2D
+		if ground_tex != null:
+			var terrain := ShaderMaterial.new()
+			terrain.shader = preload("res://harbor/terrain.gdshader")
+			terrain.set_shader_parameter("ground_photo",ground_tex)
+			materials["soil"] = terrain
+			terrain_ready = true
 	var road_glass := make_mat(Color(0.68,0.75,0.77),0.22,0.17)
 	road_glass.albedo_texture = preload("res://harbor/streetscape/shop_glass.webp")
 	road_glass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -284,10 +298,54 @@ func shipping(c: Vector3, no: int) -> void:
 	signboard("porto"+str(no+1),c+Vector3(0,4.75,-3.3),7.8,0.0,0.10)
 
 func tree(pos: Vector3, s: float) -> void:
-	box_at(pos+Vector3.UP*1.19*s,Vector3(0.19,2.38,0.21)*s,"wood")
-	box_at(pos+Vector3.UP*2.72*s,Vector3(1.52,1.75,1.48)*s,"leaf",0.76)
-	box_at(pos+Vector3(0.45,3.08,-0.22)*s,Vector3(1.15,1.4,1.02)*s,"leaf2",0.27)
-	box_at(pos+Vector3(-0.38,2.50,0.24)*s,Vector3(1.08,1.02,1.1)*s,"leaf",1.05)
+	var species := "broadleaf" if forest_rng.randf() < 0.66 else "spruce"
+	forest.queue_tree(species,pos+Vector3.UP*0.32,s*5.4,forest_rng.randf()*TAU)
+
+func _hill_height(x: float,z: float) -> float:
+	var north := clampf((-z-141.0)/64.0,0.0,1.0)
+	var west := clampf((-x-141.0)/68.0,0.0,1.0)
+	var south := clampf((z-141.0)/62.0,0.0,1.0)
+	var broads := 30.0+11.0*sin(x*0.022+z*0.014)+8.0*sin(x*0.009-z*0.021)+4.0*sin(x*0.055+z*0.037)
+	return maxf(maxf(north*(broads+4),west*broads),south*(broads-10))-0.28
+
+func _ridge(start: Vector2,size: Vector2,segments: Vector2i, material: Material) -> void:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ix in segments.x:
+		for iz in segments.y:
+			var x0 := start.x+size.x*ix/segments.x
+			var x1 := start.x+size.x*(ix+1)/segments.x
+			var z0 := start.y+size.y*iz/segments.y
+			var z1 := start.y+size.y*(iz+1)/segments.y
+			for o in [Vector2(x0,z0),Vector2(x1,z0),Vector2(x1,z1),Vector2(x0,z0),Vector2(x1,z1),Vector2(x0,z1)]:
+				mesh.add_vertex(Vector3(o.x,_hill_height(o.x,o.y),o.y))
+	mesh.generate_normals()
+	var ridge := piece(self,mesh.commit(),Vector3.ZERO,material)
+	ridge.name = "RollingWoodlandTerrain"
+	ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _make_woodland() -> void:
+	_ridge(Vector2(-389,-395),Vector2(529,255),Vector2i(56,28),materials["soil"])
+	_ridge(Vector2(-389,-140),Vector2(249,280),Vector2i(29,31),materials["soil"])
+	_ridge(Vector2(-389,140),Vector2(529,250),Vector2i(56,29),materials["soil"])
+	for row in range(7):
+		for col in range(22):
+			var x := -251.0+col*16.0+forest_rng.randf_range(-6.5,6.5)
+			var z := -148.0-row*15.8+forest_rng.randf_range(-5.4,5.4)
+			if (row+col)%7 == 0: continue
+			var at := Vector3(x,_hill_height(x,z)-0.19,z)
+			var species := "spruce" if (row+col)%4!=0 else "broadleaf"
+			forest.queue_tree(species,at,forest_rng.randf_range(5.3,11.5),forest_rng.randf()*TAU)
+	for row in range(4):
+		for col in range(15):
+			var x := -151.0-row*17.0+forest_rng.randf_range(-5,5)
+			var z := -123+col*16.0+forest_rng.randf_range(-5,5)
+			var species := "spruce" if col%3==0 else "broadleaf"
+			forest.queue_tree(species,Vector3(x,_hill_height(x,z)-0.12,z),forest_rng.randf_range(5.5,9.3),forest_rng.randf()*TAU)
+	for col in range(19):
+		var x := -242.0+col*18.0+forest_rng.randf_range(-5,5)
+		var z := 159.0+forest_rng.randf_range(-7,24)
+		forest.queue_tree("spruce",Vector3(x,_hill_height(x,z)-0.14,z),forest_rng.randf_range(5.1,10),forest_rng.randf()*TAU)
 
 func colors(key: String) -> Color:
 	return materials[key].albedo_color
@@ -394,7 +452,7 @@ func _streetfronts() -> void:
 		box_at(at+Vector3.UP*0.45,Vector3(1.65,0.47,0.88),"quay")
 		box_at(at+Vector3.UP*0.72,Vector3(1.48,0.12,0.76),"soil")
 		for off in [-0.48,0.02,0.48]:
-			box_at(at+Vector3(off,0.95,0),Vector3(0.47,0.55,0.55),"leaf2",off+0.33)
+			forest.queue_tree("spruce",at+Vector3(off,0.76,0),0.62,off+0.33)
 	# Actual PBR traffic-light model; all previous flat block lights are removed.
 	for placement in [[Vector3(-8.45,0.28,8.05),0.0],[Vector3(8.46,0.28,-8.18),PI],[Vector3(67.95,0.28,-52.84),0.0],[Vector3(-68.95,0.28,52.26),PI/2.0]]:
 		place_asset(self,"signal",placement[0],Vector3(1.3,4.55,0.85),placement[1])
@@ -437,7 +495,7 @@ func _downtown_details() -> void:
 		signboard(brand,t+Vector3(direction*0.23,3.75,0),7.1,yaw,0.20)
 		for z in [-4.2,4.2]:
 			box_at(sidewalk+Vector3(direction*0.54,0.60,z),Vector3(0.55,0.68,0.58),"quay",0.10)
-			box_at(sidewalk+Vector3(direction*0.54,1.06,z),Vector3(0.48,0.62,0.49),"leaf2",0.48)
+			forest.queue_tree("spruce",sidewalk+Vector3(direction*0.54,0.76,z),0.73,0.48)
 		var spill := OmniLight3D.new()
 		spill.position = t+Vector3(direction*2.05,3.22,0)
 		spill.light_color = colors(tone)

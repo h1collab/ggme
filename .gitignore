@@ -4,3 +4,7 @@ build/
 # Downloaded only on the authorized build runner.
 harbor/imported/
 __pycache__/
+
+# Poly Haven maps downloaded and checksum-verified on build.
+harbor/environment/sunset.hdr*
+harbor/environment/forest_floor.jpg*

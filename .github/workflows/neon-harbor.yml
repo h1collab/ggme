@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [neon-harbor-aftershift]
-    paths: [harbor/**, main.tscn, project.godot, export_presets.cfg, tools/fetch_neon_sketchfab.py, .github/workflows/neon-harbor.yml]
+    paths: [harbor/**, main.tscn, project.godot, export_presets.cfg, tools/fetch_neon_sketchfab.py, tools/fetch_neon_environment.py, .github/workflows/neon-harbor.yml]
 
 permissions:
   contents: read
@@ -19,11 +19,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Download four credited models from the official Sketchfab API
+      - name: Download six credited models from the official Sketchfab API
         env:
           SKETCHFAB_TOKEN: ${{ secrets.SKETCHFAB_TOKEN }}
           SKETCHFAB_OAUTH_ACCESS_TOKEN: ${{ secrets.SKETCHFAB_OAUTH_ACCESS_TOKEN }}
         run: python3 tools/fetch_neon_sketchfab.py
+      - name: Download and verify the photographed sky and terrain textures
+        run: python3 tools/fetch_neon_environment.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,6 +57,7 @@ jobs:
           test -s /tmp/neon-harbor-preview.png
           test -s /tmp/neon-harbor-signs.png
           test -s /tmp/neon-harbor-intersection.png
+          test -s /tmp/neon-harbor-woodland.png
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/neon-harbor-render.log
       - uses: actions/upload-artifact@v4
         with:
@@ -63,6 +66,7 @@ jobs:
             /tmp/neon-harbor-preview.png
             /tmp/neon-harbor-signs.png
             /tmp/neon-harbor-intersection.png
+            /tmp/neon-harbor-woodland.png
           if-no-files-found: error
       - name: Configure signing and export
         run: |
