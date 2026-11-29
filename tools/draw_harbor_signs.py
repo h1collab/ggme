@@ -24,7 +24,8 @@ ART = [
     ("vapore","VAPORE","LAVANDERIA  •  SELF SERVICE","steam","394552","f1ece0","73b4b2","heavy"),
     ("garage","AFTERSHIFT","GARAGE  /  SERVIZIO NOTTURNO","wrench","24363c","e5d6ae","bb8651","italic"),
     ("chiosco","LUNA 24H","CHIOSCO  /  PANINI E BIBITE","moon","b98d50","1d3034","f2d391","mono"),
-]
+    ("giardini","GIARDINI DEL LAGO","PARCO PUBBLICO  /  COMUNE DI NEON HARBOR","diamond","274338","ecdfb6","a29a60","serif"),
+] + [(f"porto{i}",f"PORTO  /  0{i}","TERMINAL MERCI  •  AREA LOGISTICA","rail","233746","e4e8df","637990","heavy") for i in range(1,5)]
 SYMBOLS = {
     "wrench": '<path d="M24 10A30 30 0 0 0 60 48l40 40a11 11 0 0 0 16-16L74 31l1-13-19 17-16-7-2-15z"/><circle cx="105" cy="77" r="4" fill="#151b20"/>',
     "cup": '<path d="M25 45h62v15q0 23-30 23t-32-23z M86 48h8a9 9 0 1 1 0 19h-10v-7h10a3 3 0 0 0 0-6h-8z M20 85h72v6H20z M48 11q10 10 0 22h-6q8-11 0-22z M65 9q10 12 0 24h-6q8-12 0-24z"/>',

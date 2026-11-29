@@ -1,7 +1,7 @@
 extends RefCounted
 ## Imported models are packed locally by Godot; the game never contacts Sketchfab.
 const ROOT := "res://harbor/imported/"
-const SLOTS := ["coupe", "lamp", "container"]
+const SLOTS := ["coupe", "lamp", "container", "signal"]
 var models: Dictionary = {}
 
 func load_models() -> void:

@@ -1,5 +1,34 @@
 [
-  {"slot":"coupe","uid":"2b23201839fb43049454f431752073bb","label":"Low-Poly Sports Car Free","author":"donnichols","url":"https://sketchfab.com/3d-models/low-poly-sports-car-free-2b23201839fb43049454f431752073bb","changes":"Resized and reoriented for the player vehicle; added game lighting."},
-  {"slot":"lamp","uid":"17e2bc2ec7de42d08d98e3a6c886a8b2","label":"Street lamp (low poly)","author":"pinokio21","url":"https://sketchfab.com/3d-models/street-lamp-low-poly-17e2bc2ec7de42d08d98e3a6c886a8b2","changes":"Resized; added game lighting."},
-  {"slot":"container","uid":"50e5be656edc49439e0f00ebf33bec7b","label":"Free Low Poly Cargo Container Box | Game Ready","author":"wErTT","url":"https://sketchfab.com/3d-models/free-low-poly-cargo-container-box-game-ready-50e5be656edc49439e0f00ebf33bec7b","changes":"Removed preview camera; resized and reoriented for the docks."}
+  {
+    "slot": "coupe",
+    "uid": "2b23201839fb43049454f431752073bb",
+    "label": "Low-Poly Sports Car Free",
+    "author": "donnichols",
+    "url": "https://sketchfab.com/3d-models/low-poly-sports-car-free-2b23201839fb43049454f431752073bb",
+    "changes": "Resized and reoriented for the player vehicle; added game lighting."
+  },
+  {
+    "slot": "lamp",
+    "uid": "17e2bc2ec7de42d08d98e3a6c886a8b2",
+    "label": "Street lamp (low poly)",
+    "author": "pinokio21",
+    "url": "https://sketchfab.com/3d-models/street-lamp-low-poly-17e2bc2ec7de42d08d98e3a6c886a8b2",
+    "changes": "Resized; added game lighting."
+  },
+  {
+    "slot": "container",
+    "uid": "50e5be656edc49439e0f00ebf33bec7b",
+    "label": "Free Low Poly Cargo Container Box | Game Ready",
+    "author": "wErTT",
+    "url": "https://sketchfab.com/3d-models/free-low-poly-cargo-container-box-game-ready-50e5be656edc49439e0f00ebf33bec7b",
+    "changes": "Removed preview camera; resized and reoriented for the docks."
+  },
+  {
+    "slot": "signal",
+    "uid": "3c5ee115879f46f3a9cd382a6925367c",
+    "label": "Traffic Light - Free Low Poly",
+    "author": "LagzDesign",
+    "url": "https://sketchfab.com/3d-models/traffic-light-free-low-poly-3c5ee115879f46f3a9cd382a6925367c",
+    "changes": "Resized and placed at intersections; texture and lens detail preserved."
+  }
 ]

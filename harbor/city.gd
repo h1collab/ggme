@@ -4,7 +4,7 @@ const ROAD := [-120, -60, 0, 60, 120]
 const LIMIT := 138.0
 const Models = preload("res://harbor/model_kit.gd")
 var model_kit := Models.new()
-var imported_counts := {"coupe":0,"lamp":0,"container":0}
+var imported_counts := {"coupe":0,"lamp":0,"container":0,"signal":0}
 var obstacles: Array[Rect2] = []
 var districts: Array[Rect2] = []
 var district_names: Array[String] = []
@@ -12,6 +12,7 @@ var materials := {}
 var batches := {}
 var sign_materials := {}
 var mounted_signs := 0
+var crossing_signs := 0
 var rng := RandomNumberGenerator.new()
 
 func build() -> void:
@@ -147,6 +148,11 @@ func _paint() -> void:
 	for key in palette:
 		var glow := 2.15 if key in ["teal","pink","amber","white","red","blue"] else 0.0
 		materials[key] = make_mat(Color(palette[key]),0.59,0.13,glow)
+	var road_glass := make_mat(Color(0.68,0.75,0.77),0.22,0.17)
+	road_glass.albedo_texture = preload("res://harbor/streetscape/shop_glass.webp")
+	road_glass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	materials["shopglass"] = road_glass
+	materials["pane"] = road_glass
 	for key in ["road","paver","wet"]:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://harbor/surface.gdshader")
@@ -159,6 +165,9 @@ func _paint() -> void:
 		m.shader = preload("res://harbor/facade.gdshader")
 		m.set_shader_parameter("masonry",Color(["#6a7780","#795c56","#455f70","#9b7b64","#566372"][i]))
 		m.set_shader_parameter("style",float(i))
+		m.set_shader_parameter("roman_window",preload("res://harbor/streetscape/rome_window.webp"))
+		m.set_shader_parameter("tower_glass",preload("res://harbor/streetscape/tower_glass.webp"))
+		m.set_shader_parameter("tower_night",preload("res://harbor/streetscape/tower_night.webp"))
 		m.set_shader_parameter("tint",Color(["#ffc086","#ffd79b","#ffc483","#a8ebff","#f8e7ba"][i]))
 		materials["wall"+str(i)] = m
 	var water := ShaderMaterial.new()
@@ -254,7 +263,9 @@ func park(c: Vector3) -> void:
 	box_at(c+Vector3.UP*0.88,Vector3(4.6,0.07,4.6),"water")
 	box_at(c+Vector3.UP*2.22,Vector3(0.36,2.75,0.36),"blue")
 	solid(c,Vector3(5.6,0.6,5.6))
-	label(c+Vector3(0,3.4,19.3),"GIARDINI DEL LAGO",colors("teal"),0.025)
+	for x in [-2.4,2.4]:
+		box_at(c+Vector3(x,1.59,19.3),Vector3(0.12,2.71,0.12),"steel")
+	signboard("giardini",c+Vector3(0,2.76,19.39),5.7,0.0,0.07)
 
 func shipping(c: Vector3, no: int) -> void:
 	building(c+Vector3(0,0,-11),33.0,15,5.3+no,2)
@@ -270,7 +281,7 @@ func shipping(c: Vector3, no: int) -> void:
 		if (i+no)%3 == 0:
 			if not place_asset(self,"container",at+Vector3.UP*1.42,Vector3(6.94,2.8,5.35)):
 				box_at(at+Vector3(0,2.82,0),Vector3(6.94,2.8,5.35),"cargo"+str((i+no+1)%4))
-	label(c+Vector3(0,4.7,-3.1),"PORTO  /  0"+str(no+1),colors("blue"),0.029)
+	signboard("porto"+str(no+1),c+Vector3(0,4.75,-3.3),7.8,0.0,0.10)
 
 func tree(pos: Vector3, s: float) -> void:
 	box_at(pos+Vector3.UP*1.19*s,Vector3(0.19,2.38,0.21)*s,"wood")
@@ -305,18 +316,8 @@ func crane(p: Vector3) -> void:
 	box_at(p+Vector3(-3.9,15.8,0),Vector3(2.9,1.5,3.4),"steel")
 	box_at(p+Vector3(4.9,2.6,0),Vector3(2.8,1.65,4.0),"cargo2")
 
-func label(pos: Vector3, title: String, tint: Color, px: float) -> void:
-	var tag := Label3D.new()
-	tag.text = title
-	tag.position = pos
-	tag.font_size = 44
-	tag.pixel_size = px
-	tag.modulate = tint
-	tag.outline_size = 3
-	add_child(tag)
-
 func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float) -> void:
-	var mat: StandardMaterial3D
+	var mat: ShaderMaterial
 	if sign_materials.has(slug):
 		mat = sign_materials[slug]
 	else:
@@ -324,14 +325,7 @@ func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float
 		if face == null:
 			push_error("Missing mounted sign texture: "+slug)
 			return
-		mat = make_mat(Color.WHITE,0.46,0.12)
-		mat.albedo_texture = face
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		mat.emission_enabled = true
-		mat.emission = Color.WHITE
-		mat.emission_texture = face
-		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-		mat.emission_energy_multiplier = glow
+		mat = textured_sign(face,glow)
 		sign_materials[slug] = mat
 	var height := width*0.1875
 	var outer := Vector3(width+0.025,height+0.025,0.114)
@@ -348,6 +342,29 @@ func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float
 	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mounted_signs += 1
 
+func textured_sign(face: Texture2D, glow: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://harbor/sign_face.gdshader")
+	mat.set_shader_parameter("art",face)
+	mat.set_shader_parameter("weather_color",preload("res://harbor/streetscape/paint_wear.webp"))
+	mat.set_shader_parameter("weather_rough",preload("res://harbor/streetscape/paint_rough.webp"))
+	mat.set_shader_parameter("accent_light",glow)
+	return mat
+
+func crossing_sign(at: Vector3, yaw: float) -> void:
+	var key := "traffic_crossing"
+	if not sign_materials.has(key):
+		sign_materials[key] = textured_sign(preload("res://harbor/streetscape/crossing.svg"),0.055)
+	var outward := Vector3.BACK.rotated(Vector3.UP,yaw)
+	box_at(at+Vector3.UP*1.33,Vector3(0.079,2.59,0.079),"steel")
+	box_at(at+Vector3.UP*2.60,Vector3(0.73,0.73,0.057),"steel",yaw)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.70,0.70)
+	var plate := piece(self,quad,at+Vector3.UP*2.60+outward*0.030,sign_materials[key],Vector3(0,yaw,0))
+	plate.name = "ItalianPedestrianCrossing"
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crossing_signs += 1
+
 func garage() -> void:
 	var p := Vector3(15,0,15)
 	for dx in [-4.0,4.0]:
@@ -362,7 +379,6 @@ func storefront(pos: Vector3, width: float, accent: String) -> void:
 	for i in range(-3,4):
 		var x := i*width*0.104
 		box_at(pos+Vector3(x,1.39,0.10),Vector3(width*0.097,1.47,0.036),"pane")
-		box_at(pos+Vector3(x,1.98,0.14),Vector3(width*0.081,0.041,0.031),"amber")
 		box_at(pos+Vector3(x-width*0.045,1.31,0.13),Vector3(0.048,1.56,0.043),"trim")
 	box_at(pos+Vector3(0,0.58,0.11),Vector3(width*0.77,0.09,0.21),"trim")
 	box_at(pos+Vector3(0,2.30,0.26),Vector3(width*0.75,0.08,0.41),accent)
@@ -379,11 +395,11 @@ func _streetfronts() -> void:
 		box_at(at+Vector3.UP*0.72,Vector3(1.48,0.12,0.76),"soil")
 		for off in [-0.48,0.02,0.48]:
 			box_at(at+Vector3(off,0.95,0),Vector3(0.47,0.55,0.55),"leaf2",off+0.33)
-	for at in [Vector3(-8.92,0,6.68),Vector3(9.03,0,-6.70),Vector3(68.7,0,-53.1)]:
-		box_at(at+Vector3.UP*2.19,Vector3(0.12,4.33,0.12),"steel")
-		box_at(at+Vector3.UP*4.27,Vector3(0.38,0.82,0.45),"steel")
-		box_at(at+Vector3(0,4.05,0.23),Vector3(0.20,0.18,0.05),"teal")
-		box_at(at+Vector3(0,4.52,-0.23),Vector3(0.20,0.18,0.05),"red")
+	# Actual PBR traffic-light model; all previous flat block lights are removed.
+	for placement in [[Vector3(-8.45,0.28,8.05),0.0],[Vector3(8.46,0.28,-8.18),PI],[Vector3(67.95,0.28,-52.84),0.0],[Vector3(-68.95,0.28,52.26),PI/2.0]]:
+		place_asset(self,"signal",placement[0],Vector3(1.3,4.55,0.85),placement[1])
+	for placement in [[Vector3(8.75,0.26,7.57),0.0],[Vector3(-8.9,0.26,-7.65),PI],[Vector3(7.4,0.26,-68.9),PI*0.5],[Vector3(112.9,0.26,8.3),0.0],[Vector3(-67.8,0.26,51.8),0.0]]:
+		crossing_sign(placement[0],placement[1])
 	for at in [Vector3(-6.4,0,18.1),Vector3(4.7,0,11.2),Vector3(3,0,-18),Vector3(57,0,-32),Vector3(65,0,-70),Vector3(114,0,21)]:
 		box_at(at+Vector3.UP*0.036,Vector3(0.72,0.015,0.72),"asphalt_patch",PI/4.0)
 		for i in range(-3,4):
@@ -413,7 +429,6 @@ func _downtown_details() -> void:
 		for n in range(-2,3):
 			var front := t+Vector3(direction*0.248,1.55,n*1.9)
 			box_at(front,Vector3(1.68,1.95,0.077),"shopglass",yaw)
-			box_at(front+Vector3(direction*0.065,0.67,0),Vector3(1.45,0.048,0.04),"amber",yaw)
 			box_at(front+Vector3(direction*0.044,0,-0.82),Vector3(0.045,1.93,0.045),"trim",yaw)
 			box_at(front+Vector3(direction*0.042,-0.10,0),Vector3(1.70,0.042,0.055),"steel",yaw)
 		box_at(t+Vector3(direction*0.68,3.07,0),Vector3(10.55,0.164,1.32),"roof",yaw)
@@ -475,11 +490,12 @@ func blocked(at: Vector3, radius: float) -> bool:
 	return false
 
 
-func place_asset(parent: Node3D, slot: String, at: Vector3, size: Vector3) -> bool:
+func place_asset(parent: Node3D, slot: String, at: Vector3, size: Vector3, yaw: float = 0.0) -> bool:
 	var result := model_kit.place(slot,size)
 	if result == null:
 		return false
 	result.position = at
+	result.rotation.y = yaw
 	parent.add_child(result)
 	imported_counts[slot] += 1
 	return true

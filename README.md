@@ -34,7 +34,7 @@ godot --path . --rendering-method gl_compatibility
 
 ### Android
 
-本分支的 GitHub Actions 只在下载步骤读取已有的仓库 Secret `SKETCHFAB_TOKEN`（也支持 `SKETCHFAB_OAUTH_ACCESS_TOKEN`）。CI 从 Sketchfab 官方 API 获取三件授权模型，检查它们确实出现在场景中，然后生成截图及 APK。成功后在该次运行的 **Artifacts** 中下载。游戏本身不联网、不含密钥。只想在本地运行时不用下载模型，会显示原先的程序化占位模型。
+本分支的 GitHub Actions 只在下载步骤读取已有的仓库 Secret `SKETCHFAB_TOKEN`（也支持 `SKETCHFAB_OAUTH_ACCESS_TOKEN`）。CI 从 Sketchfab 官方 API 获取四件授权模型，检查它们确实出现在场景中，然后生成截图及 APK。成功后在该次运行的 **Artifacts** 中下载。游戏本身不联网、不含密钥。只想在本地运行时不用下载模型，会显示原先的程序化占位模型。
 
 安装与 Godot 版本匹配的 Android 导出模板及 Android SDK、Java 17 后，用本分支的 Android 预设导出：
 
@@ -46,6 +46,8 @@ godot --headless --path . --export-debug Android build/neon-harbor-aftershift.ap
 
 原《逃离黑松疗养院》代码仍在 `scripts/`，原场景改存为 `legacy_black_pine.tscn`。旧版游戏和旧 APK 工作流没有被替换或删除。
 
-Android 的 Street Signs 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
+Android 的 Streetscape 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
 
 街区商铺使用 [原创招牌贴图](harbor/signs)，贴在带边框和固定件的 3D 牌面上。
+
+街景窗户贴图、路牌和金属材质见 [素材来源](harbor/streetscape/SOURCES.md)。红绿灯使用另一个 Sketchfab 模型，测试会检查实际加载。

@@ -102,6 +102,12 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-signs.png")
+	cam.position = Vector3(-5.15,2.08,12.15)
+	cam.look_at(Vector3(-7.50,2.76,7.45),Vector3.UP)
+	cam.fov = 64.0
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-intersection.png")
 	get_tree().quit()
 
 func _person() -> Node3D:
@@ -667,9 +673,9 @@ func _make_hud() -> void:
 	_make_credits()
 
 func _make_credits() -> void:
-	credits = _panel(screen,Vector2.ZERO,Vector2(740,325),Color("#102139"),Color("#5796a7"))
+	credits = _panel(screen,Vector2.ZERO,Vector2(740,408),Color("#102139"),Color("#5796a7"))
 	credits.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
-	_text(credits,Vector2(24,19),"3D MODEL CREDITS",25,Color("#fff1dc"))
+	_text(credits,Vector2(24,19),"MODEL & MATERIAL CREDITS",25,Color("#fff1dc"))
 	_text(credits,Vector2(24,57),"Sketchfab  ·  Creative Commons Attribution 4.0  ·  C / INFO to close",16,Color("#a7d8de"))
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://harbor/sketchfab.json"))
 	if data is Array:
@@ -689,9 +695,14 @@ func _make_credits() -> void:
 		_text(credits,Vector2(24,109),"Local preview: this build has no downloaded Sketchfab assets.",17,Color("#b0c3db"))
 	var license := Button.new()
 	license.text = "Read CC BY 4.0"
-	license.position = Vector2(24,279)
+	license.position = Vector2(24,348)
 	license.pressed.connect(func() -> void: OS.shell_open("https://creativecommons.org/licenses/by/4.0/"))
 	credits.add_child(license)
+	var surfaces := Button.new()
+	surfaces.text = "Street texture sources"
+	surfaces.position = Vector2(176,348)
+	surfaces.pressed.connect(func() -> void: OS.shell_open("https://github.com/h1collab/ggme/blob/neon-harbor-aftershift/harbor/streetscape/SOURCES.md"))
+	credits.add_child(surfaces)
 	credits.hide()
 
 func _toggle_credits() -> void:
