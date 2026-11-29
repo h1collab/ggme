@@ -22,11 +22,13 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, MODES, SALVAGE_END, FUTURE }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, MODES, SALVAGE_END, FUTURE, BLUEPRINT }
 
 var state:=State.TITLE
 var zone:=0
 var salvage: Salvage
+var salvage_map_id:=0
+var map_button: Button
 var salvage_best:=0
 var salvage_result:=""
 var scan_button: Button
@@ -185,7 +187,7 @@ func _build(level: int, reset: bool) -> void:
 		remove_child(world)
 		world.queue_free()
 	zone=level
-	world=World.new(zone)
+	world=World.new(zone,salvage_map_id)
 	add_child(world)
 	if zone==FIELD_ZONE: world.items=world.field.items
 	position2=world.spawn
@@ -206,8 +208,7 @@ func _build(level: int, reset: bool) -> void:
 	if zone in [2,FIELD_ZONE]:
 		for i in 3:
 			if collected[i]: world.activate(i)
-	if zone==Salvage.ZONE: enemy=world.center(Vector2i(8,5))
-	if zone in [1,2,Salvage.ZONE]: world.pose_enemy(enemy,0,age,0)
+	if zone in [1,2]: world.pose_enemy(enemy,0,age,0)
 	_camera(0.0)
 
 func _enter(level: int, checkpoint: bool=true) -> void:
@@ -263,6 +264,7 @@ func _mode(m: int) -> void:
 	room_stamp.visible=playable and in_bedroom
 	salvage_stats.visible=playable and zone==Salvage.ZONE
 	scan_button.visible=controls.visible and zone==Salvage.ZONE
+	map_button.visible=scan_button.visible
 	for element in [future_filter,future_stamp,future_rec,future_exit,future_caption]:
 		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
@@ -278,7 +280,7 @@ func _mode(m: int) -> void:
 	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE,State.MODES,State.SALVAGE_END]
+	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE,State.MODES,State.SALVAGE_END,State.BLUEPRINT]
 	signal_label.visible=state==State.TITLE
 	archive_ui.mode(0 if state==State.TITLE else (1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1)))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -302,20 +304,22 @@ func _mode(m: int) -> void:
 		State.INTRO,State.TRANSIT,State.LIFT:
 			shade.color=Color(0,0,0,0)
 		State.MODES:
-			_text("OTHER MODES   /   01",23,GOLD)
-			_text("TREASURE HUNT",87,PAPER,HEAD)
-			_text("SALVAGE SHIFT   /   SOLO",28,GOLD,HEAD)
-			_text("Find caches. Deposit 320 credits. Take the lift before the clock runs out.",26,PAPER)
-			_text(("Tap SCAN to locate a cache. " if display_touch else "Press Q to scan. ")+"You can carry three items. Running attracts the Watcher.",21,PAPER)
+			_text("OTHER MODES   /   SOLO",23,GOLD)
+			_text("TREASURE HUNT",81,PAPER,HEAD)
+			_text("Choose a map. Open chests, collect loot, bank 320 CR and take the lift.",26,PAPER)
+			_text("NO CREATURES   /   02:45   /   3 BAG SLOTS",23,GOLD)
+			for i in Salvage.MAPS.size():
+				_map_choice(i)
 			_text("BEST EXTRACTION   /   %03d CR"%salvage_best,21,GOLD)
-			_button("START HUNT",_start_salvage,true)
 			_button("MAIN MENU",_title)
+		State.BLUEPRINT: _draw_blueprint()
 		State.SALVAGE_END:
 			_text("SALVAGE SHIFT   /   FIELD REPORT",23,GOLD)
 			_text("EXTRACTION COMPLETE" if salvage.won else "SHIFT LOST",72,PAPER,HEAD)
 			_text(salvage_result,26,PAPER)
 			_text("DEPOSITED  %03d CR    /    BEST  %03d CR"%[salvage.bank,salvage_best],23,GOLD)
 			_button("HUNT AGAIN",_start_salvage,true)
+			_button("CHANGE MAP",func():_mode(State.MODES))
 			_button("MAIN MENU",_title)
 		State.PAUSE:
 			if zone==Salvage.ZONE:
@@ -323,6 +327,7 @@ func _mode(m: int) -> void:
 				_text("HUNT PAUSED",67,PAPER,HEAD)
 				_button("RESUME HUNT",func():_mode(State.PLAY),true)
 				_button("RESTART HUNT",_start_salvage)
+				_button("CHANGE MAP",func():_mode(State.MODES))
 				_button("MAIN MENU",_title)
 				return
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
@@ -480,6 +485,7 @@ func _interface() -> void:
 	light_button=_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
 	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
 	scan_button=_touch_button("SCAN",Vector2(1,1),Rect2(-284,-206,110,65),_scan_salvage)
+	map_button=_touch_button("MAP",Vector2(1,0),Rect2(-112,91,83,56),_open_blueprint)
 	salvage_stats=_label_at(hud,Vector2(1,0),Rect2(-460,25,340,55),25,PAPER)
 	salvage_stats.add_theme_stylebox_override("normal",_panel(Color(.035,.055,.057,.94),Color("8d9f95"),6))
 	future_filter=ColorRect.new();_fill(future_filter,ui)
@@ -553,14 +559,18 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode==KEY_ESCAPE:
 			match state:
 				State.PLAY: _mode(State.PAUSE)
-				State.PAUSE,State.READING: _mode(State.PLAY)
+				State.PAUSE,State.READING,State.BLUEPRINT: _mode(State.PLAY)
 				State.ARCHIVE: _mode(archive_from)
 				State.LIFT: _finish_chapter()
 				State.INTRO: _finish_intro()
 				State.FUTURE: _stop_future()
 				State.MODES,State.SALVAGE_END: _title()
 			return
+		if event.physical_keycode==KEY_M and state==State.BLUEPRINT:
+			_mode(State.PLAY)
+			return
 		if state==State.PLAY:
+			if event.physical_keycode==KEY_M: _open_blueprint()
 			if event.physical_keycode==KEY_E: _interact()
 			if event.physical_keycode==KEY_F: _toggle_light()
 			if event.physical_keycode==KEY_Q: _scan_salvage()
@@ -675,7 +685,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 			sound.cue(4)
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
-	if zone==Salvage.ZONE: _salvage_tick(dt,running and moved>.002)
+	if zone==Salvage.ZONE: _salvage_tick(dt)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -1016,55 +1026,68 @@ func _end_field() -> void:
 	sound.cue(5)
 	_mode(State.END)
 
+func _map_choice(id: int) -> void:
+	var data: Dictionary=Salvage.MAPS[id]
+	var b:=_btn("%02d   /   %s     ·     %s"%[id+1,data.name,data.tag],Vector2(738,64),false)
+	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	b.add_theme_color_override("font_color",Color(data.tone))
+	core.add_child(b)
+	b.pressed.connect(func():salvage_map_id=id;_start_salvage())
+
 func _start_salvage() -> void:
 	salvage=Salvage.new()
 	_build(Salvage.ZONE,true)
-	grace=8.
 	sound.ambient(3)
 	_mode(State.PLAY)
-	_note("SALVAGE SHIFT  /  Bring caches back here. Deposit 320 CR to unlock this lift.",5.5)
+	_note("SALVAGE SHIFT  /  Open a chest, then take its treasure. Deposit 320 CR to unlock the lift.",5.5)
 
 func _scan_salvage() -> void:
 	if state!=State.PLAY or zone!=Salvage.ZONE: return
 	if not salvage.pulse(): return
 	sound.cue(3)
 
-func _salvage_tick(dt: float,loud: bool) -> void:
+func _salvage_tick(dt: float) -> void:
 	salvage.tick(dt)
 	if salvage.left<=0.:
 		_finish_salvage(false,"Time ran out before you reached the lift.")
 		return
-	# The Watcher can hear sprinting through walls, but must see walkers.
-	var gap:=enemy.distance_to(position2)
-	var seen:=gap<(8.2 if torch_on else 4.9) and world.clear_line(enemy,position2)
-	if seen or (loud and gap<10.): enemy_alarm=3.4
-	else: enemy_alarm=maxf(0.,enemy_alarm-dt)
-	var patrol: Array[Vector2i]=[Vector2i(8,5),Vector2i(6,3),Vector2i(10,1),Vector2i(10,5),Vector2i(8,7),Vector2i(4,5)]
-	var hunting:=enemy_alarm>0.
-	var goal:=world.cell(position2) if hunting else patrol[patrol_at]
-	if not hunting and enemy.distance_to(world.center(goal))<.60:
-		patrol_at=(patrol_at+1)%patrol.size()
-		goal=patrol[patrol_at]
-	enemy_tick-=dt
-	if not enemy_nodes.is_empty() and enemy.distance_to(world.center(enemy_nodes[0]))<.51: enemy_nodes.pop_front()
-	if enemy_tick<=0.:
-		enemy_tick=.33
-		enemy_nodes=world.route(world.cell(enemy),goal)
-	var target:=world.center(enemy_nodes[0] if not enemy_nodes.is_empty() else goal)
-	if hunting and (seen or world.cell(enemy)==goal): target=position2
-	var offset:=target-enemy
-	if offset.length()>.09:
-		enemy=world.slide(enemy,offset.limit_length(dt*(3.78 if hunting else 1.68)),.17)
-		world.pose_enemy(enemy,atan2(-offset.x,-offset.y),age,.90 if hunting else .42)
-	if grace<=0. and hunting and enemy.distance_to(position2)<.88 and world.clear_line(enemy,position2):
-		_finish_salvage(false,"The Watcher found you. Unextracted loot was lost.")
+	for item in world.items:
+		if item.kind=="loot" and item.node.opening and not item.taken:
+			item.node.animate(dt,age)
+
+func _open_blueprint() -> void:
+	if state==State.PLAY and zone==Salvage.ZONE: _mode(State.BLUEPRINT)
+
+func _draw_blueprint() -> void:
+	var map_data: Dictionary=Salvage.MAPS[salvage_map_id]
+	_text("SALVAGE SHIFT   /   MAP   /   CLOCK PAUSED",21,GOLD)
+	_text(map_data.name,57,PAPER,HEAD)
+	var board:=Salvage.Blueprint.new()
+	board.custom_minimum_size=Vector2(665,390)
+	board.layout=world.map
+	board.player=position2/World.CELL
+	board.heading=yaw
+	board.unlocked=salvage.ready_to_leave()
+	for item in world.items:
+		if item.kind=="deposit": board.dock=item.at/World.CELL
+		if item.kind=="extract": board.exit=item.at/World.CELL
+		if item.kind=="loot" and salvage.scan>0. and not item.taken and position2.distance_to(item.at)<18.: board.pings.append(item.at/World.CELL)
+	core.add_child(board)
+	_text("WHITE: YOU    /    GOLD: DEPOSIT    /    PINK OR GREEN: LIFT    /    BLUE: SCAN",19,PAPER)
+	_button("BACK TO HUNT",func():_mode(State.PLAY),true)
 
 func _salvage_use(item: Dictionary) -> void:
 	match item.kind:
 		"loot":
-			if salvage.collect(item.value):
+			if not item.node.opening:
+				item.node.opening=true
+				sound.cue(12)
+				_note("%s  /  LATCH OPENING"%item.chest,1.4)
+			elif item.node.open_fraction<1.: return
+			elif salvage.collect(item.value):
 				item.taken=true
-				item.node.hide()
+				item.node.emptied=true
+				item.node.treasure.hide()
 				sound.cue(5)
 				_note("%s  /  +%d CR TO BAG"%[item.name,item.value],2.6)
 			else:
@@ -1075,7 +1098,7 @@ func _salvage_use(item: Dictionary) -> void:
 			if salvage.ready_to_leave(): world.arm_salvage_exit()
 			if amount>0:
 				sound.cue(7)
-				_note("LIFT UNLOCKED  /  Extract when ready, or risk another cache." if salvage.ready_to_leave() else "DEPOSITED  /  +%d CR"%amount,4.)
+				_note("LIFT UNLOCKED  /  Extract now, or open more chests if there is time." if salvage.ready_to_leave() else "DEPOSITED  /  +%d CR"%amount,4.)
 			else: _note("DEPOSIT DOCK  /  Your bag is empty.",2.6)
 		"extract":
 			if salvage.ready_to_leave(): _finish_salvage(true,"You took the lift with your recovered credits.")
@@ -1094,7 +1117,7 @@ func _finish_salvage(win: bool,reason: String) -> void:
 	_mode(State.SALVAGE_END)
 
 func _refresh_salvage() -> void:
-	chapter.text="SALVAGE SHIFT  /  SOLO"
+	chapter.text=Salvage.MAPS[salvage_map_id].name+"   /   SOLO"
 	objective.text="FIND CACHES  /  BANK 320 CR" if not salvage.ready_to_leave() else "LIFT READY  /  EXTRACT"
 	salvage_stats.text="%s   |   BANK %03d   |   BAG %d/3"%[salvage.clock_text(),salvage.bank,salvage.slots]
 	salvage_stats.add_theme_color_override("font_color",Color("ffae8a") if salvage.left<25. else PAPER)
@@ -1103,13 +1126,16 @@ func _refresh_salvage() -> void:
 	var prompt:=""
 	if not item.is_empty():
 		match item.kind:
-			"loot": prompt="%s  /  %d CR"%[item.name,item.value]
+			"loot":
+				if not item.node.opening: prompt="OPEN  /  "+item.chest
+				elif item.node.open_fraction<1.: prompt="OPENING..."
+				else: prompt="%s  /  %d CR"%[item.name,item.value]
 			"deposit": prompt="DEPOSIT  /  %d CR"%salvage.bag
 			"extract": prompt="TAKE LIFT" if salvage.ready_to_leave() else "CHECK LIFT"
 	var cue:=_salvage_scan_text()
-	callout.text="E  /  "+prompt if not prompt.is_empty() else (cue if not cue.is_empty() else "Q  /  SCAN")
+	callout.text="E  /  "+prompt if not prompt.is_empty() else (cue if not cue.is_empty() else "Q  /  SCAN    M  /  MAP")
 	use_button.visible=display_touch and not prompt.is_empty()
-	use_button.text="USE"
+	use_button.text=("OPEN" if not item.node.opening else ("TAKE" if item.node.open_fraction>=1. else "WAIT")) if item.get("kind","")=="loot" else "USE"
 	action_plate.text=prompt if use_button.visible else cue
 	action_plate.visible=display_touch and not action_plate.text.is_empty()
 	run_button.text="RUN ON" if sprint_touch else "RUN"

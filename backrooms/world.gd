@@ -56,11 +56,13 @@ var switches: Array[Node3D]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
 var zero_event: Blackout
+var salvage_map:=0
 var salvage_exit_light: MeshInstance3D
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int) -> void:
+func _init(level: int, hunt_map: int=0) -> void:
 	zone=level
+	salvage_map=clampi(hunt_map,0,Salvage.MAPS.size()-1)
 	if zone==94:
 		field=Field.new();add_child(field)
 		spawn=Vector2(0,-.78)
@@ -90,7 +92,7 @@ func _palette() -> void:
 	}
 	var index:=2 if zone==Salvage.ZONE else zone
 	var col: Array=sets[index]
-	if zone==Salvage.ZONE: col=["646e67","4a5653","858982","68756d","62736b","324744","a88758","d0fff4","31514f"]
+	if zone==Salvage.ZONE: col=Salvage.MAPS[salvage_map].palette
 	for i in 9:
 		var m := ShaderMaterial.new()
 		m.shader=SURFACE
@@ -306,36 +308,37 @@ func _grid(layout: Array) -> void:
 		_entity()
 
 func _salvage() -> void:
-	_grid(Salvage.MAP)
+	var level: Dictionary=Salvage.MAPS[salvage_map]
+	_grid(level.layout)
 	var rand:=RandomNumberGenerator.new()
 	rand.randomize()
-	for entry in [[Vector2i(1,1),"01  /  RETURN BAY"],[Vector2i(1,3),"02  /  STORAGE"],[Vector2i(5,3),"03  /  SERVICE"],[Vector2i(9,1),"04  /  RECORDS"],[Vector2i(8,7),"05  /  ISOLATION"]]:
+	var index:=1
+	var tone:=Color(level.tone)
+	for entry in level.signs:
 		var v:=center(entry[0])
-		_label(Vector3(v.x,2.56,v.y+2.73),entry[1],1.62,.25,PI,"caf0dc","24413f")
-		_light(Vector3(v.x,2.96,v.y),Color("87d5cc"),1.35,8.6)
-	for c in [Vector2i(3,3),Vector2i(10,3),Vector2i(5,5),Vector2i(9,5)]:
-		var b:=center(c)
-		for index in 3:
-			_box(Vector3(b.x+index*.49-1.8,.024,b.y+1.65),Vector3(.31,.017,1.1),6)
-		_light(Vector3(b.x,2.73,b.y),Color("e5b17b"),.96,7.2)
-	var sites:=Salvage.CACHE_CELLS.duplicate()
+		_label(Vector3(v.x,2.56,v.y+2.73),"%02d  /  %s"%[index,entry[1]],1.62,.25,PI,level.tone,"273337")
+		_light(Vector3(v.x,2.96,v.y),tone,1.38,8.9)
+		index+=1
+		# Station pipes and Archive rack facades appear in different places without blocking routes.
+		if salvage_map==1:
+			for z in [-1.5,0.,1.5]:
+				_box(Vector3(v.x-2.6,1.5,v.y+z),Vector3(.23,2.88,.21),6)
+				_box(Vector3(v.x-2.6,1.20,v.y+z),Vector3(.41,.22,.33),8)
+		elif salvage_map==2 and index>2:
+			for y in [.38,.82,1.24,1.69]:
+				_box(Vector3(v.x+2.57,y,v.y),Vector3(.37,.074,2.78),8)
+				for z in [-.70,-.28,.22,.73]:
+					_box(Vector3(v.x+2.56,y+.17,v.y+z),Vector3(.28,.29,.28),5 if (int(y*5.0)+int(z*10.0))%3 else 6)
+	var sites: Array=level.sites.duplicate()
 	for i in range(sites.size()-1,0,-1):
 		var swap:=rand.randi_range(0,i)
 		var hold: Vector2i=sites[i];sites[i]=sites[swap];sites[swap]=hold
 	for i in Salvage.LOOT.size():
 		var at:=center(sites[i])+Vector2(1.55,-.82)
-		var box:=Node3D.new();box.position=Vector3(at.x,.0,at.y);add_child(box)
-		prop(box,Vector3(0,.31,0),Vector3(.74,.62,.44),8)
-		prop(box,Vector3(0,.645,0),Vector3(.79,.10,.47),10)
-		prop(box,Vector3(0,.49,.232),Vector3(.16,.086,.018),13)
-		prop(box,Vector3(.21,.703,0),Vector3(.13,.016,.089),13 if i<4 else 12)
-		prop(box,Vector3(-.12,.703,0),Vector3(.32,.014,.105),6)
-		var code:=Label3D.new();code.font=TYPE;code.font_size=30;code.pixel_size=.003
-		code.text="%02d  /  RECLAIM"% (i+1);code.outline_size=0;code.modulate=Color("ebead4")
-		code.rotation.x=-PI/2;code.position=Vector3(-.10,.715,0);box.add_child(code)
-		for side in [-1.,1.]:
-			prop(box,Vector3(side*.282,.33,.229),Vector3(.052,.55,.021),6)
-		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"node":box,"taken":false})
+		var box:=Salvage.Chest.new();box.position=Vector3(at.x,0.,at.y);add_child(box)
+		var tier: int=Salvage.LOOT[i][2]
+		box.setup(tier,i,TYPE)
+		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"chest":Salvage.CHESTS[tier].name,"tier":tier,"node":box,"taken":false})
 	var dock:=spawn+Vector2(2.,1.24)
 	_box(Vector3(dock.x,.43,dock.y),Vector3(.93,.86,.78),5,true)
 	_box(Vector3(dock.x,.92,dock.y),Vector3(1.06,.14,.90),8)
@@ -346,7 +349,6 @@ func _salvage() -> void:
 	_frame(gate,0.,"EXTRACT",false)
 	salvage_exit_light=prop(self,Vector3(gate.x,2.5,gate.y+.22),Vector3(.82,.095,.09),11)
 	items.append({"kind":"extract","at":gate})
-	_entity()
 
 func arm_salvage_exit() -> void:
 	if is_instance_valid(salvage_exit_light): salvage_exit_light.material_override=materials[12]

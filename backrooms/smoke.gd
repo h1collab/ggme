@@ -325,48 +325,68 @@ func _press_menu(label: String) -> bool:
 func _salvage_smoke() -> void:
 	game._title()
 	check(_press_menu("OTHER MODES") and game.state==Game.State.MODES,"Treasure Hunt has a separate title entry")
-	check(_press_menu("START HUNT") and game.zone==Salvage.ZONE,"The original stage select loads an independent Hunt map")
-	check(game.scan_button.visible and game.salvage_stats.visible,"Mobile shows scan, time, bank and inventory")
-	var scan:=InputEventScreenTouch.new();scan.index=12;scan.pressed=true
-	scan.position=game.scan_button.get_global_rect().get_center()
-	game._input(scan)
-	check(game.salvage.scan>0. and "CACHE" in game._salvage_scan_text(),"Touch scan yields a cache distance and direction")
-	for i in 250: game._play_tick(Vector2.ZERO,false,1./60.)
-	check(game.salvage.scan==0. and game.salvage.cooldown>0.,"Scan expires before its cooldown")
-	var loot: Array[Dictionary]=[]
-	var dock: Dictionary={}
-	var gate: Dictionary={}
-	for item in game.world.items:
-		match item.kind:
-			"loot":
-				loot.append(item)
-				check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Every randomized cache has a route")
-				check(game.world.walkable(item.at+Vector2(-.78,0.)),"Each cache can be approached")
-			"deposit": dock=item
-			"extract": gate=item
-	for x in range(60,121,2):
-		check(game.world.walkable(Vector2(x*.10,game.world.spawn.y)),"Return dock does not block the main aisle")
-	check(loot.size()==8 and not dock.is_empty() and not gate.is_empty(),"Eight loot caches, return dock and exit")
-	_hunt_touch(gate,Vector2(0,1),0.)
-	check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Exit denies extraction before enough loot")
-	for i in [3,4,6]: _hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
-	check(game.salvage.slots==3 and game.salvage.bank==0 and loot[3].taken and not loot[3].node.visible,"Pickups fill a separate bag and despawn their props")
-	_hunt_touch(loot[5],Vector2(-.78,0),-PI/2)
-	check(not loot[5].taken and "BAG FULL" in game.subtitle.text,"Fourth item must stay in the scene until unloading")
-	_hunt_touch(dock,Vector2(0,1),0.)
-	check(game.salvage.bank==502 and game.salvage.slots==0 and game.salvage.ready_to_leave(),"Dock converts carried loot into enough banked credits")
-	_hunt_touch(gate,Vector2(0,1),0.)
-	check(game.state==Game.State.SALVAGE_END and game.salvage.won and game.salvage_best==502,"Taking lift on quota wins and saves best")
+	for map_id in Salvage.MAPS.size():
+		var map_data: Dictionary=Salvage.MAPS[map_id]
+		check(_press_menu(map_data.name) and game.zone==Salvage.ZONE and game.world.salvage_map==map_id,"Each menu button loads its own map")
+		check(game.world.map==map_data.layout and game.world.hunter==null,"Hunt maps are distinct and have no creatures")
+		check(game.scan_button.visible and game.map_button.visible and game.salvage_stats.visible,"Mobile shows scan, map, time, bank and inventory")
+		var loot: Array[Dictionary]=[]
+		var dock: Dictionary={}
+		var gate: Dictionary={}
+		var tiers: Dictionary={}
+		for item in game.world.items:
+			match item.kind:
+				"loot":
+					loot.append(item)
+					tiers[item.tier]=true
+					check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Every randomized chest has a route")
+					check(game.world.walkable(item.at+Vector2(-.78,0.)),"Each chest can be approached")
+				"deposit": dock=item
+				"extract": gate=item
+		check(loot.size()==8 and tiers.size()==3 and not dock.is_empty() and not gate.is_empty(),"Eight chests of three types, plus dock and exit")
+		for cell in map_data.sites:
+			var p: Vector2=game.world.center(cell)
+			check(not game.world.route(game.world.cell(game.world.spawn),cell).is_empty() and game.world.walkable(p+Vector2(.77,-.82)),"Every potential spawn can be reached in all three layouts")
+		for x in range(60,121,2):
+			check(game.world.walkable(Vector2(x*.10,game.world.spawn.y)),"Return dock does not block the main aisle")
+		var scan:=InputEventScreenTouch.new();scan.index=12;scan.pressed=true
+		scan.position=game.scan_button.get_global_rect().get_center()
+		game._input(scan)
+		check(game.salvage.scan>0. and "CACHE" in game._salvage_scan_text(),"Touch scan yields a cache distance and direction")
+		var clock:=game.salvage.left
+		scan.position=game.map_button.get_global_rect().get_center()
+		game._input(scan)
+		var board: Salvage.Blueprint
+		for n in game.core.get_children():
+			if n is Salvage.Blueprint: board=n
+		check(game.state==Game.State.BLUEPRINT and board!=null and board.layout==map_data.layout and board.player==game.position2/World.CELL,"Touch opens correct map with player marker")
+		game._physics_process(2.)
+		check(game.salvage.left==clock,"Looking at the map pauses the clock")
+		check(_press_menu("BACK TO HUNT") and game.state==Game.State.PLAY,"Resume from the map")
+		_hunt_touch(gate,Vector2(0,1),0.)
+		check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Exit denies extraction before quota")
+		for i in [3,4,6,5]:
+			var chest: Salvage.Chest=loot[i].node
+			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
+			check(chest.opening and chest.open_fraction==0. and not loot[i].taken and not chest.treasure.visible,"First tap unlatches, does not pick up")
+			for frame in 31: game._play_tick(Vector2.ZERO,false,1./60.)
+			check(chest.lid.rotation.x<-1.7 and chest.treasure.visible,"Hinge opens and reveals the 3D loot")
+			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
+		check(game.salvage.slots==3 and game.salvage.bank==0 and loot[3].taken and loot[3].node.visible and not loot[3].node.treasure.visible,"Taking fills the bag and leaves an empty open chest")
+		check(not loot[5].taken and loot[5].node.treasure.visible and "BAG FULL" in game.subtitle.text,"Fourth item stays in the open chest when the bag is full")
+		_hunt_touch(dock,Vector2(0,1),0.)
+		check(game.salvage.bank==502 and game.salvage.slots==0 and game.salvage.ready_to_leave(),"Dock banks 502 credits and enables the lift")
+		_hunt_touch(gate,Vector2(0,1),0.)
+		check(game.state==Game.State.SALVAGE_END and game.salvage.won and game.salvage_best==502,"Each map can be cleared")
+		check(_press_menu("CHANGE MAP"),"Can select another map after extraction")
 	game._start_salvage()
-	check(game.salvage.bank==0 and game.salvage.slots==0 and game.salvage.left==Salvage.LIMIT,"Each retry starts a new round")
+	check(game.salvage.left==Salvage.LIMIT and game.salvage.bank==0 and game.salvage.slots==0,"Retry resets the round")
+	game.enemy=game.position2;game.grace=0.
+	game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.state==Game.State.PLAY,"No hidden pursuit or contact loss")
 	game.salvage.left=.01
 	game._play_tick(Vector2.ZERO,false,1./60.)
 	check(game.state==Game.State.SALVAGE_END and not game.salvage.won and game.salvage_best==502,"Time-out loses and leaves saved best alone")
-	game._start_salvage()
-	game.enemy=game.position2+Vector2(.3,0.)
-	game.grace=0.
-	game._play_tick(Vector2.ZERO,false,1./60.)
-	check(game.state==Game.State.SALVAGE_END and "Watcher" in game.salvage_result,"Watcher can end the round")
 	game._title()
 	game._load_save()
 	check(game.saved_stage==-1 and game.chapter_one_done and game.unlocked==15 and game.salvage_best==502,"Hunt best persists without taking over the campaign save")
