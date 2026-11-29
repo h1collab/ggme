@@ -8,3 +8,5 @@
 - 此分支的入口和 APK 都是恐怖版；赛车项目保留在 `neon-harbor-aftershift`。APK 包名独立，不会覆盖旧游戏。
 
 GitHub Actions 使用仓库现有 Sketchfab Secret 仅在构建时下载模型；游戏离线运行。素材作者见 [Credits](ferry/CREDITS.md)。本地编辑器可运行不含外部模型的预览，正式流水线要求全部模型都加载成功。
+
+本地若要使用正式墙地材质，先运行 `python3 tools/fetch_ferry_photomaps.py`，再打开 Godot。正式包强制验证墙地各自的原生 2K 色彩与法线图、1K 粗糙度图。

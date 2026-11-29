@@ -23,6 +23,8 @@ jobs:
           SKETCHFAB_TOKEN: ${{ secrets.SKETCHFAB_TOKEN }}
           SKETCHFAB_OAUTH_ACCESS_TOKEN: ${{ secrets.SKETCHFAB_OAUTH_ACCESS_TOKEN }}
         run: python3 tools/fetch_neon_sketchfab.py --last-ferry
+      - name: Download and verify photographic floor and wall maps
+        run: python3 tools/fetch_ferry_photomaps.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -71,9 +73,10 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y xvfb libgl1-mesa-dri
           set -o pipefail
-          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 150s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 1280x720 --rendering-method gl_compatibility --audio-driver Dummy -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 150s xvfb-run -a -s '-screen 0 1920x1080x24' godot --path . --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
           test -s /tmp/ferry-title.png
           test -s /tmp/ferry-terminal.png
+          test -s /tmp/ferry-material-closeup.png
           test -s /tmp/ferry-radio.png
           test -s /tmp/ferry-watchman.png
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/ferry-render.log
@@ -83,6 +86,7 @@ jobs:
           path: |
             /tmp/ferry-title.png
             /tmp/ferry-terminal.png
+            /tmp/ferry-material-closeup.png
             /tmp/ferry-radio.png
             /tmp/ferry-watchman.png
           if-no-files-found: error

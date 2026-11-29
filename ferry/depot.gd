@@ -24,6 +24,8 @@ var switch_light: OmniLight3D
 var cube: BoxMesh
 var batch := {}
 var signs := 0
+var photo_sets := 0
+var major_fixtures: Array[Rect2] = []
 
 func init_depot() -> void:
 	cube = BoxMesh.new()
@@ -34,7 +36,9 @@ func init_depot() -> void:
 	for flat in cells:
 		var c: Vector2i = flat
 		var p := pos(c)
-		box(p+Vector3.DOWN*0.18,Vector3(CELL+.02,.36,CELL+.02),"floor")
+		var flooring := "floor"
+		if c.x<=6 or (c.x>=12 and c.y<=5): flooring="service_floor"
+		box(p+Vector3.DOWN*0.18,Vector3(CELL,.36,CELL),flooring)
 		box(p+Vector3.UP*3.08,Vector3(CELL+.04,.20,CELL+.04),"ceiling")
 		for d: Vector2i in DIRS:
 			if not cells.has(c+d):
@@ -43,8 +47,12 @@ func init_depot() -> void:
 				var wide := d.x==0
 				var size := Vector3(CELL+.055,3.04,.18) if wide else Vector3(.18,3.04,CELL+.055)
 				box(l+Vector3.UP*1.49,size,"wall")
-				box(l+Vector3.UP*.16,size*Vector3(1,.087,1),"trim")
-				box(l+Vector3.UP*.73,size*Vector3(1,.023,1)+Vector3(.02,0,.02),"band")
+				var kick := Vector3(CELL+.035,.16,.08) if wide else Vector3(.08,.16,CELL+.035)
+				var facing := l-n*.104
+				box(facing+Vector3.UP*.081,kick,"trim")
+				if c.x>=7 and c.x<=11 or (c.x>=12 and c.y>=8):
+					box(facing+Vector3.UP*.524,Vector3(kick.x*1.0,.86,kick.z*1.0),"dado")
+					box(facing+Vector3.UP*.974,kick*Vector3(1,.31,1)+Vector3(.016,0,.016),"pipe")
 	var ceiling_pipes := CylinderMesh.new()
 	ceiling_pipes.top_radius = .063
 	ceiling_pipes.bottom_radius = .063
@@ -102,16 +110,24 @@ func init_depot() -> void:
 	_flush()
 
 func _carve() -> void:
-	_rect(8,1,10,14)
-	_rect(2,8,6,12)
-	_rect(12,8,16,13)
-	_rect(2,2,6,5)
-	_rect(12,2,16,5)
+	_rect(8,1,10,14)         # Main spine and pier.
+	_rect(7,12,11,14)        # Wider entry concourse with a real waiting area.
+	_rect(2,8,6,12)          # Freight hall with a masonry island.
+	_rect(12,8,16,13)        # Ticket hall and returning queue lane.
+	_rect(2,2,6,5)           # Pump room.
+	_rect(12,2,16,5)         # Radio and isolated control annex.
 	_rect(4,5,14,5)
 	_rect(4,10,14,11)
 	_rect(6,5,6,10)
 	_rect(12,5,12,10)
 	_rect(9,12,12,13)
+	for solid in [Vector2i(4,9),Vector2i(4,10),Vector2i(4,11),Vector2i(15,10),Vector2i(15,11),Vector2i(5,3),Vector2i(15,3)]:
+		cells.erase(solid)
+	# Stop the long side corridors reading as uninterrupted tunnels.
+	cells.erase(Vector2i(6,7))
+	_rect(5,6,5,8)
+	cells.erase(Vector2i(12,7))
+	_rect(13,6,13,8)
 
 func _rect(x0:int,z0:int,x1:int,z1:int) -> void:
 	for x in range(x0,x1+1):
@@ -126,6 +142,9 @@ func cell(at: Vector3) -> Vector2i:
 func walkable(at: Vector3, r: float = .23) -> bool:
 	for off in [Vector3.ZERO,Vector3(r,0,0),Vector3(-r,0,0),Vector3(0,0,r),Vector3(0,0,-r)]:
 		if not cells.has(cell(at+off)): return false
+	var point := Vector2(at.x,at.z)
+	for bounds in major_fixtures:
+		if bounds.grow(r).has_point(point): return false
 	return true
 
 func visible_from(a: Vector3,b: Vector3) -> bool:
@@ -189,7 +208,7 @@ func _materials() -> void:
 		s.set_shader_parameter("worn",p[3])
 		s.set_shader_parameter("tiled",p[0]=="floor" or p[0]=="wall")
 		materials[p[0]] = s
-	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0],["hazard","#ab8348",0.0],["window","#233c40",.17],["stone","#54534b",0.0],["brass","#7d694c",0.0],["rubber","#1d2324",0.0],["socket","#1d3433",0.0]]:
+	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0],["hazard","#ab8348",0.0],["window","#233c40",.17],["stone","#54534b",0.0],["brass","#7d694c",0.0],["rubber","#1d2324",0.0],["socket","#1d3433",0.0],["seat","#405354",0.0],["steel","#546261",0.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(row[1])
 		m.roughness = .68
@@ -199,10 +218,44 @@ func _materials() -> void:
 			m.emission = m.albedo_color
 			m.emission_energy_multiplier = row[2]
 		materials[row[0]]=m
+	materials["dado"]=materials["trim"]
+	materials["service_floor"]=materials["floor"]
+	var ceramic := _photo_asset("worn_tile_floor")
+	var concrete := _photo_asset("concrete_wall_003")
+	_photo_surface("floor",ceramic,Color("#e5e7da"),2.0,0,Vector2(.16,.03))
+	_photo_surface("service_floor",ceramic,Color("#c7c2ac"),2.0,0,Vector2(.16,.03))
+	_photo_surface("wall",concrete,Color("#b6b4a4"),3.0,1,Vector2(.12,1.14))
+	_photo_surface("dado",ceramic,Color("#7faaa3"),1.12,2,Vector2(.18,.07))
+
+func _photo_asset(stem: String) -> Array[Texture2D]:
+	var result: Array[Texture2D] = []
+	for kind in ["diff_2k","nor_gl_2k","rough_1k"]:
+		var filename: String = "res://ferry/photomaps/"+stem+"_"+kind+".jpg"
+		if not ResourceLoader.exists(filename,"Texture2D"): return []
+		var tex := load(filename) as Texture2D
+		if tex == null or tex.get_width() != (1024 if kind=="rough_1k" else 2048): return []
+		result.append(tex)
+	photo_sets+=1
+	return result
+
+func _photo_surface(key: String, maps: Array[Texture2D], tone: Color, repeat_span: float, variant: int, uv_offset: Vector2) -> void:
+	if maps.is_empty(): return
+	var mat := ShaderMaterial.new()
+	mat.shader=preload("res://ferry/photo_surface.gdshader")
+	mat.set_shader_parameter("photograph",maps[0])
+	mat.set_shader_parameter("relief",maps[1])
+	mat.set_shader_parameter("roughness_map",maps[2])
+	mat.set_shader_parameter("tint",tone)
+	mat.set_shader_parameter("span",repeat_span)
+	mat.set_shader_parameter("finish",variant)
+	mat.set_shader_parameter("offset",uv_offset)
+	materials[key]=mat
 
 func box(at: Vector3,size: Vector3,key: String) -> void:
-	if not batch.has(key): batch[key] = []
-	batch[key].append(Transform3D(Basis.IDENTITY.scaled(size),at))
+	var sector := Vector2i(floori(at.x/(CELL*6)),floori(at.z/(CELL*6)))
+	var bucket := [key,sector]
+	if not batch.has(bucket): batch[bucket] = []
+	batch[bucket].append(Transform3D(Basis.IDENTITY.scaled(size),at))
 
 func _flush() -> void:
 	for key in batch:
@@ -213,7 +266,7 @@ func _flush() -> void:
 		for i in mm.instance_count: mm.set_instance_transform(i,batch[key][i])
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
-		n.material_override = materials[key]
+		n.material_override = materials[key[0]]
 		add_child(n)
 
 func mesh(m: Mesh,at: Vector3,key: String,angles: Vector3=Vector3.ZERO,parent: Node3D=null) -> MeshInstance3D:
@@ -312,7 +365,11 @@ func _glass(at: Vector3,yaw: float) -> void:
 		mesh(_part(Vector3(2.24,.061,.10)),Vector3(0,y,.083),"pipe",Vector3.ZERO,root)
 	mesh(_part(Vector3(2.36,.09,.28)),Vector3(0,1.245,.103),"stone",Vector3.ZERO,root)
 
+func _solid_fixture(at: Vector3, size: Vector2) -> void:
+	major_fixtures.append(Rect2(Vector2(at.x,at.z)-size*.5,size))
+
 func _barrier(at: Vector3) -> void:
+	_solid_fixture(at,Vector2(3.75,.10))
 	for sx in [-1.82,1.82]:
 		box(at+Vector3(sx,.70,0),Vector3(.08,1.40,.10),"pipe")
 		box(at+Vector3(sx,.035,0),Vector3(.29,.07,.24),"trim")
@@ -326,12 +383,32 @@ func _bench(origin:Vector3,yaw:float=0.0) -> void:
 	root.position=origin
 	root.rotation.y=yaw
 	add_child(root)
-	for row in [[Vector3(0,.51,0),Vector3(2.05,.09,.56),"pipe"],[Vector3(0,.87,-.23),Vector3(2.05,.44,.12),"pipe"],[Vector3(-.79,.26,0),Vector3(.08,.52,.48),"trim"],[Vector3(.79,.26,0),Vector3(.08,.52,.48),"trim"]]:
-		var shape:=BoxMesh.new()
-		shape.size=row[1]
-		mesh(shape,row[0],row[2],Vector3.ZERO,root)
+	var rail := _part(Vector3(2.09,.085,.093))
+	mesh(rail,Vector3(0,.42,-.02),"steel",Vector3.ZERO,root)
+	mesh(rail,Vector3(0,.64,-.245),"trim",Vector3.ZERO,root)
+	var pad := _part(Vector3(.604,.074,.54))
+	var back := _part(Vector3(.594,.334,.064))
+	var shell := _part(Vector3(.625,.345,.065))
+	var lip := _part(Vector3(.628,.050,.063))
+	for x in [-.68,0.0,.68]:
+		mesh(pad,Vector3(x,.49,.013),"seat",Vector3(.032,0,0),root)
+		mesh(lip,Vector3(x,.472,.276),"steel",Vector3.ZERO,root)
+		mesh(shell,Vector3(x,.756,-.243),"steel",Vector3(-.16,0,0),root)
+		mesh(back,Vector3(x,.754,-.202),"seat",Vector3(-.16,0,0),root)
+		for y in [.70,.77,.84]:
+			mesh(_part(Vector3(.46,.021,.008)),Vector3(x,y,-.165-(y-.754)*.16),"pipe",Vector3(-.16,0,0),root)
+	var leg := _part(Vector3(.069,.408,.102))
+	for x in [-.76,.76]:
+		mesh(leg,Vector3(x,.212,.07),"steel",Vector3(-.19,0,0),root)
+		mesh(_part(Vector3(.164,.04,.47)),Vector3(x,.026,.045),"trim",Vector3.ZERO,root)
+	for x in [-1.015,1.015]:
+		mesh(_part(Vector3(.042,.263,.05)),Vector3(x,.62,-.135),"steel",Vector3(-.19,0,0),root)
+		mesh(_part(Vector3(.053,.052,.39)),Vector3(x,.742,.014),"trim",Vector3.ZERO,root)
+	var extent := Vector2(.60,2.09) if absf(sin(yaw))>.5 else Vector2(2.09,.60)
+	_solid_fixture(origin,extent)
 
 func _bollard(p: Vector3) -> void:
+	_solid_fixture(p,Vector2(.14,.14))
 	box(p+Vector3.UP*.025,Vector3(.29,.05,.29),"trim")
 	var steel := CylinderMesh.new()
 	steel.top_radius=.062
@@ -366,8 +443,8 @@ func _service_units(p: Vector3) -> void:
 		box(p+Vector3(x,.47,.036),Vector3(.041,.76,.059),"pipe")
 
 func _dress_terminal() -> void:
-	_glass(pos(Vector2i(8,13))+Vector3(-1.174,0,0),PI*.5)
-	_shutter(pos(Vector2i(10,13))+Vector3(1.174,0,0),-PI*.5,10)
+	_glass(pos(Vector2i(7,13))+Vector3(-1.174,0,0),PI*.5)
+	_shutter(pos(Vector2i(11,14))+Vector3(1.174,0,-.36),-PI*.5,10)
 	_shutter(pos(Vector2i(16,12))+Vector3(1.174,0,0),-PI*.5,10)
 	_glass(pos(Vector2i(13,2))+Vector3(0,0,-1.174),0)
 	_glass(pos(Vector2i(10,7))+Vector3(1.174,0,0),-PI*.5)
@@ -378,7 +455,7 @@ func _dress_terminal() -> void:
 		_bollard(pos(Vector2i(9,13))+Vector3(i*1.73,0,-.62))
 		_bollard(pos(Vector2i(9,10))+Vector3(i*1.72,0,-.64))
 	var span := pos(Vector2i(9,13))
-	for x in [-3.55,3.55]:
+	for x in [-6.12,6.12]:
 		box(span+Vector3(x,1.16,-.40),Vector3(.15,2.32,.34),"pipe")
 		box(span+Vector3(x,2.34,-.40),Vector3(.24,.13,.38),"trim")
 		box(span+Vector3(x,.57,-.52),Vector3(.21,.09,.57),"rubber")
@@ -387,7 +464,7 @@ func _dress_terminal() -> void:
 		box(ceiling+Vector3(0,2.975,.43),Vector3(7.46,.13,.21),"pipe")
 		box(ceiling+Vector3(-2.53,2.87,.43),Vector3(.87,.14,.34),"trim")
 		box(ceiling+Vector3(2.53,2.87,.43),Vector3(.87,.14,.34),"trim")
-	plate(14,pos(Vector2i(8,14))+Vector3(-1.175,1.71,-.43),1.12,PI*.5)
+	plate(14,pos(Vector2i(7,14))+Vector3(-1.175,1.71,-.43),1.12,PI*.5)
 	plate(12,pos(RADIO)+Vector3(.49,.67,-.012),.53)
 	for z in range(2,15):
 		var f := pos(Vector2i(9,z))
@@ -396,11 +473,20 @@ func _dress_terminal() -> void:
 		for k in range(-4,5):
 			box(f+Vector3(k*.27,.011,-.74),Vector3(.17,.018,.055),"trim")
 	# Title-screen dressing is all in the same playable terminal.
-	var booth := pos(Vector2i(10,12))
-	_barrier(booth+Vector3(.82,0,-.93))
+	var booth := pos(Vector2i(11,13))
+	_barrier(booth+Vector3(.30,0,-.89))
+	_bench(pos(Vector2i(7,12))+Vector3(-.72,0,.22),PI*.5*-1)
+	_bench(pos(Vector2i(8,14))+Vector3(.12,0,.93),PI)
+	_glass(pos(Vector2i(7,12))+Vector3(-1.174,0,0),PI*.5)
+	plate(4,booth+Vector3(.03,1.88,1.11),1.13)
+	box(booth+Vector3(.03,1.38,.96),Vector3(1.76,1.79,.22),"dado")
+	box(booth+Vector3(.03,.94,1.07),Vector3(1.88,.106,.38),"stone")
+	_solid_fixture(booth+Vector3(.03,0,.98),Vector2(1.88,.40))
+	light(booth+Vector3(-.18,2.33,.45),Color("#cf9a60"),1.14,6.4)
+	light(pos(Vector2i(7,13))+Vector3(.46,2.42,-.19),Color("#76a4b1"),.81,6.2)
 	light(pos(Vector2i(9,13))+Vector3(1.7,2.23,-.65),Color("#62aebb"),1.45,8.0)
 	light(pos(Vector2i(10,12))+Vector3(-.5,1.95,-.68),Color("#e98e53"),1.20,6.1)
-	for st in [Vector2i(8,13),Vector2i(10,13),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:
+	for st in [Vector2i(7,13),Vector2i(11,14),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:
 		var p := pos(st)
 		var side:= -1.0 if st.x<=8 else 1.0
 		_bench(p+Vector3(side*.87,0,.2),PI*.5*side)

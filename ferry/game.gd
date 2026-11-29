@@ -102,6 +102,14 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-terminal.png")
+	player_pos=depot.pos(Vector2i(7,14))+Vector3(.73,0,-.28)
+	yaw=1.04
+	pitch=-.37
+	_camera(1.0)
+	_set_hud()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-material-closeup.png")
 	player_pos=depot.pos(Vector2i(13,4))+Vector3(-.55,0,.26)
 	yaw=-.22
 	pitch=-.08

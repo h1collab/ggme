@@ -8,3 +8,6 @@ __pycache__/
 # Poly Haven maps downloaded and checksum-verified on build.
 harbor/environment/sunset.hdr*
 harbor/environment/forest_floor.jpg*
+
+# Verified download-only photographic maps for Last Ferry.
+ferry/photomaps/*.jpg

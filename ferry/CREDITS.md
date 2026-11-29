@@ -6,4 +6,7 @@
 - [Low-poly Man](https://sketchfab.com/3d-models/low-poly-man-7b93db2d46d847f191cf5e841b322856), razvansavescu, CC BY 4.0. Re-shaded into the watchman's silhouette; walk animation reused.
 - [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel, CC0. Albedo, roughness and normal map downsampled for terminal wall, floor and pipe materials. The terminal signage atlas is an original aged artwork baked by `tools/bake_ferry_signs.py`; sign brackets, shutters, booths and gate panel are original modeled geometry.
 
+- [Worn Tile Floor](https://polyhaven.com/a/worn_tile_floor), Dimitrios Savva, CC0. Original-size 2K diffuse and OpenGL normal, 1K roughness. Used for the ceramic flooring and low concourse wall tile.
+- [Concrete Wall 003](https://polyhaven.com/a/concrete_wall_003), Dimitrios Savva (photography) and Rico Cilliers (processing), CC0. Original-size 2K diffuse and OpenGL normal, 1K roughness. Used for weathered upper walls.
+
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.

@@ -21,6 +21,8 @@ pointing/emulate_mouse_from_touch=true
 
 [rendering]
 textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=true
+scaling_3d/scale=1.0
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.gl_compatibility="gl_compatibility"

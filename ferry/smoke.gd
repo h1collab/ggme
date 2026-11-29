@@ -18,6 +18,20 @@ func _run()->void:
 	check("ENTER THE TERMINAL" in enter.text,"main menu exposes a button")
 
 	check(ProjectSettings.get_setting("display/window/handheld/orientation")==DisplayServer.SCREEN_SENSOR_LANDSCAPE,"Android sensor landscape")
+	var foyer: Vector3 = g.depot.pos(Vector2i(7,13))
+	var partition: Vector3 = g.depot.pos(Vector2i(4,10))
+	check(g.depot.walkable(foyer),"wider passenger waiting area is playable")
+	check(not g.depot.walkable(partition),"the freight partition blocks movement")
+	var queue: Vector3 = g.depot.pos(Vector2i(11,13))+Vector3(.30,0,-.89)
+	check(not g._free_step(queue),"concourse queue railing blocks player movement")
+	check(g._free_step(queue+Vector3(-2.46,0,0)),"the player can step around the queue railing")
+	check(not g.depot.visible_from(g.depot.pos(Vector2i(3,10)),g.depot.pos(Vector2i(5,10))),"freight partition breaks Watchman line of sight")
+	if "--require-photomaps" in OS.get_cmdline_user_args() or "--require-real" in OS.get_cmdline_user_args():
+		check(g.depot.photo_sets==2,"both photographic PBR sets loaded at locked source sizes")
+		if g.depot.photo_sets==2:
+			var floor_tex: Texture2D=g.depot.materials["floor"].get_shader_parameter("photograph")
+			var wall_tex: Texture2D=g.depot.materials["wall"].get_shader_parameter("photograph")
+			check(floor_tex!=wall_tex and floor_tex.get_width()==2048 and wall_tex.get_width()==2048,"floor and wall use distinct native 2K photographs")
 	if "--require-real" in OS.get_cmdline_user_args():
 		for id in ["radio","crate","container","walker"]:
 			check(int(g.depot.used.get(id,0))>0,"licensed Sketchfab asset is instanced: "+id)
