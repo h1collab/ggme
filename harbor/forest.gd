@@ -26,7 +26,7 @@ func build(city: Node3D, kit: RefCounted) -> void:
 		for key in placements[slot]:
 			var chunk: Array = placements[slot][key]
 			actual_counts[slot] += chunk.size()
-			var shadow := absi(key.x)<3 and absi(key.y)<3
+			var shadow := false # Leaf cards remain visible without shadow-map overdraw.
 			for p in parts:
 				var item := MultiMesh.new()
 				item.transform_format = MultiMesh.TRANSFORM_3D
@@ -48,7 +48,17 @@ func _collect(node: Node, ancestor: Transform3D, out: Array[Dictionary]) -> void
 	if node is Node3D:
 		transform *= node.transform
 	if node is MeshInstance3D and node.mesh:
-		out.append({"mesh":node.mesh,"transform":transform,"material":node.material_override})
+		var copy_mesh := node.mesh.duplicate() as Mesh
+		for surface in copy_mesh.get_surface_count():
+			var source := node.get_active_material(surface) as BaseMaterial3D
+			if source == null:
+				continue
+			var mat := source.duplicate() as BaseMaterial3D
+			if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				mat.alpha_scissor_threshold = 0.45
+			copy_mesh.surface_set_material(surface,mat)
+		out.append({"mesh":copy_mesh,"transform":transform,"material":null})
 	for child in node.get_children():
 		_collect(child,transform,out)
 

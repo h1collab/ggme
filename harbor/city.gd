@@ -103,7 +103,8 @@ func _setup_light() -> void:
 		var fallback := ShaderMaterial.new()
 		fallback.shader = preload("res://harbor/sky.gdshader")
 		sky.sky_material = fallback
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.sky_rotation.y = deg_to_rad(-24.0)
@@ -328,16 +329,16 @@ func _make_woodland() -> void:
 	_ridge(Vector2(-389,-395),Vector2(529,255),Vector2i(56,28),materials["soil"])
 	_ridge(Vector2(-389,-140),Vector2(249,280),Vector2i(29,31),materials["soil"])
 	_ridge(Vector2(-389,140),Vector2(529,250),Vector2i(56,29),materials["soil"])
-	for row in range(7):
-		for col in range(22):
-			var x := -251.0+col*16.0+forest_rng.randf_range(-6.5,6.5)
-			var z := -148.0-row*15.8+forest_rng.randf_range(-5.4,5.4)
+	for row in range(5):
+		for col in range(20):
+			var x := -251.0+col*18.0+forest_rng.randf_range(-6.5,6.5)
+			var z := -148.0-row*20.4+forest_rng.randf_range(-5.4,5.4)
 			if (row+col)%7 == 0: continue
 			var at := Vector3(x,_hill_height(x,z)-0.19,z)
 			var species := "spruce" if (row+col)%4!=0 else "broadleaf"
 			forest.queue_tree(species,at,forest_rng.randf_range(5.3,11.5),forest_rng.randf()*TAU)
-	for row in range(4):
-		for col in range(15):
+	for row in range(3):
+		for col in range(14):
 			var x := -151.0-row*17.0+forest_rng.randf_range(-5,5)
 			var z := -123+col*16.0+forest_rng.randf_range(-5,5)
 			var species := "spruce" if col%3==0 else "broadleaf"

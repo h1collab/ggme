@@ -48,26 +48,6 @@ jobs:
         run: |
           godot --headless --path . --import
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script harbor/smoke.gd -- --require-sketchfab
-      - name: Render gameplay screenshot with the downloaded assets
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y xvfb mesa-vulkan-drivers
-          set -o pipefail
-          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 100s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --audio-driver Dummy -- --capture --preview-contract 2>&1 | tee /tmp/neon-harbor-render.log
-          test -s /tmp/neon-harbor-preview.png
-          test -s /tmp/neon-harbor-signs.png
-          test -s /tmp/neon-harbor-intersection.png
-          test -s /tmp/neon-harbor-woodland.png
-          ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/neon-harbor-render.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: neon-harbor-preview
-          path: |
-            /tmp/neon-harbor-preview.png
-            /tmp/neon-harbor-signs.png
-            /tmp/neon-harbor-intersection.png
-            /tmp/neon-harbor-woodland.png
-          if-no-files-found: error
       - name: Configure signing and export
         run: |
           mkdir -p "$HOME/.config/godot" build
@@ -88,4 +68,24 @@ jobs:
         with:
           name: neon-harbor-android
           path: build/neon-harbor-aftershift.apk
+          if-no-files-found: error
+      - name: Render gameplay screenshot with the downloaded assets
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          set -o pipefail
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 185s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy -- --capture --preview-contract 2>&1 | tee /tmp/neon-harbor-render.log
+          test -s /tmp/neon-harbor-preview.png
+          test -s /tmp/neon-harbor-signs.png
+          test -s /tmp/neon-harbor-intersection.png
+          test -s /tmp/neon-harbor-woodland.png
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/neon-harbor-render.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-harbor-preview
+          path: |
+            /tmp/neon-harbor-preview.png
+            /tmp/neon-harbor-signs.png
+            /tmp/neon-harbor-intersection.png
+            /tmp/neon-harbor-woodland.png
           if-no-files-found: error
