@@ -5,7 +5,7 @@ const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Layout=preload("res://backrooms/run_layout.gd")
-const Service=preload("res://backrooms/service_floor.gd")
+const Terminal=preload("res://backrooms/terminal_room.gd")
 const Field = preload("res://backrooms/field94.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
@@ -45,6 +45,7 @@ var blocks: Array[Rect2]=[]
 var items: Array[Dictionary]=[]
 var batches: Dictionary={}
 var materials: Dictionary={}
+var terminal:Terminal
 var spawn := Vector2.ZERO
 var spawn_yaw := 0.0
 var map: Array=[]
@@ -96,7 +97,10 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 		_flush()
 		return
 	match zone:
-		-1: Service.build(self)
+		-1:
+			terminal=Terminal.new()
+			add_child(terminal)
+			terminal.assemble(self)
 		0:
 			map=Layout.grid(MAP_ZERO,Layout.LOBBY,layout_seed)
 			if stagger: return

@@ -7,7 +7,7 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.4"
+const BUILD:="1.9.5"
 const NORMAL=0
 const OPTIONS=1
 const CONFIRM=2
@@ -70,7 +70,7 @@ func _set_page(value:int)->void:
 			if archived:
 				_caption(column,"CHECKPOINT  /  "+str(data["checkpoint"]),MUTED,18)
 			else:
-				_caption(column,"PROLOGUE  /  THE SERVICE FLOOR",MUTED,18)
+				_caption(column,"PROLOGUE  /  THE TERMINAL",MUTED,18)
 			_action(column,"new","NEW RECORDING" if archived else "PLAY LEVEL 94","02",false,func():_set_page(CONFIRM) if archived else callbacks["field"].call())
 			if int(data["records"])>0:
 				_action(column,"archive","FIELD ARCHIVE","%02d / 05"%data["records"],false,callbacks["archive"])

@@ -71,21 +71,24 @@ func run() -> void:
 	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check(front.page==front.NORMAL and not game.reduced and game.selected_music,"Android Back returns from settings")
 	front.primary.pressed.emit()
-	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR" and game.loading.IMAGES.has(game.loading.image_id),"Loading screen announces the destination and displays one archive still")
+	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE TERMINAL" and game.loading.IMAGES.has(game.loading.image_id),"Loading screen announces the destination and displays one archive still")
 	await verify_loading()
 	check(game.state==Game.State.INTRO,"Menu loading delivers its requested prologue")
 
 	var prologue:WeakRef=weakref(game.world)
-	check(game.world.materials.has_all([30,31,32,34,42,47]),"Prologue loads its plaster, terrazzo, timber and real window")
-	if "--require-photo94" in OS.get_cmdline_user_args():
-		for key in [30,31,32,34]:
-			check(game.world.materials[key].get_shader_parameter("use_scan") and game.world.materials[key].get_shader_parameter("scan_normal")!=null,"Real-world surface has a packaged photo and normal map")
+	check(game.world.terminal!=null and game.world.terminal.windows.size()==4,"Portal wakes up inside the desktop-style CRT room")
 	game._intro(1.1)
-	check(not game.intro_arms[0].visible and game.cam.rotation.y<-.20,"First-person glance into the records office keeps the view clear")
-	var ceiling_height:=game.cam.position.y
-	game._intro(3.51)
-	check(game.fall_played and game.intro_radio and game.cam.position.y<ceiling_height-.8,"Dispatch call, opening impact and first-person fall")
-	check(game.intro_arms.size()==2 and absf(game.cam.rotation.z)>.15,"Both arms and camera tilt")
+	var first_camera:Vector3=game.cam.position
+	game._intro(6.0)
+	check(game.world!=null and not game.intro_connected and game.intro_ready and game.hints.action.visible,"Cinematic waits for the user to connect")
+	check(game.cam.position.z<first_camera.z and game.world.terminal.text.text.contains("LEVEL 0"),"Camera frames the terminal and the destination is visible")
+	var connect_touch:=InputEventScreenTouch.new()
+	connect_touch.pressed=true
+	connect_touch.position=game.get_viewport().get_visible_rect().get_center()
+	game._input(connect_touch)
+	check(game.intro_connected and not game.hints.action.visible,"Tap activates the actual monitor")
+	game._intro(3.55)
+	check(float(game.world.terminal.monitor.get_shader_parameter("progress"))>.82 and game.cam.position.z<0.,"First-person camera and screen feed approach Level 0")
 	game._intro(4.10)
 	check(game.world==null and game.dim.color.a==1.,"Real world is retired during an opaque cut")
 	game._intro(4.10)
@@ -104,7 +107,7 @@ func run() -> void:
 		game._intro(4.61)
 		if game.intro_switched: break
 	game._intro(5.15)
-	check(game.intro_switched and game.zone==0 and game.cam.position.y<.45,"The character wakes after the lobby is staged and rendered behind the black cut")
+	check(game.intro_switched and game.zone==0 and game.cam.position.y>1.45,"The character arrives upright after Level 0 is prepared behind the cut")
 	var lobby_id:=game.world.get_instance_id()
 	game._intro(8.40)
 	check(game.world.get_instance_id()==lobby_id,"Finishing the intro does not assemble the lobby twice")

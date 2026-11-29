@@ -26,7 +26,7 @@ const GOLD := Color("e5bf78")
 const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
-const INTRO_DURATION := 8.35
+const INTRO_DURATION := 6.41
 enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO }
 
 var state:=State.STUDIO
@@ -114,7 +114,8 @@ var transfer_bands:Array[ColorRect]=[]
 var next_stage:=0
 var intro_arms: Array[Node3D]=[]
 var intro_switched:=false
-var fall_played:=false
+var intro_connected:=false
+var intro_ready:=false
 var subtitle_box: StyleBoxFlat
 var unlocked:=0
 var stored_mask:=0
@@ -122,8 +123,8 @@ var archive_page:=0
 var archive_from:=State.PAUSE
 var dialogue_flag:=0
 var selected_music:=true
-var intro_radio:=false
-var intro_foot:=0
+
+
 var archive_ui: ArchiveUI
 var title_front:Title
 var objective_plate: Panel
@@ -256,11 +257,8 @@ func _begin() -> void:
 	campaign_done=false
 	chapter_one_done=false
 	zero_cleared=false
-	intro_radio=false
-	intro_foot=0
 	_build(-1,true)
-	_make_arms()
-	intro_switched=false;fall_played=false
+	intro_switched=false;intro_connected=false;intro_ready=false
 	intro_transfer=0;intro_step_frame=-1;intro_skip=false
 	sound.ambient(0)
 	_mode(State.INTRO)
@@ -400,7 +398,7 @@ func _mode(m: int) -> void:
 	energy.visible=playable and zone!=1 and stamina<.995
 	marker.visible=playable
 	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO]
-	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else ("LEVEL !   /   SIGNAL LOST" if state==State.CHASE_INTRO else "LIFT 01   /   SPEAKER CIRCUIT"))
+	chapter_plate.text="03:17   /   TERMINAL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else ("LEVEL !   /   SIGNAL LOST" if state==State.CHASE_INTRO else "LIFT 01   /   SPEAKER CIRCUIT"))
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
@@ -710,6 +708,16 @@ static func _pointer_press(event:InputEvent)->bool:
 	return (event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
 
 func _input(event: InputEvent) -> void:
+	if state==State.INTRO and intro_ready and not intro_connected:
+		var key:bool=event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_E,KEY_ENTER,KEY_SPACE]
+		var point:bool=false
+		if _pointer_press(event):
+			var size:=get_viewport().get_visible_rect().size
+			point=hints.action_hit(event.position) or Rect2(size*Vector2(.36,.23),size*Vector2(.28,.43)).has_point(event.position)
+		if key or point:
+			_connect_terminal()
+			get_viewport().set_input_as_handled()
+			return
 	if state==State.STUDIO:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]) or (_pointer_press(event) and studio.skip_hit(event.position)):
 			_skip_studio()
@@ -1146,63 +1154,48 @@ func _clear_arms() -> void:
 		cam.remove_child(rig);rig.queue_free()
 	intro_arms.clear()
 
+func _connect_terminal()->void:
+	if not intro_ready or intro_connected or intro_skip: return
+	intro_connected=true
+	intro_ready=false
+	state_time=2.39
+	hints.set_cinema_action("")
+	sound.cue(3)
+
 func _intro(t: float) -> void:
 	torch.hide()
 	if t>=INTRO_DURATION and intro_switched:
 		_finish_intro()
 		return
-	var fade:=0.
-	if t<4.06 and world!=null and not intro_switched and intro_transfer==0 and not intro_skip:
-		var walk:=minf(t,2.13)
-		var look:=smoothstep(.19,1.09,t)*(1.-smoothstep(1.24,2.06,t))
-		var check_step:=smoothstep(1.66,2.35,t)
-		var stumble:=smoothstep(2.16,2.62,t)
-		var impact:=smoothstep(2.65,3.11,t)
-		var sink:=smoothstep(3.28,4.02,t)
-		var gait:=TAU*1.8*walk
-		var spice:=0. if reduced else 1.
-		var bounce:=sin(t*31.)*exp(-maxf(t-3.02,0.)*12.)*smoothstep(3.02,3.09,t)*.033*spice
-		cam.position=Vector3(sin(gait*.5)*.036*spice+stumble*.11+impact*.13,1.68+cos(gait)*.029*spice-.26*stumble-1.15*impact-1.21*sink+bounce,.68-walk*1.57-.49*stumble-.67*impact)
-		cam.rotation=Vector3(-.017-.09*check_step-.24*stumble-.45*impact,(-.91*look+.026*sin(gait*.5))*spice+.075*stumble,-(.11*stumble+.235*impact)*(.22+.78*spice))
-		for i in intro_arms.size():
-			var side:float=-1. if i==0 else 1.
-			var reach:=smoothstep(2.18+i*.12,2.72+i*.07,t)
-			var bend:=smoothstep(2.80,3.13,t)
-			var wave:=sin(gait*.5+i*PI)*spice
-			intro_arms[i].visible=t>2.12 and t<3.91
-			intro_arms[i].position=Vector3(side*(.365-.093*reach+.04*bend),-.63+reach*.29+.022*wave,-.34-reach*.41+bend*.087)
-			intro_arms[i].rotation=Vector3(-.40+reach*.62-bend*.31,side*(.19-.09*reach),side*(.15+.094*bend))
-		if t>=3.02 and not fall_played:
-			fall_played=true
-			sound.cue(2)
-		if t<2.13:
-			var foot:=floori((t+.1)*1.8)
-			if foot>intro_foot:
-				intro_foot=foot
-				sound.step(false,false)
-		fade=maxf(1.-smoothstep(0.,.49,t),smoothstep(3.37,4.03,t))
-		if t>.66 and not intro_radio:
-			intro_radio=true
-			sound.cue(3)
-		subtitle.text="DISPATCH  /  Nora missed her check-in. Is anyone on the service floor?" if t<2.19 else ("YOU  /  I'm here. Hang on…" if t<3.09 else "")
-	else:
-		if not intro_switched:
-			_intro_handoff()
-			return
-		var wake:=smoothstep(5.16,7.83,t)
-		cam.position=Vector3(position2.x,.30+wake*1.36,position2.y)
-		cam.rotation=Vector3(-.36*(1.-wake),yaw,(-.09 if reduced else -.23)*(1.-wake))
-		for i in intro_arms.size():
-			var side:float=-1. if i==0 else 1.
-			intro_arms[i].visible=wake<.92
-			intro_arms[i].position=Vector3(side*.32,-.29-wake*.36,-.65)
-			intro_arms[i].rotation=Vector3(.25,side*.22,side*.12)
-		fade=1.-smoothstep(4.63,5.38,t)
-		chapter_plate.text="23:47   /   NO SIGNAL"
-		subtitle.text="YOU  /  Dispatch? That isn't the service floor." if t>6.17 else ""
-	dim.color=Color(.018,.02,.016,fade)
+	if intro_transfer==0 and not intro_skip and (not intro_connected or t<4.06):
+		var approach:=1. if reduced else smoothstep(.13,2.29,t)
+		var level_feed:=smoothstep(2.4,3.79,t) if intro_connected else 0.
+		var push:=0. if reduced else smoothstep(2.81,4.03,t) if intro_connected else 0.
+		cam.fov=lerpf(66.,54.,push)
+		cam.position=Vector3(lerpf(.96,-.025,approach)*(1.-push),lerpf(1.75,1.67,approach),lerpf(lerpf(3.45,.87,approach),-1.47,push))
+		cam.look_at(World.Terminal.TARGET,Vector3.UP)
+		world.terminal.present(t,level_feed,reduced)
+		intro_ready=t>=1.68 and not intro_connected
+		hints.set_cinema_action("CONNECT" if intro_ready else "")
+		chapter_plate.text="03:17   /   TERMINAL"
+		subtitle.text=("SYSTEM  /  LEVEL 0 LINK ESTABLISHED." if intro_connected else ("NORA'S RECORDING  /  If you see my signal, open the link." if t>.83 and t<3.4 else ""))
+		var cover:=smoothstep(3.71,4.06,t) if intro_connected else 0.
+		dim.color=Color(.018,.02,.033,maxf(cover,1.-smoothstep(0.,.47,t)))
+		return
+	if not intro_switched:
+		_intro_handoff()
+		return
+	var arrival:=smoothstep(4.68,5.85,t)
+	cam.fov=lerpf(66.,73.,arrival)
+	cam.position=Vector3(position2.x,1.54+arrival*.12,position2.y)
+	cam.rotation=Vector3(-.065*(1.-arrival),yaw,0.)
+	dim.color=Color(.018,.02,.016,1.-smoothstep(4.65,5.45,t))
+	chapter_plate.text="LEVEL 0   /   SIGNAL LOST"
+	subtitle.text="YOU  /  I'm on the other side of the screen." if t>5.48 else ""
 
 func _intro_handoff()->void:
+	hints.set_cinema_action("")
+	intro_ready=false
 	dim.color=Color(.018,.02,.016,1.)
 	subtitle.text=""
 	var tick:=Engine.get_process_frames()
@@ -1210,7 +1203,7 @@ func _intro_handoff()->void:
 	intro_step_frame=tick
 	if intro_transfer==0:
 		# Store the Level 0 checkpoint before touching the rendering context.
-		# A device-level exit can then resume here without repeating the fall.
+		# A device-level exit can resume here without replaying the terminal.
 		saved_stage=0
 		stored_mask=0
 		_save()
@@ -1228,8 +1221,8 @@ func _intro_handoff()->void:
 	if intro_transfer==2:
 		if not world.build_lobby_batch(2): return
 		_build(0,true,true)
-		cam.position=Vector3(position2.x,.30,position2.y)
-		cam.rotation=Vector3(-.36,yaw,-.09 if reduced else -.23)
+		cam.position=Vector3(position2.x,1.54,position2.y)
+		cam.rotation=Vector3(-.065,yaw,0.)
 		world.show()
 		stage_released_frame=tick
 		intro_transfer=3
@@ -1347,7 +1340,7 @@ func _finish_chase_intro()->void:
 func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 	if state==State.LOADING: return
 	var names: Dictionary={
-		-1:["PROLOGUE","THE SERVICE FLOOR","A maintenance call after hours."],
+		-1:["PROLOGUE","THE TERMINAL","An incoming recording on an old computer."],
 		0:["LEVEL 0","THE LOBBY","The fluorescent hum never stops."],
 		1:["LEVEL !","RUN FOR YOUR LIFE","Keep moving. The steel door is real."],
 		2:["LEVEL 1","THE GARAGE","Look for the amber pipes."],

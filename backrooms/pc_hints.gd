@@ -122,3 +122,7 @@ func map_hit(point:Vector2)->bool:
 	var key:=map_key.get_child(0) as Control
 	var text:=map_key.get_child(1) as Control
 	return key.get_global_rect().merge(text.get_global_rect()).grow(13.).has_point(point)
+
+func set_cinema_action(message:String)->void:
+	action.visible=mode==3 and not message.is_empty()
+	action_caption.text=message
