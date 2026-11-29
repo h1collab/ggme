@@ -100,6 +100,8 @@ func _palette() -> void:
 		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
 		m.set_shader_parameter("zone",zone)
+		if (zone==0 and i==0) or (zone==1 and i==3):
+			_wall_maps(m,"lobby_cover" if zone==0 else "hall_plaster")
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
@@ -124,6 +126,12 @@ func _palette() -> void:
 			mat.set_shader_parameter("zone",1)
 			mat.set_shader_parameter("surface",definition[2])
 			materials[definition[0]]=mat
+
+func _wall_maps(mat:ShaderMaterial,id:String)->void:
+	if not ResourceLoader.exists(Photo.ROOT+id+".jpg") or not ResourceLoader.exists(Photo.ROOT+id+"_n.jpg"): return
+	mat.set_shader_parameter("wall_scan",Photo.get_map(id+".jpg"))
+	mat.set_shader_parameter("wall_bump",Photo.get_map(id+"_n.jpg"))
+	mat.set_shader_parameter("use_wall_scan",true)
 
 func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

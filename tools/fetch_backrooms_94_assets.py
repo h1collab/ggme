@@ -1,4 +1,4 @@
-"""Build the Level 94 photographic materials from pinned Poly Haven CC0 originals."""
+"""Build the Backrooms photographic materials from pinned Poly Haven CC0 originals."""
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -41,6 +41,10 @@ def prepare(staging):
     OUT.mkdir(parents=True, exist_ok=True)
     for name in ("meadow", "meadow_n", "track", "track_n", "siding", "siding_n", "roof", "roof_n"):
         shutil.copyfile(staging / f"{name}.jpg", OUT / f"{name}.jpg")
+    for name in ("lobby_cover", "lobby_cover_n", "hall_plaster", "hall_plaster_n"):
+        with Image.open(staging / f"{name}.jpg") as im:
+            assert im.size == (2048, 2048)
+            im.convert("RGB").save(OUT / f"{name}.jpg", quality=93, subsampling=0, optimize=True)
     for name in ("day", "dusk"):
         with Image.open(staging / f"{name}.jpg") as im:
             assert im.width == im.height * 2

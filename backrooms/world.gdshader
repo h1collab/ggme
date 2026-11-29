@@ -2,6 +2,9 @@ shader_type spatial;
 uniform vec3 tint : source_color = vec3(0.6);
 uniform vec3 lamp : source_color = vec3(1.0,0.88,0.68);
 uniform int surface = 0;
+uniform bool use_wall_scan = false;
+uniform sampler2D wall_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D wall_bump : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int zone = 0;
 uniform float breaker_clock = -1.0;
 varying vec3 p;
@@ -78,6 +81,7 @@ float aaf=max(.001,length(fwidth(q)));
 float coarse=1.-smoothstep(.05,.18,aaf);
 float micro=1.-smoothstep(.012,.055,aaf);
 float normal_bump=0.;
+vec2 scanned_normal=vec2(0.);
 if(zone==0){
     strength=.17;
     if(surface==0){
@@ -91,8 +95,19 @@ if(zone==0){
         float paper_grain=(noise2(q*vec2(476.,126.))-.5)*micro;
         shade=tint*(.885+.125*panel+.06*paper_grain+.105*brocade.y-seam*.075);
         shade=mix(shade,tint*vec3(.64,.55,.42),tide*.81+ceiling_damp*.23);
-        shade*=1.-brocade.x*.195;
-        normal_bump=brocade.y*.0028+paper_grain*.0012-seam*.0018;
+        shade*=1.-brocade.x*.235;
+        float lifted=mask(abs(fract((q.x+.11)/.54)-.498)*.54,.0009,max(.0018,aaf*.45));
+        float adhesive=noise2(vec2(floor((q.x+.11)/.54)*2.7,q.y*7.4));
+        float bond=smoothstep(.38,.68,adhesive)*lifted;
+        shade*=1.-bond*.16;
+        if(use_wall_scan && an.y<.55){
+            vec2 uv=vec2(q.x,-q.y)*2.05+vec2(.07,.34);
+            vec3 image=texture(wall_scan,uv).rgb;
+            float actual_grain=dot(image,vec3(.33,.53,.14));
+            shade*=mix(.76,1.11,smoothstep(.10,.68,actual_grain));
+            scanned_normal=(texture(wall_bump,uv).xy*2.-1.)*.31;
+        }
+        normal_bump=brocade.y*.0028+paper_grain*.0012-seam*.0018+bond*.0013;
         sheen=.88;
     } else if(surface==1){
         float damp=mottles(q*.51);
@@ -135,8 +150,20 @@ if(zone==1){
         shade=tint*(.90+.16*dirty+.064*drag+fleck*.06)*mix(vec3(.65,.61,.57),vec3(1.),split);
         shade*=1.-mask(abs(p.y-1.04),.008,aaf)*.23;
         shade*=1.-(1.-smoothstep(.01,.43,p.y+(dirty-.5)*.39))*.32;
+        if(use_wall_scan && an.y<.55){
+            float offset=an.x>.55?p.x*.153:p.z*.173;
+            vec2 uv=vec2(q.x,-q.y)*.61+vec2(.23+offset,.04);
+            vec3 image=texture(wall_scan,uv).rgb;
+            float value=dot(image,vec3(.27,.63,.10));
+            float worn=1.-smoothstep(.49,.64,value);
+            shade*=mix(.53,1.19,smoothstep(.47,.72,value));
+            shade=mix(shade,shade*vec3(.64,.72,.74),worn*.46);
+            float heel=smoothstep(.63,.82,noise2(q*vec2(2.9,15.7)))*smoothstep(.18,.46,p.y)*(1.-smoothstep(.58,1.11,p.y));
+            shade=mix(shade,shade*1.28,heel*.48);
+            scanned_normal=(texture(wall_bump,uv).xy*2.-1.)*.40;
+            sheen=mix(.76,.92,worn);
+        }else{sheen=.83;}
         normal_bump=fleck*.0013;
-        sheen=.83;
     } else if(surface==4){
         vec2 cell=floor(q/.64);
         vec2 t=min(fract(q/.64),1.-fract(q/.64))*.64;
@@ -179,6 +206,11 @@ if(zone==0 || zone==1){
     if(abs(det)>1e-9){
         vec3 grad=sign(det)*(dFdx(normal_bump)*rx+dFdy(normal_bump)*ry);
         NORMAL=normalize(abs(det)*NORMAL-grad);
+    }
+    if(use_wall_scan && an.y<.55){
+        vec3 tangent=an.x>.55?vec3(0.,0.,1.):vec3(1.,0.,0.);
+        vec3 bump=tangent*scanned_normal.x+vec3(0.,scanned_normal.y,0.);
+        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
     }
 }
 EMISSION=shade*lamp*pool*(zone==0?strength*grid_power:(zone==1?strength:(zone==2?.26:.32)));

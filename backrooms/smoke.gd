@@ -49,6 +49,7 @@ func run() -> void:
 	check(game.state==Game.State.PLAY and game.zone==0 and game.intro_arms.is_empty(),"Gameplay follows opening")
 	check(game.saved_stage==0,"Level 0 saved")
 	check(game.world.materials[0].get_shader_parameter("surface")==0 and game.world.materials[1].get_shader_parameter("surface")==1,"Lobby uses separate wallpaper and carpet materials")
+	if "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
 	check(game.world.materials[9].get_shader_parameter("surface")==6 and game.world.zero_lamps.size()>15,"Lobby tubes use the scene's blackout-aware lamp material")
 	var hints:=game.hints
 	check(hints.visible and hints.mode==2 and hints.corner.visible and not hints.action.visible,"Gameplay is clean until an object is usable")
@@ -142,6 +143,7 @@ func run() -> void:
 	check(game.zone==1 and game.saved_stage==1,"Level ! checkpoint")
 	check(game.world.materials[16].get_shader_parameter("surface")==7 and game.world.materials[17].get_shader_parameter("surface")==8,"Emergency corridor uses distinct brushed metal and glass materials")
 	check(game.world.materials[18].get_shader_parameter("surface")==9,"Emergency lamp lenses have the red emissive finish")
+	if "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[3],"emergency corridor")
 	var doors:=0
 	for child in game.world.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh.material==game.world.materials[16]: doors+=child.multimesh.instance_count
@@ -535,3 +537,10 @@ func verify_loading_images()->void:
 			check(per_cycle.size()==board.IMAGES.size(),"Every archive still appears once in each shuffle cycle")
 			per_cycle.clear()
 	board.free()
+
+
+func verify_wall_photo(mat:ShaderMaterial,sector:String)->void:
+	var c:=mat.get_shader_parameter("wall_scan") as Texture2D
+	var n:=mat.get_shader_parameter("wall_bump") as Texture2D
+	check(mat.get_shader_parameter("use_wall_scan") and c!=null and n!=null and c.get_width()==2048 and n.get_width()==2048,"Pinned 2K wall color and scanned normal map for "+sector)
+	if c!=null and n!=null: check(c.get_image().has_mipmaps() and n.get_image().has_mipmaps(),"Wall detail has mip levels for distance filtering: "+sector)
