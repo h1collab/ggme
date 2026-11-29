@@ -456,9 +456,9 @@ func _dress_terminal() -> void:
 		_bollard(pos(Vector2i(9,10))+Vector3(i*1.72,0,-.64))
 	var span := pos(Vector2i(9,13))
 	for x in [-6.12,6.12]:
-		box(span+Vector3(x,1.16,-.40),Vector3(.15,2.32,.34),"pipe")
-		box(span+Vector3(x,2.34,-.40),Vector3(.24,.13,.38),"trim")
-		box(span+Vector3(x,.57,-.52),Vector3(.21,.09,.57),"rubber")
+		box(span+Vector3(x,1.16,-1.14),Vector3(.15,2.32,.34),"pipe")
+		box(span+Vector3(x,2.34,-1.14),Vector3(.24,.13,.38),"trim")
+		box(span+Vector3(x,.57,-1.20),Vector3(.21,.09,.57),"rubber")
 	for z in [3,7,10,13]:
 		var ceiling := pos(Vector2i(9,z))
 		box(ceiling+Vector3(0,2.975,.43),Vector3(7.46,.13,.21),"pipe")
@@ -475,7 +475,7 @@ func _dress_terminal() -> void:
 	# Title-screen dressing is all in the same playable terminal.
 	var booth := pos(Vector2i(11,13))
 	_barrier(booth+Vector3(.30,0,-.89))
-	_bench(pos(Vector2i(7,12))+Vector3(-.72,0,.22),PI*.5*-1)
+	_bench(pos(Vector2i(7,12))+Vector3(-.72,0,.22),PI*.5)
 	_bench(pos(Vector2i(8,14))+Vector3(.12,0,.93),PI)
 	_glass(pos(Vector2i(7,12))+Vector3(-1.174,0,0),PI*.5)
 	plate(4,booth+Vector3(.03,1.88,1.11),1.13)
@@ -489,7 +489,7 @@ func _dress_terminal() -> void:
 	for st in [Vector2i(7,13),Vector2i(11,14),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:
 		var p := pos(st)
 		var side:= -1.0 if st.x<=8 else 1.0
-		_bench(p+Vector3(side*.87,0,.2),PI*.5*side)
+		_bench(p+Vector3(side*.87,0,.2),-PI*.5*side)
 	for z in [6,9,12]:
 		var p := pos(Vector2i(9,z))
 		for side in [-1,1]:
