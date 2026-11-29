@@ -7,6 +7,7 @@ uniform sampler2D wall_scan : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D wall_bump : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int zone = 0;
 uniform float breaker_clock = -1.0;
+uniform sampler2D lobby_fixtures : filter_nearest, repeat_disable;
 varying vec3 p;
 varying vec3 n;
 float hash21(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.545);}
@@ -25,6 +26,55 @@ vec2 paper(vec2 q,float aa){
 }
 float mottles(vec2 q){
     return noise2(q*vec2(.83,.50))*.48+noise2(q*vec2(3.5,1.8))*.30+noise2(q*14.)*.22;
+}
+// One texel per lobby cell: power, tube direction, breaker band, open room.
+vec4 fixture(vec2 cell){
+    ivec2 tile=ivec2(cell);
+    if(tile.x<0 || tile.y<0 || tile.x>=15 || tile.y>=11){return vec4(0.);}
+    return texelFetch(lobby_fixtures,tile,0);
+}
+float circuit(float group){
+    float step_at=.11+group*.46;
+    return 1.-smoothstep(step_at,step_at+.34,breaker_clock);
+}
+vec2 lobby_irradiance(vec2 cell,vec3 position,vec3 normal,vec4 entry){
+    vec2 offset=position.xz-cell*6.;
+    vec2 axis=entry.g>.5?vec2(0.,1.):vec2(1.,0.);
+    vec2 emitter=cell*6.+clamp(dot(offset,axis),-.66,.66)*axis;
+    vec3 beam=vec3(emitter.x-position.x,2.88-position.y,emitter.y-position.z);
+    float distance2=dot(beam,beam);
+    vec3 incoming=normalize(beam+vec3(.00001,.00001,0.));
+    float front=max(dot(normal,incoming),0.);
+    float down=max(incoming.y,0.);
+    float direct=(.21+.79*front)*(.28+.72*down)*4.70/(1.45+distance2);
+    // Ceiling and high wall spill are broad but much weaker than the fixture itself.
+    float spill=.36*exp(-dot(offset,offset)*.105)*smoothstep(2.10,3.03,position.y);
+    float power=entry.r*circuit(round(entry.b*4.));
+    return vec2((direct+spill)*power,spill*power);
+}
+float hall_lamp(vec3 spot,vec3 norm,float z){
+    // Closest point on a finite strip parallel to the corridor.
+    vec3 d=vec3(-spot.x,2.86-spot.y,z+clamp(spot.z-z,-.64,.64)-spot.z);
+    float distance2=dot(d,d);
+    vec3 ray=normalize(d+vec3(.00001,.00001,0.));
+    float front=max(dot(norm,ray),0.);
+    float spill=.18*exp(-pow((spot.z-z)*.72,2.))*smoothstep(2.17,3.05,spot.y);
+    return (.30+.70*front)*(.23+.77*max(ray.y,0.))*7.3/(1.40+distance2)+spill;
+}
+float hall_reflection(vec3 pos,float rough,vec3 camera_world){
+    vec3 view_dir=normalize(camera_world-pos);
+    vec3 ray=reflect(-view_dir,vec3(0.,1.,0.));
+    if(ray.y<=.055){return 0.;}
+    vec2 at=pos.xz+ray.xz*((2.87-pos.y)/ray.y);
+    if(at.y<2.8 || at.y>125.2){return 0.;}
+    float fixture_z=4.+6.*round((at.y-4.)/6.);
+    float dx=min(abs(at.x-.115),abs(at.x+.115));
+    float z=abs(fixture_z-at.y);
+    float broad=(.65+rough*2.8);
+    vec2 distance_box=vec2(dx/broad,max(0.,z-.36)/(broad*2.0));
+    float fall=exp(-dot(distance_box,distance_box)*14.);
+    float fresnel=.28+.72*pow(1.-clamp(view_dir.y,0.,1.),3.);
+    return fall*fresnel*(1.-smoothstep(.28,.77,rough))*(1.-smoothstep(22.,45.,distance(pos,camera_world)));
 }
 void vertex(){p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;n=normalize(MODEL_NORMAL_MATRIX*NORMAL);}
 void fragment(){
@@ -56,34 +106,19 @@ if(surface==0){
 } else if(surface==5){
     v*=.82+.27*noise2(q*vec2(59.0,2.1));sheen=.49;
 }
-float pool=1.0;
-if(zone==0){
-    vec2 local=fract(p.xz/6.0+.5)-.5;
-    float direct=exp(-dot(local,local)*7.);
-    pool=mix(.48,1.28,direct);
-}
-
-else if(zone==1){
-    float lamp_dist=abs(mod(p.z-4.+3.,6.)-3.);
-    pool=.57+.74*exp(-lamp_dist*lamp_dist*.39);
-}
-else if(zone==2){pool=.46+.37*pow(abs(cos((p.z-3.0)*.24)),4.0);}
+float pool=zone==2?.46+.37*pow(abs(cos((p.z-3.0)*.24)),4.0):1.;
 float grid_power=1.0;
 if(zone==0){
     vec2 tile=round(p.xz/6.0);
-    float segment=min(4.0,floor(abs(tile.x-2.0)+.67*abs(tile.y-3.0)));
-    float step_at=.11+segment*.46;
-    grid_power=1.-smoothstep(step_at,step_at+.34,breaker_clock);
+    grid_power=circuit(min(4.,floor(abs(tile.x-2.)+.67*abs(tile.y-3.))));
 }
 vec3 shade=tint*v;
-float strength=.32;
 float aaf=max(.001,length(fwidth(q)));
 float coarse=1.-smoothstep(.05,.18,aaf);
 float micro=1.-smoothstep(.012,.055,aaf);
 float normal_bump=0.;
 vec2 scanned_normal=vec2(0.);
 if(zone==0){
-    strength=.17;
     if(surface==0){
         vec2 brocade=paper(q,max(.0015,aaf*.61))*coarse;
         float seam=mask(abs(fract((q.x+.11)/.54)-.5)*.54,.0014,max(.003,aaf*.65));
@@ -139,7 +174,6 @@ if(zone==0){
     }
 }
 if(zone==1){
-    strength=.18;
     if(surface==3){
         float dirty=mottles(q*.83);
         float drag=noise2(q*vec2(2.55,.31));
@@ -173,9 +207,6 @@ if(zone==1){
         float speck=smoothstep(.62,.85,noise2(q*123.))*micro;
         shade=tint*(.75+.20*hash21(cell)+.15*mottles(q)+speck*.15+chip*.27);
         shade*=1.-groove*.39+wet*.13;
-        float lamp_band=abs(mod(p.z-4.+3.,6.)-3.);
-        float fake=exp(-lamp_band*lamp_band*.54)*exp(-pow(abs(p.x)*1.24,2.));
-        shade+=vec3(.144,.038,.021)*fake*(.50+.42*wet);
         normal_bump=-groove*.0018+chip*.0017;
         sheen=mix(.63,.35,wet);
     } else if(surface==2){
@@ -192,7 +223,6 @@ if(zone==1){
         sheen=.30;
     } else if(surface==8){
         shade=tint*(.72+.27*mottles(q));
-        strength=.025;
         sheen=.31;
     }
 }
@@ -213,7 +243,31 @@ if(zone==0 || zone==1){
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
     }
 }
-EMISSION=shade*lamp*pool*(zone==0?strength*grid_power:(zone==1?strength:(zone==2?.26:.32)));
+EMISSION=shade*lamp*pool*(zone==2?.26:.32);
+if(zone==0){
+    vec3 wall_normal=normalize(n);
+    vec3 offset_position=p+wall_normal*.16;
+    vec2 cell=round(offset_position.xz/6.);
+    vec4 base=fixture(cell);
+    vec2 delta=offset_position.xz-cell*6.;
+    vec2 next_x=cell+vec2(sign(delta.x),0.);
+    vec2 next_z=cell+vec2(0.,sign(delta.y));
+    vec2 intensity=lobby_irradiance(cell,p,wall_normal,base);
+    intensity+=lobby_irradiance(next_x,p,wall_normal,fixture(next_x))*smoothstep(.66,2.99,abs(delta.x))*.78;
+    intensity+=lobby_irradiance(next_z,p,wall_normal,fixture(next_z))*smoothstep(.66,2.99,abs(delta.y))*.78;
+    intensity*=base.a;
+    float edge_bounce=.90+.10*smoothstep(.02,.23,p.y);
+    EMISSION=shade*(vec3(.98,.93,.83)*(intensity.x*1.31)*edge_bounce+vec3(.72,.73,.62)*.075*grid_power);
+}else if(zone==1){
+    float first=4.+6.*clamp(floor((p.z-4.)/6.),0.,20.);
+    float second=min(124.,first+6.);
+    float direct=hall_lamp(p,normalize(n),first);
+    if(second>first){direct+=hall_lamp(p,normalize(n),second)*.82;}
+    vec3 red=vec3(1.,.22,.125);
+    EMISSION=shade*(red*(.056+direct*1.11)+vec3(.022,.014,.012));
+    if(surface==4 && n.y>.65){EMISSION+=vec3(.42,.096,.057)*hall_reflection(p,sheen,CAMERA_POSITION_WORLD);}
+}
+
 if(surface==9 && zone==1){
     ALBEDO=tint*.35;
     EMISSION=tint*(1.08+.18*noise2(q*vec2(9.,4.)));

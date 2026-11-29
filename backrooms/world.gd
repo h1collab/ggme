@@ -55,6 +55,7 @@ var field: Field
 var switches: Array[Node3D]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
+var lobby_lightmap: ImageTexture
 var zero_event: Blackout
 var depths: Depths
 var decor := RandomNumberGenerator.new()
@@ -76,6 +77,7 @@ func _init(level: int) -> void:
 		-1: _office()
 		0:
 			_grid(MAP_ZERO)
+			_lobby_optics()
 			zero_event=Blackout.new()
 			add_child(zero_event)
 		1: _hall()
@@ -149,7 +151,7 @@ func _env() -> void:
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color(["ebddba","b95d55","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
-	e.ambient_light_energy=[.49,.42,.52,.54][index] if index>=0 else .68
+	e.ambient_light_energy=[.41,.34,.52,.54][index] if index>=0 else .68
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
@@ -269,7 +271,7 @@ func blackout_lights(clock: float) -> void:
 		light.light_energy=record.energy*gain
 		light.visible=gain>.002
 	var dimmed:=smoothstep(.13,2.24,clock)
-	breaker_env.ambient_light_energy=lerpf(.49,.019,dimmed)
+	breaker_env.ambient_light_energy=lerpf(.41,.019,dimmed)
 	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
 
 func _office() -> void:
@@ -317,7 +319,7 @@ func _grid(layout: Array) -> void:
 			if zone==0:
 				if (x+y*2)%7!=1:
 					_tube(p.x,p.y,h-.085,(x+y)%3!=0)
-					if ch!="." or (x*2+y)%3==0: _light(Vector3(p.x,h-.28,p.y),Color("fff2c9"),.82,6.7)
+					if ch!="." or (x*2+y)%3==0: _light(Vector3(p.x,h-.28,p.y),Color("fff2d4"),.48,6.3)
 				if ch=="." and (x*7+y*3)%17==0: _stub(p,h)
 			else:
 				if (x+y*2)%4!=1:
@@ -343,6 +345,21 @@ func _grid(layout: Array) -> void:
 	if zone==2:
 		_report(center(Vector2i(9,1)))
 		_entity()
+
+func _lobby_optics()->void:
+	var lamps:=Image.create(MAP_ZERO[0].length(),MAP_ZERO.size(),false,Image.FORMAT_RGBA8)
+	for z in MAP_ZERO.size():
+		for x in MAP_ZERO[z].length():
+			if MAP_ZERO[z][x]=="#": continue
+			var exists:bool=(x+z*2)%7!=1
+			var longitudinal:bool=(x+z)%3!=0
+			var band:=Blackout.band(Vector2(x,z)*CELL)
+			var output:=.72 if (x*3+z*13)%17==0 else 1.
+			lamps.set_pixel(x,z,Color(output if exists else 0.,1. if longitudinal else 0.,float(band)/4.,1.))
+	lobby_lightmap=ImageTexture.create_from_image(lamps)
+	for id in range(10):
+		var mat:=materials[id] as ShaderMaterial
+		if mat!=null: mat.set_shader_parameter("lobby_fixtures",lobby_lightmap)
 
 func _lobby_outlet(edge:Vector2,d:Vector2i)->void:
 	var loc:=Vector3(edge.x-d.x*.125,.348,edge.y-d.y*.125)
@@ -575,7 +592,7 @@ func _hall() -> void:
 	for i in range(4,126,6):
 		var z:=float(i)
 		_tube(0,z,2.96,true,true)
-		_light(Vector3(0,2.62,z),Color("ff543c"),1.12 if i%4==0 else .73,7.1)
+		_light(Vector3(0,2.62,z),Color("ff5941"),.84 if i%4==0 else .55,6.7)
 		for s in [-1,1]:
 			_box(Vector3(s*.24,.003,z+2.45),Vector3(.10,.013,1.42),6)
 	for spot in COURSE:

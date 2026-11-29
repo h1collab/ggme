@@ -50,6 +50,14 @@ func run() -> void:
 	check(game.saved_stage==0,"Level 0 saved")
 	check(game.world.materials[0].get_shader_parameter("surface")==0 and game.world.materials[1].get_shader_parameter("surface")==1,"Lobby uses separate wallpaper and carpet materials")
 	if "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
+	var lamp_layout:=game.world.lobby_lightmap.get_image()
+	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")
+	for z in World.MAP_ZERO.size():
+		for x in World.MAP_ZERO[z].length():
+			var entry:=lamp_layout.get_pixel(x,z)
+			var open_cell:bool=World.MAP_ZERO[z][x]!="#"
+			check((entry.a>.5)==open_cell and (entry.r>.1)==(open_cell and (x+z*2)%7!=1),"Lamp map fits the rooms and real fixture positions")
+			if open_cell: check(roundi(entry.b*4.)==World.Blackout.band(Vector2(x,z)*6.),"Light spill and fixture share the existing breaker band")
 	check(game.world.materials[9].get_shader_parameter("surface")==6 and game.world.zero_lamps.size()>15,"Lobby tubes use the scene's blackout-aware lamp material")
 	var hints:=game.hints
 	check(hints.visible and hints.mode==2 and hints.corner.visible and not hints.action.visible,"Gameplay is clean until an object is usable")
