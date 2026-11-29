@@ -214,6 +214,17 @@ func run() -> void:
 		check(not game.world.field.grass_mat.shader.code.contains("sampler2D"),"No grass image sampler")
 		var day: Texture2D=game.world.field.sky_mat.get_shader_parameter("day_photo")
 		check(day!=null and day.get_width()==4096,"Photographic 4K sky panorama is packaged at full width")
+	var facades:=game.world.field.facades
+	check(facades.size()==7,"All seven Level 94 houses have modeled facade details")
+	for index in facades.size():
+		var facade:=facades[index]
+		check(facade.window_count==(8 if index==0 else 14) and facade.count>=220,"Recessed window assemblies and individual brick geometry are present")
+		check(facade.mesh.get_surface_count()<=14 and facade.mesh.get_surface_count()>=8,"Facade details are batched by material rather than separate draw calls per part")
+		var glass:=false
+		for surface in facade.mesh.get_surface_count():
+			var mat:=facade.mesh.surface_get_material(surface) as ShaderMaterial
+			if mat!=null and mat.get_shader_parameter("finish")==3: glass=true
+		check(glass,"Facade uses angle-dependent glazed material")
 	var bedroom:=game.world.field.bedroom
 	var house:=Vector2(bedroom.position.x,bedroom.position.z)
 	check(bedroom.glass_count==3 and bedroom.quilt.mesh.surface_get_array_len(0)>600,"Bedroom has three real openings and draped cloth geometry")

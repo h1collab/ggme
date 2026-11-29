@@ -1,5 +1,6 @@
 extends Node3D
 
+const Facade=preload("res://backrooms/facade94.gd")
 const LINEN=preload("res://backrooms/linen94.gdshader")
 const TYPE=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const ENTRY := Vector2(0.,2.88)
@@ -55,7 +56,7 @@ func _wall(x1: float,x2: float,y1: float,y2: float,z: float,back: bool,collision
 	_box(Vector3((x1+x2)/2.,(y1+y2)/2.,z+(0.094 if back else -.094)),Vector3(x2-x1,y2-y1,.036),_color("8eafb9"))
 
 func _shell() -> void:
-	var pale:=_color("e4e4d4")
+	var pale:=Facade.material("d3ceb4",0)
 	var carpet:=_cloth("647479",178.)
 	_box(Vector3(0,.226,0),Vector3(5.94,.045,4.82),carpet)
 	for side in [-1,1]:
@@ -72,12 +73,12 @@ func _shell() -> void:
 	_box(Vector3(0,2.455,2.51),Vector3(1.39,.111,.30),pale)
 	door=Node3D.new()
 	add_child(door);door.position=Vector3(-.591,.224,2.51)
-	_box(Vector3(.591,1.102,0),Vector3(1.181,2.20,.071),_color("566654"),false,door)
+	_box(Vector3(.591,1.102,0),Vector3(1.181,2.20,.071),Facade.material("566654",0),false,door)
 	for y in [.39,1.34]:
-		_box(Vector3(.59,y,.041),Vector3(.84,.58,.021),_color("687961"),false,door)
-		_box(Vector3(.59,y,-.042),Vector3(.84,.58,.021),_color("687961"),false,door)
+		_box(Vector3(.59,y,.041),Vector3(.84,.58,.021),Facade.material("687961",0),false,door)
+		_box(Vector3(.59,y,-.042),Vector3(.84,.58,.021),Facade.material("687961",0),false,door)
 	for side in [-1,1]:
-		_box(Vector3(1.008,1.01,side*.088),Vector3(.093,.086,.115),_color("b49463"),false,door)
+		_box(Vector3(1.008,1.01,side*.088),Vector3(.093,.086,.115),Facade.material("b49463",4),false,door)
 	# Back wall is built around three actual openings. Low rails keep the window frame solid.
 	_wall(-3.10,3.10,.22,.668,-2.51,true,true)
 	_wall(-3.10,3.10,2.37,5.12,-2.51,true)
@@ -89,7 +90,7 @@ func _shell() -> void:
 	_box(Vector3(0,.323,-2.405),Vector3(5.83,.144,.061),pale)
 
 func _pane(x: float) -> void:
-	var trim:=_color("e4e4d5")
+	var trim:=Facade.material("dbd8c5",0)
 	var pane:=StandardMaterial3D.new()
 	pane.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	pane.albedo_color=Color(.64,.80,.86,.105)

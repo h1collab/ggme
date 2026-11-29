@@ -1,5 +1,6 @@
 extends Node3D
 
+const Facade = preload("res://backrooms/facade94.gd")
 const House = preload("res://backrooms/house94.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -18,6 +19,7 @@ var scene_env: Environment
 var sun: DirectionalLight3D
 var shadow_actor: Node3D
 var bedroom: House
+var facades:Array[Facade]=[]
 var dusk:=0.0
 var photos:=false
 var meadow_material: ShaderMaterial
@@ -184,57 +186,44 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 	var siding:=Color(["cab171","bfbb91","b3a474"][i])
 	var frame:=Color("e9e0c3")
 	var roof:=Color(["795244","617169","8e584c"][i])
-	_box(Vector3(p.x,base+.17,p.y),Vector3(6.50,.44,5.42),Color("807967"))
 	var is_bedroom:=active and i==0
+	var outer:=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
 	if is_bedroom:
 		bedroom=House.new()
 		bedroom.position=Vector3(p.x,base,p.y)
 		add_child(bedroom)
-		bedroom.make(_photo_material("siding",Color("9d8058")),_photo_material("siding",Color("f3d790")))
+		bedroom.make(_photo_material("siding",Color("9d8058")),outer)
 		items.append({"kind":"field_house","i":0,"at":p+House.ENTRY})
 		items.append({"kind":"field_bedside","i":0,"at":p+House.TAPE})
 		items.append({"kind":"field_future","i":0,"at":p+House.FUTURE_TAPE})
 	else:
-		var walls:=_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true)
-		if photos: walls.material_override=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
-	for row in (0 if photos or is_bedroom else 15):
-		var y:=base+.29+row*.188
-		_box(Vector3(p.x,y,p.y+2.568),Vector3(6.24,.042,.042),siding.darkened(.17))
-		for side in [-1,1]:
-			_box(Vector3(p.x+side*3.13,y,p.y),Vector3(.04,.043,5.15),siding.darkened(.16))
+		_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true).material_override=outer
+		_box(Vector3(p.x,base+1.34,p.y+2.58),Vector3(1.22,2.19,.13),frame).material_override=Facade.material("d3ceb4",0)
+		_box(Vector3(p.x,base+1.33,p.y+2.65),Vector3(.99,2.02,.07),Color("55634c")).material_override=Facade.material("626e56",0)
+		for y in [.72,1.88]:
+			_box(Vector3(p.x,base+y,p.y+2.688),Vector3(.74,.70,.026),Color("68745c")).material_override=Facade.material("707b61",0)
+		_box(Vector3(p.x+.35,base+1.28,p.y+2.715),Vector3(.09,.071,.084),Color("bea16a")).material_override=Facade.material("b3976b",4)
+	if not photos and not is_bedroom:
+		for row in 24:
+			var y:=base+.40+row*.195
+			_box(Vector3(p.x,y,p.y+2.546),Vector3(6.24,.030,.027),siding.darkened(.17))
 	for side in [-1,1]:
-		var slant:=_box(Vector3(p.x+side*1.61,base+5.95,p.y),Vector3(3.80,.16,5.56),roof)
+		var slant:=_box(Vector3(p.x+side*1.61,base+5.95,p.y),Vector3(3.80,.16,5.615),roof)
 		slant.rotate_z(-side*.46)
 		if photos: slant.material_override=_photo_material("roof",Color(["c9b0a1","b6c4bf","bfaaa0"][i]))
-		_box(Vector3(p.x+side*3.105,base+2.64,p.y+2.59),Vector3(.13,4.96,.102),frame)
-		for w in [-1,1]:
-			if w!=side: continue
-			_window(Vector3(p.x+w*1.87,base+1.83,p.y+2.615),frame)
-			_window(Vector3(p.x+w*1.87,base+3.91,p.y+2.615),frame)
-	var g:=SurfaceTool.new();g.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var g:=SurfaceTool.new()
+	g.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [1,-1]:
-		var z: float=p.y+side*2.55
-		for p3 in [Vector3(p.x-3.08,base+5.09,z),Vector3(p.x,base+6.73,z),Vector3(p.x+3.08,base+5.09,z)]: g.add_vertex(p3)
+		var z:float=p.y+side*2.547
+		for v in [Vector3(p.x-side*3.11,base+5.085,z),Vector3(p.x,base+6.73,z),Vector3(p.x+side*3.11,base+5.085,z)]: g.add_vertex(v)
 	g.generate_normals()
-	var gm:=StandardMaterial3D.new();gm.albedo_color=siding;gm.cull_mode=BaseMaterial3D.CULL_DISABLED
-	var peak:=_geom(g,gm)
-	if photos:
-		var peak_mat:=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i])).duplicate() as StandardMaterial3D
-		peak_mat.cull_mode=BaseMaterial3D.CULL_DISABLED;peak.material_override=peak_mat
-		_box(Vector3(p.x,base+6.78,p.y),Vector3(.16,.097,5.62),Color("645a4e"))
-		for side in [-1,1]:
-			_box(Vector3(p.x+side*3.21,base+5.19,p.y),Vector3(.095,.095,5.69),Color("716657"))
-			_box(Vector3(p.x+side*3.17,base+1.78,p.y+2.58),Vector3(.058,2.66,.059),Color("807564"))
-	if not is_bedroom:
-		_box(Vector3(p.x,base+1.34,p.y+2.59),Vector3(1.22,2.19,.12),frame)
-		_box(Vector3(p.x,base+1.33,p.y+2.66),Vector3(.99,2.02,.07),Color("55634c"))
-		_box(Vector3(p.x+.35,base+1.30,p.y+2.71),Vector3(.085,.09,.07),Color("bea16a"))
-	_box(Vector3(p.x,base+.16,p.y+3.04),Vector3(2.32,.30,.86),Color("ac9573"))
-	_box(Vector3(p.x,base+.06,p.y+3.56),Vector3(2.22,.11,.34),Color("ad9b7d"))
-	_box(Vector3(p.x+2.02,base+6.38,p.y-.48),Vector3(.50,1.18,.52),Color("7e5747"))
-	_box(Vector3(p.x+2.02,base+6.97,p.y-.48),Vector3(.64,.14,.63),Color("58473e"))
-	var side_trim:=_box(Vector3(p.x,base+2.61,p.y+2.58),Vector3(6.23,.091,.055),frame.darkened(.39))
-	side_trim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_geom(g,outer)
+	var facade:=Facade.new()
+	facade.name="ArchitecturalDetails%02d"%(facades.size()+1)
+	facade.position=Vector3(p.x,base,p.y)
+	facade.build(i,is_bedroom)
+	add_child(facade)
+	facades.append(facade)
 	if active: _sign(Vector3(p.x,base+2.71,p.y+2.63),"NUMBER 0%d"%(i+1),1.06,.0035)
 
 func _window(at: Vector3,frame: Color) -> void:
