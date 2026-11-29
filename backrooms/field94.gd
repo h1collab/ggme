@@ -341,7 +341,7 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	var desired: float=[0.,.16,.67,.83][clampi(found,0,3)]
 	dusk=move_toward(dusk,desired,dt*.17)
 	sky_mat.set_shader_parameter("dusk",dusk)
-	geometry_grass.update_for(p,dusk)
+	geometry_grass.update_for(p,dusk,clock)
 	sun.light_energy=lerpf(.72,.43,dusk)
 	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
 	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)

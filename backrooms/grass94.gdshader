@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 uniform float dusk = 0.0;
+uniform float wind_clock = 0.0;
 uniform vec2 walker = vec2(-200.0);
 varying float leaf_random;
 varying float patch_color;
@@ -10,11 +11,11 @@ void vertex(){
 	vec2 p=root.xz;
 	float h=UV.y;
 	float phase=root.x*.43+root.z*.21;
-	float gust=sin(TIME*1.95+phase)*.63+sin(TIME*3.16-phase*.73)*.19;
+	float gust=sin(wind_clock*1.95+phase)*.63+sin(wind_clock*3.16-phase*.73)*.19;
 	vec2 away=p-walker;
 	float trample=1.0-smoothstep(.13,1.23,length(away));
 	vec2 push=normalize(away+vec2(.001,.003))*trample*.316;
-	vec2 wave=vec2(gust*.112,.074*sin(TIME*2.25+phase*.57));
+	vec2 wave=vec2(gust*.112,.074*sin(wind_clock*2.25+phase*.57));
 	vec2 xaxis=normalize(MODEL_MATRIX[0].xz);
 	vec2 zaxis=normalize(MODEL_MATRIX[2].xz);
 	vec2 drift=vec2(dot(push+wave,xaxis),dot(push+wave,zaxis));

@@ -63,11 +63,12 @@ func generate(height: Callable, road: Callable, clearings: Array, station: Vecto
 			batch.visible=false
 			add_child(batch)
 			cells.append({"batch":batch,"center":Vector2(x,z)+Vector2.ONE*STEP*.5,"mode":-1,"variant":variant})
-	update_for(Vector2.ZERO,0.)
+	update_for(Vector2.ZERO,0.,0.)
 
-func update_for(p: Vector2,dusk: float) -> void:
+func update_for(p: Vector2,dusk: float,clock: float) -> void:
 	material.set_shader_parameter("walker",p)
 	material.set_shader_parameter("dusk",dusk)
+	material.set_shader_parameter("wind_clock",clock)
 	if p.distance_squared_to(last_cell)<4.: return
 	last_cell=p
 	for cell in cells:

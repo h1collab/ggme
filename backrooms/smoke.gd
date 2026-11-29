@@ -168,6 +168,7 @@ func run() -> void:
 	game.world.field._atmosphere(8.0,game.position2,3,5.5)
 	check(game.world.field.dusk>.75 and game.world.field.shadow_actor.visible,"Relays reveal dusk and distant figure")
 	check(game.world.field.grass_mat.get_shader_parameter("walker")==game.position2,"Blades receive the player's location for local bending")
+	check(is_equal_approx(game.world.field.grass_mat.get_shader_parameter("wind_clock"),5.5),"Wind has an elapsed clock even when a player stands still")
 	field_approach(station)
 	press_use()
 	check(game.state==Game.State.END and game.field_done,"Station completes Level 94")
