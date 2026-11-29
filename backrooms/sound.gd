@@ -13,8 +13,8 @@ func _ready() -> void:
 	bed=AudioStreamPlayer.new();add_child(bed)
 	fx=AudioStreamPlayer.new();add_child(fx)
 	foot=AudioStreamPlayer.new();add_child(foot)
-	for i in 7: loops.append(_clip(i,4.0,true))
-	for i in 18: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82,.69,.49,.44,.21,.60,.82][i],false))
+	for i in 9: loops.append(_clip(i,4.0,true))
+	for i in 14: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82,.69,.42][i],false))
 
 func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 	var size:=int(sec*RATE)
@@ -35,6 +35,8 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				4: x=.19*sin(TAU*46*t)+.075*sin(TAU*(94*t))+.105*smooth+.027*sin(TAU*196*t)
 				5: x=(.36+.18*sin(TAU*.50*t))*smooth+.038*sin(TAU*53*t)+.023*sin(TAU*79*t)
 				6: x=.035*sin(TAU*36*t)+.095*smooth+.015*white
+				7: x=(.22+.12*sin(TAU*.50*t))*smooth+.028*sin(TAU*56*t)+.018*sin(TAU*163*t)
+				8: x=.12*smooth+.035*sin(TAU*44*t)+.028*sin(TAU*45*t)+.015*sin(TAU*182*t)
 		else:
 			var envelope:=smoothstep(0.,.014,t)*pow(clampf(1.-t/sec,0.,1.),1.6)
 			match kind:
@@ -51,12 +53,7 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				10: x=(.27*smooth+.39*sin(TAU*(44*t+7*t*t))+.15*sin(TAU*133*t))*envelope
 				11: x=(.56*smooth+.095*white+.17*sin(TAU*(161*t-31*t*t)))*envelope
 				12: x=(.54*smooth+.06*white+.27*sin(TAU*(80*t-19*t*t)))*envelope
-				13: x=(.26*smooth+.46*sin(TAU*(117*t-45*t*t))+.15*sin(TAU*303*t))*envelope
-				14: x=(.19*smooth+.38*sin(TAU*(178*t-70*t*t))+.15*sin(TAU*657*t))*envelope
-				15: x=(.48*white+.21*sin(TAU*1328*t)+.27*sin(TAU*299*t))*envelope*exp(-9.*t)
-				16: x=(.20*sin(TAU*461.25*t)+.20*sin(TAU*619.1*t)+.15*sin(TAU*801.7*t))*envelope
-				17: x=(.18*sin(TAU*395.2*t)+.23*sin(TAU*592.8*t)+.18*sin(TAU*790.4*t)+.12*sin(TAU*1185.6*t))*envelope
-
+				13: x=(.8*smooth+.13*white+.38*sin(TAU*(134*t-38*t*t)))*envelope
 		pcm.encode_s16(i*2,int(clampf(x,-1,1)*27700))
 	var out:=AudioStreamWAV.new();out.format=AudioStreamWAV.FORMAT_16_BITS
 	out.mix_rate=RATE;out.data=pcm
@@ -75,9 +72,9 @@ func cue(i: int) -> void:
 	if quiet: return
 	fx.stream=hits[i];fx.volume_db=-11 if i==2 else -15;fx.play()
 
-func step(is_carpet: bool, sprint: bool, outdoors: bool=false) -> void:
+func step(is_carpet: bool, sprint: bool, outdoors: bool=false,wet:bool=false) -> void:
 	if quiet: return
-	foot.stream=hits[8 if outdoors else (0 if is_carpet else 1)]
+	foot.stream=hits[13 if wet else (8 if outdoors else (0 if is_carpet else 1))]
 	foot.volume_db=-25 if not sprint else -20
 	foot.pitch_scale=randf_range(.87,1.11)
 	foot.play()

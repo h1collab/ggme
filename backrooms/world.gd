@@ -1,6 +1,6 @@
 extends Node3D
 
-const Salvage = preload("res://backrooms/salvage.gd")
+const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
@@ -56,13 +56,15 @@ var switches: Array[Node3D]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
 var zero_event: Blackout
-var salvage_map:=0
-var salvage_exit_light: MeshInstance3D
+var depths: Depths
 var decor := RandomNumberGenerator.new()
 
-func _init(level: int, hunt_map: int=0) -> void:
+func _init(level: int) -> void:
 	zone=level
-	salvage_map=clampi(hunt_map,0,Salvage.MAPS.size()-1)
+	if zone in [Depths.POOL,Depths.COURT]:
+		depths=Depths.new(zone)
+		add_child(depths)
+		return
 	if zone==94:
 		field=Field.new();add_child(field)
 		spawn=Vector2(0,-.78)
@@ -79,7 +81,6 @@ func _init(level: int, hunt_map: int=0) -> void:
 		1: _hall()
 		2: _grid(MAP_ONE)
 		3: _lift()
-		Salvage.ZONE: _salvage()
 	_flush()
 
 func _palette() -> void:
@@ -90,9 +91,8 @@ func _palette() -> void:
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
 	}
-	var index:=2 if zone==Salvage.ZONE else zone
+	var index:=zone
 	var col: Array=sets[index]
-	if zone==Salvage.ZONE: col=Salvage.MAPS[salvage_map].palette
 	for i in 9:
 		var m := ShaderMaterial.new()
 		m.shader=SURFACE
@@ -124,7 +124,7 @@ func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
 	return m
 
 func _env() -> void:
-	var index:=2 if zone==Salvage.ZONE else zone
+	var index:=zone
 	var e := Environment.new()
 	e.background_mode=Environment.BG_COLOR
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
@@ -307,52 +307,6 @@ func _grid(layout: Array) -> void:
 		_report(center(Vector2i(9,1)))
 		_entity()
 
-func _salvage() -> void:
-	var level: Dictionary=Salvage.MAPS[salvage_map]
-	_grid(level.layout)
-	var rand:=RandomNumberGenerator.new()
-	rand.randomize()
-	var index:=1
-	var tone:=Color(level.tone)
-	for entry in level.signs:
-		var v:=center(entry[0])
-		_label(Vector3(v.x,2.56,v.y+2.73),"%02d  /  %s"%[index,entry[1]],1.62,.25,PI,level.tone,"273337")
-		_light(Vector3(v.x,2.96,v.y),tone,1.38,8.9)
-		index+=1
-		# Station pipes and Archive rack facades appear in different places without blocking routes.
-		if salvage_map==1:
-			for z in [-1.5,0.,1.5]:
-				_box(Vector3(v.x-2.6,1.5,v.y+z),Vector3(.23,2.88,.21),6)
-				_box(Vector3(v.x-2.6,1.20,v.y+z),Vector3(.41,.22,.33),8)
-		elif salvage_map==2 and index>2:
-			for y in [.38,.82,1.24,1.69]:
-				_box(Vector3(v.x+2.57,y,v.y),Vector3(.37,.074,2.78),8)
-				for z in [-.70,-.28,.22,.73]:
-					_box(Vector3(v.x+2.56,y+.17,v.y+z),Vector3(.28,.29,.28),5 if (int(y*5.0)+int(z*10.0))%3 else 6)
-	var sites: Array=level.sites.duplicate()
-	for i in range(sites.size()-1,0,-1):
-		var swap:=rand.randi_range(0,i)
-		var hold: Vector2i=sites[i];sites[i]=sites[swap];sites[swap]=hold
-	for i in Salvage.LOOT.size():
-		var at:=center(sites[i])+Vector2(1.55,-.82)
-		var box:=Salvage.Chest.new();box.position=Vector3(at.x,0.,at.y);add_child(box)
-		var tier: int=Salvage.LOOT[i][2]
-		box.setup(tier,i,Salvage.CHESTS[tier],TYPE,Salvage.LOOT[i][0])
-		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"chest":Salvage.CHESTS[tier].name,"tier":tier,"node":box,"taken":false})
-	var dock:=spawn+Vector2(2.,1.24)
-	_box(Vector3(dock.x,.43,dock.y),Vector3(.93,.86,.78),5,true)
-	_box(Vector3(dock.x,.92,dock.y),Vector3(1.06,.14,.90),8)
-	_box(Vector3(dock.x,1.05,dock.y),Vector3(.54,.12,.34),12)
-	_label(Vector3(dock.x,1.60,dock.y+.15),"DEPOSIT",1.0,.24)
-	items.append({"kind":"deposit","at":dock})
-	var gate:=spawn+Vector2(0.,-2.62)
-	_frame(gate,0.,"EXTRACT",false)
-	salvage_exit_light=prop(self,Vector3(gate.x,2.5,gate.y+.22),Vector3(.82,.095,.09),11)
-	items.append({"kind":"extract","at":gate})
-
-func arm_salvage_exit() -> void:
-	if is_instance_valid(salvage_exit_light): salvage_exit_light.material_override=materials[12]
-
 func _stub(p: Vector2,h: float) -> void:
 	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)
 	_box(Vector3(p.x-1.95,.11,p.y-1.85),Vector3(.79,.22,.83),5)
@@ -498,6 +452,7 @@ func move_lift(f: float, signal_on: bool) -> void:
 	lift_button.material_override=materials[11 if signal_on else 8]
 
 func ground(p: Vector2) -> float:
+	if is_instance_valid(depths): return depths.ground(p)
 	return field.eye_ground(p) if zone==94 else 0.
 
 func activate(i: int) -> void:
@@ -621,6 +576,7 @@ func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 	return p
 
 func walkable(p: Vector2, r: float=.27) -> bool:
+	if is_instance_valid(depths): return not depths.blocked(p,r)
 	if zone==94:
 		if p.x < -46. or p.x > 46. or p.y > 10. or p.y < -100.: return false
 		if field.house_blocked(p,r): return false

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Salvage = preload("res://backrooms/salvage.gd")
+const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Scene = preload("res://backrooms/main.tscn")
 const Game = preload("res://backrooms/game.gd")
@@ -256,16 +256,10 @@ func run() -> void:
 	check(is_equal_approx(game.world.field.grass_mat.get_shader_parameter("wind_clock"),5.5),"Wind has an elapsed clock even when a player stands still")
 	field_approach(station)
 	press_use()
-	check(game.state==Game.State.END and game.field_done,"Station completes Level 94")
-	var continued:=false
-	for line in game.core.get_children():
-		if line is Label and line.text=="TO BE CONTINUED": continued=true
-	check(continued,"Specific ending text")
-	game.saved_stage=-1;game.unlocked=0;game.field_done=false
-	game._load_save()
-	check(game.saved_stage==94 and game.field_done and game.unlocked==31,"Persistent field ending and five archive entries")
-	game._continue()
-	check(game.state==Game.State.END,"Completed field checkpoint returns to the end card")
+	check(game.state==Game.State.TRANSIT and game.next_stage==Depths.POOL and game.field_done,"Level 94 now opens the path into Level 37")
+	game._transit(1.45)
+	check(game.state==Game.State.PLAY and game.zone==Depths.POOL and game.saved_stage==37,"The transfer enters Poolrooms and creates a checkpoint")
+	_depths_smoke()
 	var cfg:=ConfigFile.new()
 	cfg.set_value("game","stage",3);cfg.set_value("game","archive_mask",15)
 	cfg.set_value("options","reduced_motion",true);cfg.set_value("options","sound",false)
@@ -274,7 +268,6 @@ func run() -> void:
 	check(game.saved_stage==-1 and game.chapter_one_done and not game.field_done and game.unlocked==15 and game.reduced and not game.selected_music,"Legacy completed chapter separates completion from Level 94 and retains options")
 	game._continue()
 	check(game.state==Game.State.LIFT,"Legacy completed save resumes through upgraded lift")
-	_salvage_smoke()
 	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
 	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
 	game.queue_free()
@@ -306,7 +299,7 @@ func field_approach(item: Dictionary) -> void:
 	check(game._near().get("at",Vector2.ZERO)==d,"Interactable field object is visible")
 
 func walk(goal: Vector2, running: bool) -> void:
-	for i in (2100 if game.zone==94 else 340):
+	for i in (2100 if game.zone in [94,188] else 400):
 		var delta:=goal-game.position2
 		if delta.length()<.120 or game.state!=Game.State.PLAY: return
 		game.grace=maxf(0,game.grace-1./60.)
@@ -315,93 +308,74 @@ func walk(goal: Vector2, running: bool) -> void:
 	check(false,"Route blocked where moving to "+str(goal)+" from "+str(game.position2))
 
 
-func _press_menu(label: String) -> bool:
-	for node in game.core.get_children():
-		if node is Button and label in node.text:
-			node.pressed.emit()
-			return true
-	return false
-
-func _salvage_smoke() -> void:
+func _depths_smoke() -> void:
+	check(game.world.depths.pool_water.size()>4 and game.world.ground(Vector2(18,12))<-.32 and is_zero_approx(game.world.ground(game.world.spawn)),"Level 37 has real tiled basins and lowered wading height")
+	check(game.world.depths.indicator.size()==2 and game.sound.last_mode==7 and game.unlocked==31,"Pool has its own objectives and audio, with prior archive intact")
+	_depth_use("pool_exit")
+	check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Both intake and return must be primed")
+	_depth_use("pool_log")
+	check("NORA" in game.subtitle.text,"Pool dialogue connects to the existing future tape")
+	_depth_use("valve",0)
+	check(game.depth_progress==1 and not game.world.depths.gate_open,"One pump cannot open the gate")
+	game._title();game._load_save();game._continue()
+	check(game.zone==37 and game.depth_progress==1,"Pool pump state persists after Continue")
+	_depth_use("valve",1)
+	check(game.depth_progress==3 and game.world.depths.gate_open,"Opening begins when both pumps are primed")
+	for i in 64: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.world.depths.gate_fraction>=.9,"The Poolrooms shutter physically rises")
+	_depth_use("pool_exit")
+	check(game.state==Game.State.TRANSIT and game.next_stage==Depths.COURT,"Playing through Level 37 opens Level 188")
+	game._transit(1.45)
+	check(game.state==Game.State.PLAY and game.zone==188 and game.sound.last_mode==8 and game.saved_stage==188,"Courtyard is a separately saved scene with different audio")
+	_depth_use("court_exit")
+	check(game.state==Game.State.PLAY and not game.campaign_done,"Courtyard exit is locked before calls")
+	_depth_use("court_log")
+	check("03, then 01, then 02" in game.subtitle.text,"Directory gives an actionable clue")
+	_depth_use("window",2)
+	check(game.depth_progress==1 and game.world.depths.lamps[2].material_override==game.world.depths.mats.focus,"Correct call lights its actual window")
+	_depth_use("window",1)
+	check(game.depth_progress==0,"An incorrect call resets only this puzzle")
+	_depth_use("window",2);_depth_use("window",0)
+	game._title();game._load_save();game._continue()
+	check(game.zone==188 and game.depth_progress==2 and game.unlocked==31,"Courtyard call progress and original archive survive Continue")
+	_depth_use("window",1)
+	for i in 64: game._play_tick(Vector2.ZERO,false,1./60.)
+	_depth_use("court_exit")
+	check(game.state==Game.State.END and game.campaign_done and game.saved_stage==188,"Entering the service door resolves the newly extended campaign")
+	var title:=false
+	for line in game.core.get_children():
+		if line is Label and line.text=="TO BE CONTINUED": title=true
+	check(title,"Final ending card reads TO BE CONTINUED")
+	game._title();game._load_save();game._continue()
+	check(game.state==Game.State.END and game.campaign_done,"Finished campaign remains finished after Continue")
+	var legacy:=ConfigFile.new()
+	legacy.set_value("game","field_done",true);legacy.set_value("game","stage",94);legacy.set_value("game","archive_mask",31)
+	legacy.save(Game.SAVE_PATH)
+	game._title();game._load_save();game._continue()
+	check(game.zone==Depths.POOL and game.saved_stage==37 and game.state==Game.State.PLAY,"Completed Level 94 saves from the old game can continue into the new levels")
 	game._title()
-	check(_press_menu("OTHER MODES") and game.state==Game.State.MODES,"Treasure Hunt has a separate title entry")
-	for map_id in Salvage.MAPS.size():
-		var map_data: Dictionary=Salvage.MAPS[map_id]
-		check(_press_menu(map_data.name) and game.zone==Salvage.ZONE and game.world.salvage_map==map_id,"Each menu button loads its own map")
-		check(game.world.map==map_data.layout and game.world.hunter==null,"Hunt maps are distinct and have no creatures")
-		check(game.scan_button.visible and game.map_button.visible and game.salvage_stats.visible,"Mobile shows scan, map, time, bank and inventory")
-		var loot: Array[Dictionary]=[]
-		var dock: Dictionary={}
-		var gate: Dictionary={}
-		var tiers: Dictionary={}
-		for item in game.world.items:
-			match item.kind:
-				"loot":
-					loot.append(item)
-					tiers[item.tier]=true
-					check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Every randomized chest has a route")
-					check(game.world.walkable(item.at+Vector2(-.78,0.)),"Each chest can be approached")
-				"deposit": dock=item
-				"extract": gate=item
-		check(loot.size()==8 and tiers.size()==3 and not dock.is_empty() and not gate.is_empty(),"Eight chests of three types, plus dock and exit")
-		for cell in map_data.sites:
-			var p: Vector2=game.world.center(cell)
-			check(not game.world.route(game.world.cell(game.world.spawn),cell).is_empty() and game.world.walkable(p+Vector2(.77,-.82)),"Every potential spawn can be reached in all three layouts")
-		for x in range(60,121,2):
-			check(game.world.walkable(Vector2(x*.10,game.world.spawn.y)),"Return dock does not block the main aisle")
-		var scan:=InputEventScreenTouch.new();scan.index=12;scan.pressed=true
-		scan.position=game.scan_button.get_global_rect().get_center()
-		game._input(scan)
-		check(game.salvage.scan>0. and "CACHE" in game._salvage_scan_text(),"Touch scan yields a cache distance and direction")
-		var clock:=game.salvage.left
-		scan.position=game.map_button.get_global_rect().get_center()
-		game._input(scan)
-		var board: Salvage.Blueprint
-		for n in game.core.get_children():
-			if n is Salvage.Blueprint: board=n
-		check(game.state==Game.State.BLUEPRINT and board!=null and board.layout==map_data.layout and board.player==game.position2/World.CELL,"Touch opens correct map with player marker")
-		game._physics_process(2.)
-		check(game.salvage.left==clock,"Looking at the map pauses the clock")
-		check(_press_menu("BACK TO HUNT") and game.state==Game.State.PLAY,"Resume from the map")
-		_hunt_touch(gate,Vector2(0,1),0.)
-		check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Exit denies extraction before quota")
-		for i in [3,4,6,5]:
-			var chest: Salvage.Chest=loot[i].node
-			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
-			check(chest.opening and chest.open_fraction==0. and not loot[i].taken and not chest.treasure.visible,"First tap unlatches, does not pick up")
-			for frame in 9: game._play_tick(Vector2.ZERO,false,1./60.)
-			check(chest.phase==0 and not chest.treasure.visible and absf(chest.lid_angle)<.01 and game.chest_status.visible,"Latch stage hides the loot and keeps the lid closed")
-			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
-			check(not loot[i].taken,"Repeated tap during animation cannot collect the reward early")
-			for frame in 25: game._play_tick(Vector2.ZERO,false,1./60.)
-			check(chest.lid_angle<-.4,"Main hinged motion starts before the reveal finishes")
-			for frame in 52: game._play_tick(Vector2.ZERO,false,1./60.)
-			check(chest.open_fraction==1. and chest.treasure.visible and chest.bloom.visible and loot[i].name in game.chest_card.text,"Final phase reveals the physical loot and its value before pickup")
-			check(absf(chest.lid.rotation.y)>1.4 if loot[i].tier==1 else absf(chest.lid.rotation.x)>1.7,"Safe swings horizontally while other lids lift up")
-			if loot[i].tier==1: check(chest.treasure.position.z>chest.depth*.5+.20,"Safe reward moves clear of the solid roof")
-			_hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
-		check(game.salvage.slots==3 and game.salvage.bank==0 and loot[3].taken and loot[3].node.visible and not loot[3].node.treasure.visible,"Taking fills the bag and leaves an empty open chest")
-		check(not loot[5].taken and loot[5].node.treasure.visible and "BAG FULL" in game.subtitle.text,"Fourth item stays in the open chest when the bag is full")
-		_hunt_touch(dock,Vector2(0,1),0.)
-		check(game.salvage.bank==502 and game.salvage.slots==0 and game.salvage.ready_to_leave(),"Dock banks 502 credits and enables the lift")
-		_hunt_touch(gate,Vector2(0,1),0.)
-		check(game.state==Game.State.SALVAGE_END and game.salvage.won and game.salvage_best==502,"Each map can be cleared")
-		check(_press_menu("CHANGE MAP"),"Can select another map after extraction")
-	game._start_salvage()
-	check(game.salvage.left==Salvage.LIMIT and game.salvage.bank==0 and game.salvage.slots==0,"Retry resets the round")
-	game.enemy=game.position2;game.grace=0.
-	game._play_tick(Vector2.ZERO,false,1./60.)
-	check(game.state==Game.State.PLAY,"No hidden pursuit or contact loss")
-	game.salvage.left=.01
-	game._play_tick(Vector2.ZERO,false,1./60.)
-	check(game.state==Game.State.SALVAGE_END and not game.salvage.won and game.salvage_best==502,"Time-out loses and leaves saved best alone")
-	game._title()
-	game._load_save()
-	check(game.saved_stage==-1 and game.chapter_one_done and game.unlocked==15 and game.salvage_best==502,"Hunt best persists without taking over the campaign save")
+	for control in game.core.get_children():
+		if control is Button: check("OTHER MODES" not in control.text and "TREASURE" not in control.text,"Treasure mode is absent from the title")
 
-func _hunt_touch(item: Dictionary,offset: Vector2,angle: float) -> void:
-	game.position2=item.at+offset
-	game.yaw=angle
+func _depth_use(kind:String,id:int=-9) -> void:
+	var chosen: Dictionary={}
+	for item in game.world.items:
+		if item.kind==kind and (id==-9 or item.i==id): chosen=item
+	check(not chosen.is_empty(),"Level has interactive "+kind)
+	if chosen.is_empty(): return
+	var d: Vector2=chosen.at
+	if game.zone==Depths.POOL:
+		var c:=game.world.cell(d)
+		var route:=game.world.route(game.world.cell(game.position2),c)
+		for tile in route: walk(game.world.center(tile),false)
+		var center:=game.world.center(c)
+		walk(center,false)
+	else:
+		walk(Vector2(0.,game.position2.y),false)
+		walk(Vector2(0.,d.y+1.35),false)
+		walk(Vector2(d.x,d.y+1.35),false)
+	var facing: Vector2=d-game.position2
+	game.yaw=atan2(-facing.x,-facing.y)
 	game._refresh()
-	check(game.use_button.visible and game._near().get("at")==item.at,"Hunt action is reachable: "+item.kind)
+	check(game._near().get("at")==d and game.use_button.visible,"Physical touch interaction prompt reaches "+kind)
 	press_use()

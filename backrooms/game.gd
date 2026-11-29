@@ -1,6 +1,6 @@
 extends Node3D
 
-const Salvage = preload("res://backrooms/salvage.gd")
+const Depths = preload("res://backrooms/liminal.gd")
 const Future = preload("res://backrooms/future94.gd")
 const VHS = preload("res://backrooms/vhs94.gdshader")
 const Blackout = preload("res://backrooms/blackout0.gd")
@@ -22,20 +22,13 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, MODES, SALVAGE_END, FUTURE, BLUEPRINT }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE }
 
 var state:=State.TITLE
 var zone:=0
-var salvage: Salvage
-var salvage_map_id:=0
-var map_button: Button
-var chest_card: Label
-var chest_status: ProgressBar
-var chest_subject: Salvage.Chest
-var salvage_best:=0
-var salvage_result:=""
-var scan_button: Button
-var salvage_stats: Label
+var campaign_done:=false
+var depth_progress:=0
+var arrival_fade:=0.
 var future: Future
 var future_filter: ColorRect
 var future_stamp: Label
@@ -153,12 +146,12 @@ func _load_save() -> void:
 		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
 		field_done=bool(c.get_value("game","field_done",false))
 		zero_cleared=bool(c.get_value("game","zero_blackout_cleared",false))
-		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE] else -1
+		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT] else -1
 		reduced=bool(c.get_value("options","reduced_motion",false))
 		unlocked=int(c.get_value("game","archive_mask",0)) & 31
 		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
 		selected_music=bool(c.get_value("options","sound",true))
-		salvage_best=maxi(0,int(c.get_value("salvage","best",0)))
+		campaign_done=bool(c.get_value("game","campaign_done",false)) and saved_stage==Depths.COURT
 
 func _save() -> void:
 	var c:=ConfigFile.new()
@@ -170,12 +163,13 @@ func _save() -> void:
 	c.set_value("options","sound",selected_music)
 	c.set_value("game","archive_mask",unlocked)
 	c.set_value("game","stage_mask",stored_mask)
-	c.set_value("salvage","best",salvage_best)
+	c.set_value("game","campaign_done",campaign_done)
 	c.save(SAVE_PATH)
 
 func _begin() -> void:
 	deaths=0
 	field_done=false
+	campaign_done=false
 	chapter_one_done=false
 	zero_cleared=false
 	intro_radio=false
@@ -190,10 +184,16 @@ func _build(level: int, reset: bool) -> void:
 		remove_child(world)
 		world.queue_free()
 	zone=level
-	chest_subject=null;cam.fov=73.
-	world=World.new(zone,salvage_map_id)
+	arrival_fade=0.;cam.fov=73.
+	depth_progress=0
+	world=World.new(zone)
 	add_child(world)
 	if zone==FIELD_ZONE: world.items=world.field.items
+	if is_instance_valid(world.depths):
+		world.items=world.depths.items
+		world.spawn=world.depths.spawn
+		world.spawn_yaw=PI if zone==Depths.POOL else 0.
+		if zone==Depths.POOL: world.map=Depths.PLAN
 	position2=world.spawn
 	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
 	stride=0.0;pace=0.0
@@ -225,7 +225,11 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		for i in 3:
 			collected[i]=(stored_mask & (1<<i))!=0
 			if collected[i] and level in [2,FIELD_ZONE]: world.activate(i)
-	sound.ambient(5 if zone==FIELD_ZONE else zone+1)
+	if is_instance_valid(world.depths):
+		depth_progress=mini(stored_mask,3)
+		world.depths.set_progress(depth_progress)
+		if depth_progress==3: world.depths.tick(1.)
+	sound.ambient(5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1)))
 	stage_card=2.6
 	_mode(State.PLAY)
 	match level:
@@ -233,19 +237,22 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		1: _note("NORA'S TAPE  /  Don't answer. Run to the steel door.",4.2)
 		2: _note("YOU  /  Amber pipes. This has to be the garage Nora meant.",5.)
 		FIELD_ZONE: _note("NORA  /  Follow the paved road. Check the three relays by the numbered houses.",6.)
+		Depths.POOL: _note("YOU  /  The station dropped me into a pool. The voice is coming from the pipes.",5.4)
+		Depths.COURT: _note("NORA  /  I'm not a voice on the line anymore. Find the night-shift directory.",6.)
 
 func _continue() -> void:
-	if field_done: _mode(State.END)
+	if campaign_done: _mode(State.END)
+	elif field_done and saved_stage==FIELD_ZONE: _enter(Depths.POOL)
 	elif saved_stage>=0: _enter(saved_stage,false)
 	elif chapter_one_done: _start_lift()
 	else: _begin()
 
 func _field_shortcut() -> void:
 	field_done=false
+	campaign_done=false
 	_enter(FIELD_ZONE,true)
 
 func _title() -> void:
-	salvage=null
 	_build(0,true)
 	sound.ambient(1)
 	_mode(State.TITLE)
@@ -266,10 +273,6 @@ func _mode(m: int) -> void:
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
 	controls.visible=playable and display_touch
 	room_stamp.visible=playable and in_bedroom
-	salvage_stats.visible=playable and zone==Salvage.ZONE
-	scan_button.visible=controls.visible and zone==Salvage.ZONE
-	map_button.visible=scan_button.visible
-	chest_card.hide();chest_status.hide()
 	for element in [future_filter,future_stamp,future_rec,future_exit,future_caption]:
 		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
@@ -285,7 +288,7 @@ func _mode(m: int) -> void:
 	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE,State.MODES,State.SALVAGE_END,State.BLUEPRINT]
+	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE]
 	signal_label.visible=state==State.TITLE
 	archive_ui.mode(0 if state==State.TITLE else (1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1)))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -303,38 +306,11 @@ func _mode(m: int) -> void:
 			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_continue,true)
 			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",_begin)
 			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",_field_shortcut)
-			_button("OTHER MODES  /  TREASURE HUNT",func():_mode(State.MODES))
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("MOVE: LEFT STICK    LOOK: RIGHT SWIPE" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
 		State.INTRO,State.TRANSIT,State.LIFT:
 			shade.color=Color(0,0,0,0)
-		State.MODES:
-			_text("OTHER MODES   /   SOLO",23,GOLD)
-			_text("TREASURE HUNT",81,PAPER,HEAD)
-			_text("Choose a map. Open chests, collect loot, bank 320 CR and take the lift.",26,PAPER)
-			_text("NO CREATURES   /   02:45   /   3 BAG SLOTS",23,GOLD)
-			for i in Salvage.MAPS.size():
-				_map_choice(i)
-			_text("BEST EXTRACTION   /   %03d CR"%salvage_best,21,GOLD)
-			_button("MAIN MENU",_title)
-		State.BLUEPRINT: _draw_blueprint()
-		State.SALVAGE_END:
-			_text("SALVAGE SHIFT   /   FIELD REPORT",23,GOLD)
-			_text("EXTRACTION COMPLETE" if salvage.won else "SHIFT LOST",72,PAPER,HEAD)
-			_text(salvage_result,26,PAPER)
-			_text("DEPOSITED  %03d CR    /    BEST  %03d CR"%[salvage.bank,salvage_best],23,GOLD)
-			_button("HUNT AGAIN",_start_salvage,true)
-			_button("CHANGE MAP",func():_mode(State.MODES))
-			_button("MAIN MENU",_title)
 		State.PAUSE:
-			if zone==Salvage.ZONE:
-				_text("SALVAGE SHIFT   /   CLOCK PAUSED",24,GOLD)
-				_text("HUNT PAUSED",67,PAPER,HEAD)
-				_button("RESUME HUNT",func():_mode(State.PLAY),true)
-				_button("RESTART HUNT",_start_salvage)
-				_button("CHANGE MAP",func():_mode(State.MODES))
-				_button("MAIN MENU",_title)
-				return
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
 			_button("RESUME",func():_mode(State.PLAY),true)
@@ -347,14 +323,16 @@ func _mode(m: int) -> void:
 			shade.color=Color(.018,.026,.022,.93)
 			_text("FIELD ARCHIVE   /   SIGNAL LOST",24,GOLD)
 			_text("TO BE CONTINUED",91,PAPER,HEAD)
-			_text("LEVEL 94  /  %d OF %d RECORDS"%[_archive_count(),RECORD_TOTAL],23,Color("c4d4bd"))
+			_text("LEVEL 188  /  %d OF %d RECORDS"%[_archive_count(),RECORD_TOTAL],23,Color("c4d4bd"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_title)
 		_: pass
 	if state==State.PLAY: _refresh()
 
 func _checkpoint_name() -> String:
-	if field_done: return "END OF RECORDING"
+	if campaign_done: return "END OF RECORDING"
+	if saved_stage==Depths.POOL or (saved_stage==FIELD_ZONE and field_done): return "LEVEL 37"
+	if saved_stage==Depths.COURT: return "LEVEL 188"
 	if saved_stage==FIELD_ZONE: return "LEVEL 94"
 	if saved_stage<0 and chapter_one_done: return "LIFT 01"
 	return STAGES[clampi(saved_stage,0,2)].code
@@ -489,14 +467,6 @@ func _interface() -> void:
 	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-284,-116,110,65),func():sprint_touch=not sprint_touch)
 	light_button=_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
 	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
-	scan_button=_touch_button("SCAN",Vector2(1,1),Rect2(-284,-206,110,65),_scan_salvage)
-	map_button=_touch_button("MAP",Vector2(1,0),Rect2(-112,91,83,56),_open_blueprint)
-	salvage_stats=_label_at(hud,Vector2(1,0),Rect2(-460,25,340,55),25,PAPER)
-	salvage_stats.add_theme_stylebox_override("normal",_panel(Color(.035,.055,.057,.94),Color("8d9f95"),6))
-	chest_card=_label_at(hud,Vector2(.5,0),Rect2(-195,143,390,77),25,PAPER)
-	chest_card.add_theme_stylebox_override("normal",_panel(Color(.026,.05,.054,.89),Color("86734d"),7))
-	chest_status=_bar(hud,Vector2(.5,0),Rect2(-163,229,326,5),Color("dcca8f"))
-
 	future_filter=ColorRect.new();_fill(future_filter,ui)
 	var filter_mat:=ShaderMaterial.new();filter_mat.shader=VHS;future_filter.material=filter_mat
 	future_stamp=_label_at(ui,Vector2(0,1),Rect2(46,-158,455,128),48,Color.WHITE)
@@ -568,21 +538,15 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode==KEY_ESCAPE:
 			match state:
 				State.PLAY: _mode(State.PAUSE)
-				State.PAUSE,State.READING,State.BLUEPRINT: _mode(State.PLAY)
+				State.PAUSE,State.READING: _mode(State.PLAY)
 				State.ARCHIVE: _mode(archive_from)
 				State.LIFT: _finish_chapter()
 				State.INTRO: _finish_intro()
 				State.FUTURE: _stop_future()
-				State.MODES,State.SALVAGE_END: _title()
-			return
-		if event.physical_keycode==KEY_M and state==State.BLUEPRINT:
-			_mode(State.PLAY)
 			return
 		if state==State.PLAY:
-			if event.physical_keycode==KEY_M: _open_blueprint()
 			if event.physical_keycode==KEY_E: _interact()
 			if event.physical_keycode==KEY_F: _toggle_light()
-			if event.physical_keycode==KEY_Q: _scan_salvage()
 	if state in [State.INTRO,State.LIFT]:
 		if event is InputEventScreenTouch and event.pressed and skip.get_global_rect().has_point(event.position):
 			if state==State.LIFT: _finish_chapter()
@@ -638,6 +602,9 @@ func _process(dt: float) -> void:
 		State.LIFT: _lift_tick(state_time)
 		State.FUTURE: _future_tick(state_time)
 		State.PLAY:
+			if arrival_fade>0.:
+				arrival_fade=maxf(0.,arrival_fade-dt)
+				dim.color=Color(.02,.05,.06,arrival_fade)
 			note_timer=maxf(0,note_timer-dt)
 			if note_timer<=0: subtitle.text=""
 			stage_card=maxf(0,stage_card-dt)
@@ -673,6 +640,8 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 		stamina=1.0
 	var requested:=move.rotated(-yaw)
 	var speed:=((7.25 if zone==1 else 5.58) if running else (3.74 if zone==1 else 3.28))
+	var wading:=zone==Depths.POOL and world.depths.wet(position2)
+	if wading: speed*=.71
 	var before:=position2
 	position2=world.slide(position2,requested*speed*dt)
 	var moved:=position2.distance_to(before)
@@ -680,7 +649,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	stride+=moved*(2.65 if running else 3.35)
 	step_timer+=moved
 	if step_timer>(1.36 if running else 1.12):
-		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE)
+		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE,wading)
 	if zone==0: _blackout_tick(dt)
 	if zone==1:
 		_chase(dt)
@@ -694,7 +663,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 			sound.cue(4)
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
-	if zone==Salvage.ZONE: _salvage_tick(dt)
+	if is_instance_valid(world.depths): world.depths.tick(dt)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -732,7 +701,7 @@ func _camera(run: float) -> void:
 	var sway:=0.0 if reduced else cos(stride*.54)*pace*.008
 	cam.position=Vector3(position2.x,world.ground(position2)+1.66+bob,position2.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
-	torch.visible=torch_on and zone in [0,2,Salvage.ZONE] and state not in [State.INTRO,State.TITLE,State.END]
+	torch.visible=torch_on and zone in [0,2,Depths.POOL,Depths.COURT] and state not in [State.INTRO,State.TITLE,State.END]
 	torch.shadow_enabled=torch.visible and zone==0
 	torch.light_energy=2.35 if zone==0 else 1.68
 	torch.spot_angle=19. if zone==0 else 31.
@@ -791,7 +760,6 @@ func _near() -> Dictionary:
 	for item in world.items:
 		var delta: Vector2=item.at-position2
 		var size:=delta.length()
-		if item.get("taken",false): continue
 		if item.kind=="field_house" and world.field.bedroom.opened: continue
 		if size<best and (size<.66 or facing.dot(delta.normalized())>.2):
 			var approach: Vector2=item.at-delta.normalized()*minf(.55,size)
@@ -803,8 +771,8 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
-	if zone==Salvage.ZONE:
-		_salvage_use(item)
+	if is_instance_valid(world.depths):
+		_depth_action(item)
 	elif item.kind=="field_future":
 		_start_future()
 	elif item.kind=="field_house":
@@ -870,8 +838,8 @@ func _recording(i: int) -> void:
 	_button("KEEP MOVING",func():_mode(State.PLAY),true)
 
 func _refresh() -> void:
-	if zone==Salvage.ZONE:
-		_refresh_salvage()
+	if is_instance_valid(world.depths):
+		_refresh_depths()
 		return
 	var count:=collected.count(true)
 	if zone==1:
@@ -997,8 +965,12 @@ func _transit(t: float) -> void:
 	subtitle.text=transition_label if t>.42 else ""
 	dim.color=Color(.015,.018,.015,factor*.78)
 	if t>=1.41:
-		if next_stage>=STAGES.size(): _start_lift()
-		else: _enter(next_stage)
+		if next_stage==3: _start_lift()
+		else:
+			_enter(next_stage)
+			if is_instance_valid(world.depths):
+				arrival_fade=.72
+				dim.color=Color(.02,.05,.06,.72)
 
 func _start_lift() -> void:
 	_build(3,false)
@@ -1032,159 +1004,77 @@ func _finish_chapter() -> void:
 func _end_field() -> void:
 	field_done=true
 	_save()
-	sound.cue(5)
-	_mode(State.END)
+	_start_transit(Depths.POOL,"STATION 94  /  The wind stops. Water takes its place.")
 
-func _map_choice(id: int) -> void:
-	var data: Dictionary=Salvage.MAPS[id]
-	var b:=_btn("%02d   /   %s     ·     %s"%[id+1,data.name,data.tag],Vector2(738,64),false)
-	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
-	b.add_theme_color_override("font_color",Color(data.tone))
-	core.add_child(b)
-	b.pressed.connect(func():salvage_map_id=id;_start_salvage())
-
-func _start_salvage() -> void:
-	salvage=Salvage.new()
-	_build(Salvage.ZONE,true)
-	sound.ambient(3)
-	_mode(State.PLAY)
-	_note("SALVAGE SHIFT  /  Open a chest, then take its treasure. Deposit 320 CR to unlock the lift.",5.5)
-
-func _scan_salvage() -> void:
-	if state!=State.PLAY or zone!=Salvage.ZONE: return
-	if not salvage.pulse(): return
-	sound.cue(3)
-
-func _salvage_tick(dt: float) -> void:
-	salvage.tick(dt)
-	if salvage.left<=0.:
-		_finish_salvage(false,"Time ran out before you reached the lift.")
-		return
-	var pull:=0.
-	for item in world.items:
-		if item.kind=="loot" and item.node.opening and not item.taken:
-			var chest: Salvage.Chest=item.node
-			var was:=chest.phase
-			chest.animate(dt,age)
-			if chest==chest_subject and position2.distance_to(item.at)<2.7:
-				if was!=chest.phase:
-					if chest.phase==1: sound.cue(14 if item.tier==1 else 13)
-					if chest.phase==2: sound.cue(17 if item.tier==2 else 16)
-				var t:=chest.open_fraction
-				pull=smoothstep(.005,.35,t)*(1.-smoothstep(.73,1.,t))
-	cam.fov=lerpf(cam.fov,73.-(0. if reduced else 4.6*pull),minf(1.,dt*9.))
-
-func _open_blueprint() -> void:
-	if state==State.PLAY and zone==Salvage.ZONE: _mode(State.BLUEPRINT)
-
-func _draw_blueprint() -> void:
-	var map_data: Dictionary=Salvage.MAPS[salvage_map_id]
-	_text("SALVAGE SHIFT   /   MAP   /   CLOCK PAUSED",21,GOLD)
-	_text(map_data.name,57,PAPER,HEAD)
-	var board:=Salvage.Blueprint.new()
-	board.custom_minimum_size=Vector2(665,390)
-	board.layout=world.map
-	board.player=position2/World.CELL
-	board.heading=yaw
-	board.unlocked=salvage.ready_to_leave()
-	for item in world.items:
-		if item.kind=="deposit": board.dock=item.at/World.CELL
-		if item.kind=="extract": board.exit=item.at/World.CELL
-		if item.kind=="loot" and salvage.scan>0. and not item.taken and position2.distance_to(item.at)<18.: board.pings.append(item.at/World.CELL)
-	core.add_child(board)
-	_text("WHITE: YOU    /    GOLD: DEPOSIT    /    PINK OR GREEN: LIFT    /    BLUE: SCAN",19,PAPER)
-	_button("BACK TO HUNT",func():_mode(State.PLAY),true)
-
-func _salvage_use(item: Dictionary) -> void:
+func _depth_action(item: Dictionary) -> void:
 	match item.kind:
-		"loot":
-			if not item.node.opening:
-				item.node.opening=true
-				item.node.reduce_fx=reduced
-				chest_subject=item.node
-				sound.cue(15)
-			elif item.node.open_fraction<1.: return
-			elif salvage.collect(item.value):
-				item.taken=true
-				item.node.empty()
-				sound.cue(5)
-				_note("%s  /  +%d CR TO BAG"%[item.name,item.value],2.6)
-			else:
-				sound.cue(1)
-				_note("BAG FULL  /  Take your loot back to the deposit dock.",3.3)
-		"deposit":
-			var amount:=salvage.deposit()
-			if salvage.ready_to_leave(): world.arm_salvage_exit()
-			if amount>0:
+		"pool_log":
+			sound.cue(4)
+			_note("NORA  /  You were right about the tape. Check both pumps, then look for the windows.",5.6)
+		"valve":
+			var flag:=1<<int(item.i)
+			if (depth_progress & flag)==0:
+				_set_depth_progress(depth_progress|flag)
 				sound.cue(7)
-				_note("LIFT UNLOCKED  /  Extract now, or open more chests if there is time." if salvage.ready_to_leave() else "DEPOSITED  /  +%d CR"%amount,4.)
-			else: _note("DEPOSIT DOCK  /  Your bag is empty.",2.6)
-		"extract":
-			if salvage.ready_to_leave(): _finish_salvage(true,"You took the lift with your recovered credits.")
+				_note("PUMP ONLINE  /  Observation exit is open." if depth_progress==3 else "PUMP ONLINE  /  One more line has to be primed.",4.)
+			else: _note("PUMP PANEL  /  Line is already live.",2.5)
+		"pool_exit":
+			if depth_progress<3: _note("EXIT LOCKED  /  Activate the intake and return pumps.",3.8)
+			elif world.depths.gate_fraction>=.70: _start_transit(Depths.COURT,"YOU  /  That window is looking back at a courtyard.")
+		"court_log":
+			sound.cue(3)
+			_note("NIGHT SHIFT DIRECTORY  /  Answer window 03, then 01, then 02.",6.)
+		"window":
+			if depth_progress==3: return
+			if item.i==Depths.WINDOW_ORDER[depth_progress]:
+				_set_depth_progress(depth_progress+1)
+				sound.cue(7)
+				_note("NORA  /  That's my window. Come through the service door." if depth_progress==3 else "WINDOW %02d  /  A light comes on."%(item.i+1),3.7)
 			else:
+				_set_depth_progress(1 if item.i==Depths.WINDOW_ORDER[0] else 0)
 				sound.cue(1)
-				_note("LIFT LOCKED  /  Deposit %d more credits."%(Salvage.QUOTA-salvage.bank),3.)
+				_note("The sequence changed. Check the night-shift directory.",3.6)
+		"court_exit":
+			if depth_progress<3:
+				_note("SERVICE DOOR  /  The three call lights must be answered in order.",3.8)
+			elif world.depths.gate_fraction>=.70:
+				campaign_done=true
+				_save()
+				sound.cue(5)
+				_mode(State.END)
 	if state==State.PLAY: _refresh()
 
-func _finish_salvage(win: bool,reason: String) -> void:
-	salvage.won=win
-	if win and salvage.bank>salvage_best:
-		salvage_best=salvage.bank
-		_save()
-	salvage_result=reason
-	sound.cue(5 if win else 2)
-	_mode(State.SALVAGE_END)
+func _set_depth_progress(value:int)->void:
+	depth_progress=value
+	stored_mask=value
+	world.depths.set_progress(value)
+	_save()
 
-func _refresh_salvage() -> void:
-	chapter.text=Salvage.MAPS[salvage_map_id].name+"   /   SOLO"
-	objective.text="FIND CACHES  /  BANK 320 CR" if not salvage.ready_to_leave() else "LIFT READY  /  EXTRACT"
-	salvage_stats.text="%s   |   BANK %03d   |   BAG %d/3"%[salvage.clock_text(),salvage.bank,salvage.slots]
-	salvage_stats.add_theme_color_override("font_color",Color("ffae8a") if salvage.left<25. else PAPER)
+func _refresh_depths()->void:
+	chapter.text="LEVEL 37   /   SUBLIMITY" if zone==Depths.POOL else "LEVEL 188   /   COURTYARD"
+	if zone==Depths.POOL:
+		var count:=int((depth_progress&1)!=0)+int((depth_progress&2)!=0)
+		objective.text="PRIME THE PUMPS   /   %d OF 2"%count if count<2 else "FIND THE OBSERVATION EXIT"
+	else:
+		objective.text="ANSWER WINDOWS   /   %d OF 3"%depth_progress if depth_progress<3 else "REACH THE SERVICE DOOR"
 	energy.value=stamina
 	var item:=_near()
 	var prompt:=""
-	chest_card.hide();chest_status.hide()
 	if not item.is_empty():
 		match item.kind:
-			"loot":
-				var chest: Salvage.Chest=item.node
-				if not chest.opening: prompt="OPEN  /  "+item.chest
-				elif chest.open_fraction<1.:
-					prompt=["RELEASING LATCH","LIFTING LID" if item.tier!=1 else "SWINGING DOOR","REVEALING LOOT"][mini(chest.phase,2)]
-					chest_status.visible=true;chest_status.value=chest.open_fraction
-				else: prompt="%s  /  %d CR"%[item.name,item.value]
-				if chest.opening:
-					chest_card.visible=true
-					chest_card.add_theme_color_override("font_color",chest.glow)
-					var grade: String=["FIELD SUPPLY","RESTRICTED","RARE FIND"][item.tier]
-					chest_card.text=item.chest+"\n"+prompt if chest.phase<2 else grade+"\n"+(item.name+"  /  %d CR"%item.value)
-
-			"deposit": prompt="DEPOSIT  /  %d CR"%salvage.bag
-			"extract": prompt="TAKE LIFT" if salvage.ready_to_leave() else "CHECK LIFT"
-	var cue:=_salvage_scan_text()
-	callout.text="E  /  "+prompt if not prompt.is_empty() else (cue if not cue.is_empty() else "Q  /  SCAN    M  /  MAP")
+			"valve": prompt="PRIME PUMP" if (depth_progress & (1<<int(item.i)))==0 else "CHECK PUMP"
+			"pool_log": prompt="PLAY NORA'S RECORDING"
+			"pool_exit": prompt="CHECK EXIT" if depth_progress<3 else "GO THROUGH"
+			"court_log": prompt="READ DIRECTORY"
+			"window": prompt="CALL WINDOW %02d"%(item.i+1) if depth_progress<3 else ""
+			"court_exit": prompt="CHECK SERVICE DOOR" if depth_progress<3 else "ENTER SERVICE DOOR"
+	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
 	use_button.visible=display_touch and not prompt.is_empty()
-	use_button.text=("OPEN" if not item.node.opening else ("TAKE" if item.node.open_fraction>=1. else "WAIT")) if item.get("kind","")=="loot" else "USE"
-	action_plate.text=prompt if use_button.visible else cue
-	action_plate.visible=display_touch and not action_plate.text.is_empty()
+	use_button.text="USE"
+	action_plate.text=prompt
+	action_plate.visible=use_button.visible
 	run_button.text="RUN ON" if sprint_touch else "RUN"
 	light_button.text="LIGHT ON" if torch_on else "LIGHT"
-	scan_button.text=("SCAN %ds"%ceili(salvage.cooldown)) if salvage.cooldown>0. else "SCAN"
-
-func _salvage_scan_text() -> String:
-	if salvage.scan<=0.: return ""
-	var closest: Vector2=world.spawn
-	var distance:=INF
-	for item in world.items:
-		if item.kind=="loot" and not item.taken:
-			var d:=position2.distance_to(item.at)
-			if d<distance:
-				distance=d;closest=item.at
-	var label:="DOCK" if is_inf(distance) else "CACHE"
-	var relative:=(closest-position2).rotated(yaw)
-	var direction:="AHEAD" if relative.y<0. else "BEHIND"
-	if absf(relative.x)>absf(relative.y)*.72: direction="LEFT" if relative.x<0. else "RIGHT"
-	return "%s  /  %d M  %s"%[label,roundi(relative.length()),direction]
 
 func _start_future() -> void:
 	if state!=State.PLAY or zone!=FIELD_ZONE: return
