@@ -3,6 +3,7 @@ uniform vec3 tint : source_color = vec3(0.6);
 uniform vec3 lamp : source_color = vec3(1.0,0.88,0.68);
 uniform int surface = 0;
 uniform int zone = 0;
+uniform float breaker_clock = -1.0;
 varying vec3 p;
 varying vec3 n;
 float hash21(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.545);}
@@ -42,7 +43,18 @@ float pool=1.0;
 if(zone==0){vec2 f=abs(fract(p.xz/6.0)-.5);pool=mix(.68,1.07,exp(-dot(f,f)*5.0));}
 else if(zone==1){pool=.62+.36*pow(abs(cos(p.z*.235)),5.0);}
 else if(zone==2){pool=.46+.37*pow(abs(cos((p.z-3.0)*.24)),4.0);}
+float grid_power=1.0;
+if(zone==0){
+    vec2 tile=round(p.xz/6.0);
+    float segment=min(4.0,floor(abs(tile.x-2.0)+.67*abs(tile.y-3.0)));
+    float step_at=.11+segment*.46;
+    grid_power=1.-smoothstep(step_at,step_at+.34,breaker_clock);
+}
 ALBEDO=tint*v;
 ROUGHNESS=sheen;
-EMISSION=tint*v*lamp*pool*(zone==0?.38:(zone==1?.31:(zone==2?.26:.32)));
+EMISSION=tint*v*lamp*pool*(zone==0?.38*grid_power:(zone==1?.31:(zone==2?.26:.32)));
+if(surface==6 && zone==0){
+    ALBEDO=mix(tint*.10,tint,grid_power);
+    EMISSION=tint*grid_power*.88;
+}
 }

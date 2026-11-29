@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256" viewBox="0 0 512 256">
+  <defs>
+    <radialGradient id="eye"><stop offset="0" stop-color="#faf7df" stop-opacity="1"/><stop offset=".53" stop-color="#dedfbe" stop-opacity=".93"/><stop offset="1" stop-color="#929883" stop-opacity="0"/></radialGradient>
+    <linearGradient id="grin" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f3ead1"/><stop offset=".45" stop-color="#d3d7bb"/><stop offset="1" stop-color="#9caa91"/></linearGradient>
+  </defs>
+  <path d="M83 90 Q123 41 180 66 Q204 78 213 101 Q147 108 94 102Z" fill="url(#eye)" opacity=".23"/>
+  <path d="M300 95 Q326 49 369 56 Q404 63 421 89 Q378 102 313 104Z" fill="url(#eye)" opacity=".23"/>
+  <path d="M119 84 Q145 68 172 80 Q176 83 177 88 Q152 97 124 91Z" fill="#e5e6cd" opacity=".88"/>
+  <path d="M327 85 Q343 70 372 72 Q386 73 390 83 Q367 91 330 92Z" fill="#f0ebd5" opacity=".91"/>
+  <path d="M79 126 C125 147 180 152 254 151 C326 150 386 133 437 109 C390 163 329 198 256 203 C177 209 120 180 79 126Z" fill="#121912" opacity=".38"/>
+  <path d="M78 121 C134 150 184 156 246 154 C321 152 380 136 438 105 C405 145 377 167 336 179 C307 191 284 194 251 196 C170 200 104 160 78 121Z" fill="url(#grin)"/>
+  <path d="M101 135 C153 163 207 170 252 168 C318 165 383 147 415 123 C373 163 314 177 252 180 C190 184 129 163 101 135Z" fill="#283429"/>
+  <g fill="#e5e4c8" opacity=".86">
+    <path d="M131 147 l13 5 2 10 -7 -2Z"/><path d="M154 155 l12 3 5 11 -12 -3Z"/>
+    <path d="M176 160 l14 3 3 11 -13 -2Z"/><path d="M199 164 l17 2 -1 11 -13 -1Z"/>
+    <path d="M223 166 l17 0 1 11 -15 1Z"/><path d="M249 166 l18 -1 -1 12 -16 1Z"/>
+    <path d="M277 164 l15 -3 -1 12 -13 3Z"/><path d="M300 160 l16 -3 -3 12 -14 3Z"/>
+    <path d="M324 154 l14 -4 -4 11 -13 5Z"/><path d="M347 148 l14 -6 -6 11 -11 4Z"/>
+    <path d="M368 140 l12 -6 -6 10 -11 5Z"/><path d="M387 132 l11 -7 -5 8 -9 5Z"/>
+  </g>
+  <path d="M105 144 Q149 180 202 184 M291 184 Q362 176 409 134" fill="none" stroke="#b4c0a2" stroke-linecap="round" stroke-width="2" opacity=".36"/>
+</svg>

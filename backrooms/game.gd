@@ -1,5 +1,6 @@
 extends Node3D
 
+const Blackout = preload("res://backrooms/blackout0.gd")
 const World = preload("res://backrooms/world.gd")
 const Sound = preload("res://backrooms/sound.gd")
 const HEAD = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -39,6 +40,7 @@ var grace:=0.0
 var stage_card:=0.0
 var sprint_touch:=false
 var torch_on:=true
+var zero_cleared:=false
 var stamina:=1.0
 var collected: Array[bool]=[false,false,false]
 var enemy:=Vector2.ZERO
@@ -92,6 +94,7 @@ var energy: ProgressBar
 var dim: ColorRect
 var controls: Control
 var use_button: Button
+var light_button: Button
 var run_button: Button
 var skip: Label
 var joy_center: Control
@@ -126,6 +129,7 @@ func _load_save() -> void:
 		var legacy:=int(c.get_value("game","stage",-1))
 		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
 		field_done=bool(c.get_value("game","field_done",false))
+		zero_cleared=bool(c.get_value("game","zero_blackout_cleared",false))
 		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE] else -1
 		reduced=bool(c.get_value("options","reduced_motion",false))
 		unlocked=int(c.get_value("game","archive_mask",0)) & 31
@@ -137,6 +141,7 @@ func _save() -> void:
 	c.set_value("game","stage",saved_stage)
 	c.set_value("game","chapter_one_done",chapter_one_done)
 	c.set_value("game","field_done",field_done)
+	c.set_value("game","zero_blackout_cleared",zero_cleared)
 	c.set_value("options","reduced_motion",reduced)
 	c.set_value("options","sound",selected_music)
 	c.set_value("game","archive_mask",unlocked)
@@ -147,6 +152,7 @@ func _begin() -> void:
 	deaths=0
 	field_done=false
 	chapter_one_done=false
+	zero_cleared=false
 	intro_radio=false
 	_build(-1,true)
 	_make_arms()
@@ -169,7 +175,9 @@ func _build(level: int, reset: bool) -> void:
 	stamina=1.0
 	if reset:
 		collected=[false,false,false]
-		torch_on=true
+		torch_on=zone!=0
+	if zone==0 and zero_cleared:
+		world.zero_event.complete_previously()
 	enemy=Vector2(0,-5) if zone==1 else Vector2(60,42)
 	enemy_tick=0.0; enemy_alarm=0.0; enemy_nodes.clear();patrol_at=0
 	grace=2.40 if zone==1 else 1.8
@@ -414,7 +422,7 @@ func _interface() -> void:
 	joy_dot=_circle(joy_center,Vector2(.5,.5),Rect2(-28,-28,56,56),Color(.53,.56,.42,.76),Color(.74,.75,.60,.88))
 	use_button=_touch_button("USE",Vector2(1,1),Rect2(-165,-206,131,65),_interact)
 	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-284,-116,110,65),func():sprint_touch=not sprint_touch)
-	_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
+	light_button=_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
 	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
@@ -518,6 +526,7 @@ func _look(d: Vector2,f: float) -> void:
 func _toggle_light() -> void:
 	torch_on=not torch_on
 	sound.cue(3)
+	if state==State.PLAY: _camera(.55)
 
 func _process(dt: float) -> void:
 	age+=dt;state_time+=dt
@@ -564,6 +573,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	step_timer+=moved
 	if step_timer>(1.36 if running else 1.12):
 		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE)
+	if zone==0: _blackout_tick(dt)
 	if zone==1:
 		_chase(dt)
 		if position2.y>76.0 and dialogue_flag<2:
@@ -580,12 +590,43 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	_camera(1.0 if running else .55)
 	_refresh()
 
+func _blackout_tick(dt: float) -> void:
+	var event:=world.zero_event
+	if not event.triggered:
+		if event.dismissed or not Blackout.TRIGGER.has_point(position2): return
+		event.begin()
+		_note("YOU  /  The lights are going out.",3.2)
+	var used_to_be_done:=event.dismissed
+	var forward:=Vector3(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
+	var delta:=Vector2(Blackout.MARK.x,Blackout.MARK.z)-position2
+	var facing: bool=false
+	if torch_on and delta.length_squared()<256.:
+		facing=world.clear_line(position2,Vector2(Blackout.MARK.x,Blackout.MARK.z))
+	event.advance(dt,Vector3(position2.x,1.62,position2.y),forward,torch_on,facing)
+	world.blackout_lights(event.power_clock)
+	if not event.dismissed and event.waves<Blackout.GROUP_TICKS.size() and event.running_time>=Blackout.GROUP_TICKS[event.waves]:
+		event.waves+=1
+		sound.cue(9)
+	if not event.dismissed and event.running_time-dt<Blackout.SHOW_AFTER and event.running_time>=Blackout.SHOW_AFTER:
+		sound.ambient(6)
+		sound.cue(10)
+		_note("YOU  /  Something down there. Keep the beam on it.",5.9)
+	if event.dismissed and not used_to_be_done:
+		zero_cleared=true
+		_save()
+		sound.cue(11)
+		_note("YOU  /  It's gone. The lights are coming back.",4.9)
+	if event.dismissed and event.finish_time-dt<1.65 and event.finish_time>=1.65: sound.ambient(1)
+
 func _camera(run: float) -> void:
 	var bob:=0.0 if reduced else sin(stride)*pace*(.025+.033*run)
 	var sway:=0.0 if reduced else cos(stride*.54)*pace*.008
 	cam.position=Vector3(position2.x,world.ground(position2)+1.66+bob,position2.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
-	torch.visible=torch_on and zone==2 and state not in [State.INTRO,State.TITLE,State.END]
+	torch.visible=torch_on and zone in [0,2] and state not in [State.INTRO,State.TITLE,State.END]
+	torch.shadow_enabled=torch.visible and zone==0
+	torch.light_energy=2.35 if zone==0 else 1.68
+	torch.spot_angle=19. if zone==0 else 31.
 
 func _chase(dt: float) -> void:
 	if grace<=0:
@@ -685,7 +726,9 @@ func _interact() -> void:
 			stored_mask|=1<<i
 			_save()
 	else:
-		if collected.count(true)<3:
+		if zone==0 and world.zero_event.triggered and not world.zero_event.dismissed:
+			_note("YOU  /  I should check the dark hallway with the flashlight first.",4.0)
+		elif collected.count(true)<3:
 			_note("Nora left three recordings. The last one explains what's past this door." if zone==0 else "No lift power. Find all three breakers.",3.8)
 			sound.cue(1)
 		else:
@@ -711,7 +754,7 @@ func _refresh() -> void:
 	elif zone==FIELD_ZONE:
 		objective.text=("TUNE RELAYS  /  %d OF 3"%count) if count<3 else "REACH BROADCAST STATION"
 	elif zone==0:
-		objective.text=("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN"
+		objective.text=("AIM THE FLASHLIGHT" if torch_on else ("TURN ON FLASHLIGHT" if display_touch else "F  /  TURN ON FLASHLIGHT")) if world.zero_event.triggered and not world.zero_event.dismissed else (("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN")
 	else:
 		objective.text=("POWER BREAKERS  /  %d OF 3"%count) if count<3 else "TAKE LIFT 01"
 	chapter.text="LEVEL 94   /   MOTION" if zone==FIELD_ZONE else STAGES[zone].code+"   /   "+STAGES[zone].name
@@ -733,6 +776,7 @@ func _refresh() -> void:
 	action_plate.text=prompt
 	action_plate.visible=use_button.visible
 	run_button.text="RUN ON" if sprint_touch else "RUN"
+	light_button.text="LIGHT ON" if zone in [0,2] and torch_on else "LIGHT"
 
 func _note(msg: String,t: float) -> void:
 	subtitle.text=msg;note_timer=t

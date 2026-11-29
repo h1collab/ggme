@@ -1,5 +1,6 @@
 extends Node3D
 
+const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Field = preload("res://backrooms/field94.gd")
@@ -51,6 +52,9 @@ var lift_daylight: OmniLight3D
 var lift_button: MeshInstance3D
 var field: Field
 var switches: Array[Node3D]=[]
+var breaker_env: Environment
+var zero_lamps: Array[Dictionary]=[]
+var zero_event: Blackout
 var decor := RandomNumberGenerator.new()
 
 func _init(level: int) -> void:
@@ -64,7 +68,10 @@ func _init(level: int) -> void:
 	_env()
 	match zone:
 		-1: _office()
-		0: _grid(MAP_ZERO)
+		0:
+			_grid(MAP_ZERO)
+			zero_event=Blackout.new()
+			add_child(zero_event)
 		1: _hall()
 		2: _grid(MAP_ONE)
 		3: _lift()
@@ -88,6 +95,13 @@ func _palette() -> void:
 		m.set_shader_parameter("zone",zone)
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
+	if zone==0:
+		var fixture:=ShaderMaterial.new()
+		fixture.shader=SURFACE
+		fixture.set_shader_parameter("tint",Color(col[7]))
+		fixture.set_shader_parameter("surface",6)
+		fixture.set_shader_parameter("zone",0)
+		materials[9]=fixture
 	materials[10]=_flat(Color("141519"))
 	materials[11]=_flat(Color("771b16"),true)
 	materials[12]=_flat(Color("53bd86"),true)
@@ -123,6 +137,7 @@ func _env() -> void:
 	var w := WorldEnvironment.new()
 	w.environment=e
 	add_child(w)
+	if zone==0: breaker_env=e
 
 func _box(at: Vector3, size: Vector3, id: int, hit: bool=false) -> void:
 	if not batches.has(id): batches[id]=[]
@@ -151,7 +166,7 @@ func _flush() -> void:
 		for i in mm.instance_count: mm.set_instance_transform(i,batches[id][i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh=mm
-		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if zone==0 and id in [0,2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	batches.clear()
 
@@ -196,6 +211,23 @@ func _light(pos: Vector3,c: Color, energy: float, reach: float) -> void:
 	l.omni_attenuation=1.65
 	add_child(l)
 	l.position=pos
+	if zone==0:
+		zero_lamps.append({"node":l,"energy":energy,"band":Blackout.band(Vector2(pos.x,pos.z))})
+
+func blackout_lights(clock: float) -> void:
+	if zone!=0: return
+	for i in range(10):
+		var shader:=materials[i] as ShaderMaterial
+		if shader: shader.set_shader_parameter("breaker_clock",clock)
+	for record in zero_lamps:
+		var at: float=Blackout.GROUP_TICKS[record.band]
+		var gain:=1.-smoothstep(at,at+.34,clock)
+		var light: OmniLight3D=record.node
+		light.light_energy=record.energy*gain
+		light.visible=gain>.002
+	var dimmed:=smoothstep(.13,2.24,clock)
+	breaker_env.ambient_light_energy=lerpf(.60,.019,dimmed)
+	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
 
 func _office() -> void:
 	_box(Vector3(0,-.105,-4),Vector3(6.6,.2,28),4)

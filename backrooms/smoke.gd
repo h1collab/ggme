@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Blackout = preload("res://backrooms/blackout0.gd")
 const Scene = preload("res://backrooms/main.tscn")
 const Game = preload("res://backrooms/game.gd")
 const World = preload("res://backrooms/world.gd")
@@ -44,6 +45,37 @@ func run() -> void:
 	m.pressed=false;game._input(m)
 	check(game.movement==Vector2.ZERO and game.look_id==4,"Release of move finger must not clear look")
 	s.pressed=false;game._input(s)
+	check(not game.world.zero_event.triggered and not game.torch_on,"Start with lights on and flashlight put away")
+	walk(Vector2(6,18),false)
+	check(not game.world.zero_event.triggered,"Blackout does not start on first entering Level 0")
+	walk(Vector2(12.6,18),false)
+	var event:=game.world.zero_event
+	check(event.triggered and event.waves>0 and event.waves<5,"Stepping into the east corridor starts separate lamp groups")
+	for i in 120: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(event.waves==5 and event.face.visible and event.intensity>.65 and event.burn==0.,"Five groups go dark before the smiler appears")
+	check(game.world.breaker_env.ambient_light_energy<.035,"Level 0 loses its ambient and baked lighting")
+	walk(Vector2(19.0,18),false)
+	var light:=InputEventScreenTouch.new();light.index=8;light.pressed=true
+	light.position=game.light_button.get_global_rect().get_center()
+	game._input(light)
+	game.yaw=PI*.5
+	for i in 45: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.torch_on and game.torch.visible and event.burn==0.,"Handheld light on but pointed away does not disperse the face")
+	game.yaw=-PI*.5
+	for i in 75: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(event.intensity>.30 and event.intensity<.9 and not event.dismissed,"On-target light fades the smiler gradually")
+	var frozen:=event.burn
+	game.yaw=PI*.5
+	for i in 27: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(is_equal_approx(frozen,event.burn),"Turning away pauses progress")
+	game.yaw=-PI*.5
+	for i in 205: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(event.dismissed and not event.face.visible and game.zero_cleared,"Sustained beam removes the smiler")
+	check(game.world.breaker_env.ambient_light_energy>.40,"Ceiling circuits restore after encounter")
+	game._title()
+	game._load_save()
+	game._continue()
+	check(game.world.zero_event.dismissed and not game.world.zero_event.triggered and game.zero_cleared,"Resuming saved Level 0 does not replay the encounter")
 	for item in game.world.items:
 		check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Level 0 route to "+str(item.at))
 	var finish: Dictionary={}

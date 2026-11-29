@@ -13,8 +13,8 @@ func _ready() -> void:
 	bed=AudioStreamPlayer.new();add_child(bed)
 	fx=AudioStreamPlayer.new();add_child(fx)
 	foot=AudioStreamPlayer.new();add_child(foot)
-	for i in 6: loops.append(_clip(i,4.0,true))
-	for i in 9: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26][i],false))
+	for i in 7: loops.append(_clip(i,4.0,true))
+	for i in 12: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82][i],false))
 
 func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 	var size:=int(sec*RATE)
@@ -34,6 +34,7 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				3: x=.117*sin(TAU*40*t)+.065*sin(TAU*41*t)+.12*smooth+.025*sin(TAU*93*t)
 				4: x=.19*sin(TAU*46*t)+.075*sin(TAU*(94*t))+.105*smooth+.027*sin(TAU*196*t)
 				5: x=(.36+.18*sin(TAU*.50*t))*smooth+.038*sin(TAU*53*t)+.023*sin(TAU*79*t)
+				6: x=.035*sin(TAU*36*t)+.095*smooth+.015*white
 		else:
 			var envelope:=smoothstep(0.,.014,t)*pow(clampf(1.-t/sec,0.,1.),1.6)
 			match kind:
@@ -46,6 +47,9 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				6: x=(.49*smooth+.23*sin(TAU*(143*t-18*t*t))+.12*sin(TAU*(357*t-40*t*t)))*envelope
 				7: x=(.48*sin(TAU*748*t)+.19*sin(TAU*1496*t)+.09*smooth)*envelope
 				8: x=(.95*smooth+.15*white+.30*sin(TAU*84*t))*envelope
+				9: x=(.49*smooth+.12*white+.80*sin(TAU*(64*t-21*t*t)))*envelope
+				10: x=(.27*smooth+.39*sin(TAU*(44*t+7*t*t))+.15*sin(TAU*133*t))*envelope
+				11: x=(.56*smooth+.095*white+.17*sin(TAU*(161*t-31*t*t)))*envelope
 		pcm.encode_s16(i*2,int(clampf(x,-1,1)*27700))
 	var out:=AudioStreamWAV.new();out.format=AudioStreamWAV.FORMAT_16_BITS
 	out.mix_rate=RATE;out.data=pcm
