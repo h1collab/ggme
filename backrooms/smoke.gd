@@ -311,6 +311,24 @@ func walk(goal: Vector2, running: bool) -> void:
 func _depths_smoke() -> void:
 	check(game.world.depths.pool_water.size()>4 and game.world.ground(Vector2(18,12))<-.32 and is_zero_approx(game.world.ground(game.world.spawn)),"Level 37 has real tiled basins and lowered wading height")
 	check(game.world.depths.indicator.size()==2 and game.sound.last_mode==7 and game.unlocked==31,"Pool has its own objectives and audio, with prior archive intact")
+	var fluid:=game.world.depths.flow
+	check(fluid!=null and fluid.water_materials.size()==3 and fluid.stream_materials.size()==3,"Three connected surfaces each have a dedicated inlet and drain")
+	check(fluid.water_materials[0].shader.code.contains("hint_screen_texture") and fluid.water_materials[0].shader.code.contains("hint_depth_texture"),"Real opaque scene and depth are inputs to refraction")
+	var dry_p:=game.position2
+	var wet_p:=Vector2(18.0,12.0)
+	fluid.update_water(.12,dry_p,dry_p,false)
+	check(fluid.impulses==0 and fluid.clock>.1,"Water advances without motion; standing on a dry tile does not splash")
+	fluid.update_water(.10,dry_p,wet_p,false)
+	fluid.update_water(.23,wet_p,wet_p+Vector2(.88,0.),false)
+	check(fluid.impulses==2 and fluid.ring[0].w>0. and fluid.ring[1].z>fluid.ring[0].z,"Different footfalls seed expanding disturbances at world coordinates")
+	check(fluid.water_materials[0].get_shader_parameter("impact")[1]==fluid.ring[1],"Ripple uniforms propagate to render surface")
+	var p0:float=fluid.water_materials[0].get_shader_parameter("pump")
+	var p2:float=fluid.water_materials[2].get_shader_parameter("pump")
+	game.world.depths.set_progress(1)
+	fluid.update_water(.11,dry_p,dry_p,false)
+	check(fluid.water_materials[0].get_shader_parameter("pump")>p0 and is_equal_approx(float(fluid.water_materials[2].get_shader_parameter("pump")),p2),"Intake increases its actual current, not the independent return feed")
+	game.world.depths.set_progress(0)
+
 	_depth_use("pool_exit")
 	check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Both intake and return must be primed")
 	_depth_use("pool_log")

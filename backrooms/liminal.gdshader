@@ -22,21 +22,21 @@ void fragment(){
 	float tone=mix(.93,1.05,hash12(floor(q/.375)));
 	float grain=hash12(floor(q*180.))*.021*(1.-clamp(length(fwidth(q))*75.,0.,1.));
 	float net=lightnet(p.xz*3.2+p.y*.97,TIME*.56);
-	if(kind==2) {
-		vec2 rip=vec2(sin(p.z*2.83+TIME*1.25+p.x*.9),cos(p.x*2.7+TIME*.92-p.z));
-		vec3 gloss=vec3(.035,.13,.16)+tint.rgb*.42;
-		gloss+=vec3(.27,.53,.49)*net*.37;
-		ALBEDO=gloss;
-		ROUGHNESS=.25;
-		SPECULAR=.75;
-		NORMAL=normalize(NORMAL+vec3(rip.x*.11,rip.y*.095,0.));
-		EMISSION=gloss*.30+vec3(.035,.058,.060)*max(0.,rip.x*rip.y);
-		ALPHA=.65+.12*net+.16*pow(1.-abs(dot(normalize(NORMAL),VIEW)),2.5);
-	} else {
-		float cast=kind<=1?net*.15*(1.-smoothstep(.08,2.4,p.y)):.0;
-		ALBEDO=tint.rgb*(.65+joint*.35)*(tone-grain);
-		ROUGHNESS=kind<=1?.29:.79;
-		SPECULAR=kind<=1?.58:.29;
-		EMISSION=tint.rgb*(.10+cast);
+	float cast=kind==1?net*.24:(kind==0?net*.045*(1.-smoothstep(.08,2.4,p.y)):.0);
+	vec3 base=tint.rgb;
+	if(kind==4){
+		float stain=1.-smoothstep(.027,.103,abs(p.y+.109)+sin(q.x*11.)*.012);
+		base=mix(base,vec3(.163,.223,.191),stain*.51);
 	}
+	if(kind==5){
+		float pooled=.5+.5*sin(p.x*3.1+p.z*2.72)*cos(p.z*5.17);
+		base*=.73+.22*pooled;
+		ROUGHNESS=.24+.24*pooled;
+		SPECULAR=.63;
+	} else {
+		ROUGHNESS=kind<=1?.27:.69;
+		SPECULAR=kind<=1?.53:.36;
+	}
+	ALBEDO=base*(.68+joint*.32)*(tone-grain);
+	EMISSION=base*(.085+cast);
 }

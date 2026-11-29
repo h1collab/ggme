@@ -2,6 +2,7 @@ extends Node3D
 
 const POOL := 37
 const COURT := 188
+const Flow=preload("res://backrooms/pool_flow.gd")
 const SURFACE=preload("res://backrooms/liminal.gdshader")
 const Photo=preload("res://backrooms/photo94.gd")
 const SKY=preload("res://backrooms/sky94.gdshader")
@@ -36,6 +37,7 @@ var gate_start: Vector3
 var mats: Dictionary={}
 var make_batches: Dictionary={}
 var dim_room: Environment
+var flow: Flow
 
 func _init(level:int) -> void:
 	zone=level
@@ -66,8 +68,9 @@ func _environment() -> void:
 		sky.sky_material=mat;dim_room.sky=sky
 	env.environment=dim_room;add_child(env)
 	mats["tile"]=_sh("d5ded9",0)
-	mats["pool"]=_sh("80aba9",1)
-	mats["water"]=_sh("76cfcd",2)
+	mats["pool"]=_sh("a9c8c0",1)
+	mats["skirt"]=_sh("698d86",4)
+	mats["coping"]=_sh("acbeb4",5)
 	mats["concrete"]=_sh("b9b8a9",3)
 	mats["court_floor"]=_sh("7e8982",3)
 	mats["tile_blue"]=_sh("4e888b",0)
@@ -113,7 +116,7 @@ func _flush() -> void:
 		mm.instance_count=make_batches[k].size()
 		for i in mm.instance_count: mm.set_instance_transform(i,make_batches[k][i])
 		var mesh:=MultiMeshInstance3D.new();mesh.multimesh=mm
-		if k in ["bright","water"]: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if k in ["bright"]: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mesh)
 	make_batches.clear()
 
@@ -148,7 +151,6 @@ func _pools()->void:
 			if deep: pool_water.append(Rect2(p-Vector2.ONE*3.,Vector2.ONE*6.))
 			_box(Vector3(p.x,-.50 if deep else -.10,p.y),Vector3(6.01,.20,6.01),"pool" if deep else "tile")
 			_box(Vector3(p.x,4.57,p.y),Vector3(6.02,.18,6.02),"tile")
-			if deep: _box(Vector3(p.x,-.105,p.y),Vector3(6.002,.011,6.002),"water")
 			if (x+z)%3==0 or deep:
 				_box(Vector3(p.x,4.45,p.y),Vector3(1.75,.09,1.10),"rim")
 				_box(Vector3(p.x,4.39,p.y),Vector3(1.53,.05,.92),"bright")
@@ -157,10 +159,21 @@ func _pools()->void:
 				var edge:=p+Vector2(direction)*3.00
 				var across:=Vector3(.27,4.75,6.16) if direction.x else Vector3(6.16,4.75,.27)
 				if not _open(c+direction):
-					_box(Vector3(edge.x,2.20,edge.y),across,"tile",true)
+					if deep: across.y=5.12
+					_box(Vector3(edge.x,2.13 if deep else 2.20,edge.y),across,"tile",true)
 					_box(Vector3(edge.x-float(direction.x)*.153,.65,edge.y-float(direction.y)*.153),Vector3(.028,.47,6.) if direction.x else Vector3(6.,.47,.028),"tile_blue")
+					if deep:
+						var waterline:=edge-Vector2(direction)*.140
+						_box(Vector3(waterline.x,-.065,waterline.y),Vector3(.019,.31,6.) if direction.x else Vector3(6.,.31,.019),"skirt")
 				elif deep and PLAN[c.y+direction.y][c.x+direction.x]!="~":
-					_box(Vector3(edge.x,-.21,edge.y),Vector3(.08,.43,6.) if direction.x else Vector3(6.,.43,.08),"pool")
+					_box(Vector3(edge.x,-.225,edge.y),Vector3(.080,.45,6.) if direction.x else Vector3(6.,.45,.080),"skirt")
+					var bank:=edge+Vector2(direction)*.077
+					_box(Vector3(bank.x,.014,bank.y),Vector3(.228,.035,5.985) if direction.x else Vector3(5.985,.035,.228),"coping")
+					bank+=Vector2(direction)*.275
+					_box(Vector3(bank.x,.003,bank.y),Vector3(.210,.007,5.4) if direction.x else Vector3(5.4,.007,.210),"coping")
+
+	flow=Flow.new();add_child(flow)
+	_pool_details()
 	_arch(Vector2(12,9.14),0.)
 	_arch(Vector2(36,18),PI/2.)
 	_arch(Vector2(24,36),PI/2.)
@@ -178,6 +191,36 @@ func _pools()->void:
 	_gate(Vector2(54,50.67),"OBSERVATION EXIT")
 	_plaque(Vector3(54,3.29,50.56),"BOTH PUMPS REQUIRED",2.48,.32,.0057,PI)
 
+
+func _pool_details()->void:
+	# Real metal ladders, submerged rungs, deck drains and pipe runs. None intrude into the walkthrough lanes.
+	for q in [Vector3(17.18,0.,9.04),Vector3(14.66,0.,42.58),Vector3(34.45,0.,33.04)]:
+		for side in [-1.,1.]:
+			var side_p: Vector3=q+Vector3(.36*side,0,0)
+			_rail(side_p+Vector3(0,-.31,.19),side_p+Vector3(0,.41,.19),.027)
+			_rail(side_p+Vector3(0,.41,.19),side_p+Vector3(0,.50,.05),.027)
+			_rail(side_p+Vector3(0,.50,.05),side_p+Vector3(0,.39,-.16),.027)
+			_rail(side_p+Vector3(0,.39,-.16),side_p+Vector3(0,.0,-.16),.027)
+			_box(side_p+Vector3(0,.012,-.16),Vector3(.128,.024,.13),"rim")
+		for y in [-.31,-.14,.029]: _rail(q+Vector3(-.34,y,.19),q+Vector3(.34,y,.19),.024)
+	for p in [Vector2(24.13,8.54),Vector2(17.65,21.78),Vector2(15.77,40.04),Vector2(43.46,32.41),Vector2(30.35,35.99)]:
+		_box(Vector3(p.x,.002,p.y),Vector3(.70,.011,.29),"steel")
+		for k in 9: _box(Vector3(p.x-.308+k*.077,.010,p.y),Vector3(.038,.005,.224),"charcoal")
+	for run in [[Vector3(8.59,3.88,6.93),Vector3(25.72,3.88,6.93)],[Vector3(25.72,3.88,6.93),Vector3(25.72,.61,8.95)],
+		[Vector3(3.28,3.42,35.19),Vector3(3.28,3.42,41.18)],[Vector3(3.28,3.42,41.18),Vector3(3.28,.55,41.18)],[Vector3(40.76,3.77,44.75),Vector3(40.76,.533,44.75)]]:
+		_rail(run[0],run[1],.074,"steel")
+	_plaque(Vector3(25.72,.88,9.15),"FILTER RETURN   /   37-01",1.46,.24,.0045,0.)
+	_plaque(Vector3(3.25,.82,41.2),"LOWER BASIN   /   37-02",1.4,.26,.0045,PI/2.)
+	_plaque(Vector3(40.76,.88,44.79),"PRESSURE FEED   /   37-03",1.51,.25,.0045,PI)
+
+func _rail(a:Vector3,b:Vector3,r:float,k:String="rim")->void:
+	var delta:=b-a
+	var cyl:=CylinderMesh.new();cyl.top_radius=r;cyl.bottom_radius=r
+	cyl.height=delta.length()+.005;cyl.radial_segments=10;cyl.rings=1;cyl.material=mats[k]
+	var n:=MeshInstance3D.new();n.mesh=cyl;n.position=(a+b)*.5
+	var axis:=delta.normalized()
+	n.quaternion=Quaternion(Vector3.UP,axis)
+	add_child(n)
 
 func _arch(center:Vector2,angle:float)->void:
 	var arch:=Node3D.new();add_child(arch);arch.position=Vector3(center.x,0.,center.y);arch.rotation.y=angle
@@ -280,6 +323,12 @@ func set_progress(value:int)->void:
 		indicator[i].material_override=mats["signal_on" if active else "signal_off"]
 		if zone==COURT: lamps[i].material_override=mats["focus" if active else "dark_glass"]
 	gate_open=value==3
+	if is_instance_valid(flow):
+		flow.pumps=value
+		flow.update_sound()
+
+func update_water(dt:float,before:Vector2,after:Vector2,running:bool)->void:
+	if is_instance_valid(flow): flow.update_water(dt,before,after,running)
 
 func tick(dt:float)->void:
 	gate_fraction=move_toward(gate_fraction,1. if gate_open else 0.,dt*1.12)

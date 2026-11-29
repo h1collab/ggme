@@ -229,6 +229,7 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		depth_progress=mini(stored_mask,3)
 		world.depths.set_progress(depth_progress)
 		if depth_progress==3: world.depths.tick(1.)
+		if zone==Depths.POOL: world.depths.flow.use_audio(sound.loops[7])
 	sound.ambient(5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1)))
 	stage_card=2.6
 	_mode(State.PLAY)
@@ -264,6 +265,9 @@ func _archive(open_from: int, page: int=0) -> void:
 
 func _mode(m: int) -> void:
 	state=m
+	if zone==Depths.POOL and is_instance_valid(world.depths):
+		world.depths.flow.audible=selected_music
+		world.depths.flow.update_sound()
 	state_time=0.0
 	note_timer=0.0
 	subtitle.text=""
@@ -645,11 +649,12 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	var before:=position2
 	position2=world.slide(position2,requested*speed*dt)
 	var moved:=position2.distance_to(before)
+	if zone==Depths.POOL: world.depths.update_water(dt,before,position2,running)
 	pace=lerpf(pace,clampf(moved/maxf(dt,.001)/speed,0.,1.),minf(1.,dt*11.))
 	stride+=moved*(2.65 if running else 3.35)
 	step_timer+=moved
 	if step_timer>(1.36 if running else 1.12):
-		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE,wading)
+		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE,wading or (zone==Depths.POOL and world.depths.wet(position2)))
 	if zone==0: _blackout_tick(dt)
 	if zone==1:
 		_chase(dt)
