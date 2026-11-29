@@ -45,20 +45,6 @@ def prepare(staging):
         with Image.open(staging / f"{name}.jpg") as im:
             assert im.width == im.height * 2
             im.resize((4096, 2048), Image.Resampling.LANCZOS).save(OUT / f"{name}.jpg", quality=93, subsampling=0)
-    with Image.open(staging / "blades_alpha.png") as source:
-        alpha = source.convert("L")
-    with Image.open(staging / "blades_rgb.jpg") as source:
-        rgba = source.convert("RGBA")
-    assert alpha.size == rgba.size
-    rgba.putalpha(alpha)
-    cutouts = [(150, 580, 365, 678), (440, 577, 625, 659)]
-    atlas = Image.new("RGBA", (1024, 512))
-    for i, points in enumerate(cutouts):
-        box = tuple(round(v / 760 * rgba.width) for v in points)
-        crop = rgba.crop(box)
-        crop.thumbnail((494, 492), Image.Resampling.LANCZOS)
-        atlas.paste(crop, (i * 512 + (512 - crop.width) // 2, 472 - crop.height))
-    atlas.save(OUT / "blades.png", optimize=True)
 
 def main():
     lock = json.loads(LOCK.read_text())

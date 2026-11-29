@@ -14,7 +14,7 @@ required to play.
 
 ## Play
 
-- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Level 94 Curve installs separately from earlier sideloads and does not inherit their device saves.
+- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Level 94 3D Grass installs separately from earlier sideloads and does not inherit their device saves.
 - Touch: left stick moves, drag the right side to look, tap **USE** on an item,
   and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
 - Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
@@ -46,4 +46,6 @@ Level 94 uses original hills, two-storey houses and grass geometry. The paved ro
 
 ### Level 94 photographic sources
 
-The environment uses original 3D terrain, structures and animation with the following [Poly Haven CC0](https://polyhaven.com/license) surfaces and photographs: [Grass Ground](https://polyhaven.com/a/grass_ground), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Weathered Plank Siding](https://polyhaven.com/a/weathered_plank_siding), [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), [Suburban Field 01](https://polyhaven.com/a/suburban_field_01) and [Kloppenheim 01](https://polyhaven.com/a/kloppenheim_01). The two photographic panoramas are prepared at 4096×2048; they do not require network when playing. The build script verifies the source checksums; the Android smoke test refuses flat-color fallbacks.
+The environment uses original 3D terrain, structures and animation with the following [Poly Haven CC0](https://polyhaven.com/license) surfaces and photographs: [Grass Ground](https://polyhaven.com/a/grass_ground), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Weathered Plank Siding](https://polyhaven.com/a/weathered_plank_siding), [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), [Suburban Field 01](https://polyhaven.com/a/suburban_field_01) and [Kloppenheim 01](https://polyhaven.com/a/kloppenheim_01). The two photographic panoramas are prepared at 4096×2048; they do not require network when playing. The build script verifies the source checksums; the Android smoke test refuses flat-color fallbacks.
+
+Version 1.3.2 removes grass cards entirely. Grass blades have closed tapered 3D cross-sections, folded profiles and physically shaded surfaces. Visible patches use more or fewer mesh segments by distance; no grass atlas is downloaded or shipped. Terrain materials remain photographic.

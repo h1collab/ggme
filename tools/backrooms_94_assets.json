@@ -48,18 +48,6 @@
     "asset": "grey_roof_01"
   },
   {
-    "file": "blades_rgb.jpg",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_01/grass_medium_01_diff_2k.jpg",
-    "sha256": "f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68",
-    "asset": "grass_medium_01"
-  },
-  {
-    "file": "blades_alpha.png",
-    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/grass_medium_01/grass_medium_01_alpha_2k.png",
-    "sha256": "4af2c3d5ebf167764ad3746f8c925dc4fbe28f0df023656599123cb593b793dd",
-    "asset": "grass_medium_01"
-  },
-  {
     "file": "day.jpg",
     "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/suburban_field_01.jpg",
     "sha256": "34495159bd99090ddaa0ae902ef50fbec34e0be4c9e0f7f483255fe9daa180f5",

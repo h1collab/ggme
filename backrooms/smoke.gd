@@ -132,7 +132,14 @@ func run() -> void:
 	if "--require-photo94" in OS.get_cmdline_user_args():
 		check(game.world.field.photos,"All Level 94 photographic materials are installed")
 		check(game.world.field.meadow_material.get_shader_parameter("use_photo"),"Photographic road/meadow and detail normals are active")
-		check(game.world.field.grass_mat.get_shader_parameter("use_photo"),"Grass uses the photographic blade atlas")
+		check(game.world.field.geometry_grass.detail_meshes.size()==3,"Three procedural blade meshes")
+		check(game.world.field.geometry_grass.coarse_meshes.size()==3,"Distance tiers use lower face-count geometry, not cards")
+		var detail: ArrayMesh=game.world.field.geometry_grass.detail_meshes[0]
+		var base: ArrayMesh=game.world.field.geometry_grass.coarse_meshes[0]
+		check(detail.surface_get_array_index_len(0)>base.surface_get_array_index_len(0),"Near foliage has additional cross sections")
+		var n: PackedVector3Array=detail.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		check(n.size()>50 and absf(n[0].dot(n[14]))<.999,"Leaf blades present different side and keel normals")
+		check(not game.world.field.grass_mat.shader.code.contains("sampler2D"),"No grass image sampler")
 		var day: Texture2D=game.world.field.sky_mat.get_shader_parameter("day_photo")
 		check(day!=null and day.get_width()==4096,"Photographic 4K sky panorama is packaged at full width")
 	var relays: Array[Dictionary]=[]

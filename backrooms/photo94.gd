@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ROOT := "res://backrooms/field94_art/"
-const FILES := ["meadow.jpg","meadow_n.jpg","track.jpg","track_n.jpg","siding.jpg","siding_n.jpg","roof.jpg","roof_n.jpg","blades.png","day.jpg","dusk.jpg"]
+const FILES := ["meadow.jpg","meadow_n.jpg","track.jpg","track_n.jpg","siding.jpg","siding_n.jpg","roof.jpg","roof_n.jpg","day.jpg","dusk.jpg"]
 
 static func present() -> bool:
 	for key in FILES:

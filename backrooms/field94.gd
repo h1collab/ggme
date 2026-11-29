@@ -2,7 +2,7 @@ extends Node3D
 
 const Photo = preload("res://backrooms/photo94.gd")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
-const GRASS = preload("res://backrooms/grass94.gdshader")
+const Grass = preload("res://backrooms/grass_geometry94.gd")
 const MEADOW = preload("res://backrooms/meadow94.gdshader")
 const SKY = preload("res://backrooms/sky94.gdshader")
 const SITES := [Vector2(-13,-22),Vector2(17,-44),Vector2(-21,-64)]
@@ -11,6 +11,7 @@ var blocks: Array[Rect2]=[]
 var items: Array[Dictionary]=[]
 var bulbs: Array[MeshInstance3D]=[]
 var grass_mat: ShaderMaterial
+var geometry_grass: Grass
 var sky_mat: ShaderMaterial
 var scene_env: Environment
 var sun: DirectionalLight3D
@@ -141,54 +142,13 @@ func _meadow() -> void:
 		meadow_material.set_shader_parameter("track_normal",Photo.get_map("track_n.jpg"))
 	_geom(st,meadow_material,false)
 
-func _blade_mesh() -> ArrayMesh:
-	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in (2 if photos else 3):
-		var ang:=float(i)*PI*.52
-		var right:=Vector3(cos(ang),0,sin(ang))
-		if photos:
-			for row in 2:
-				var lo:=float(row)*.5
-				var hi:=lo+.5
-				for uv in [Vector2(0,lo),Vector2(1,lo),Vector2(1,hi),Vector2(0,lo),Vector2(1,hi),Vector2(0,hi)]:
-					st.set_uv(uv)
-					st.add_vertex(right*(uv.x-.5)*.87+Vector3(0,uv.y*.44,0))
-			continue
-		var base:=right*(float(i)-1.)*.066
-		var mid:=base+Vector3(0,.20+.032*sin(i*2.1),0)+Vector3(-right.z,0,right.x)*.04
-		var tip:=base+Vector3(-right.z*.115,.36+.063*cos(i*2.1),right.x*.115)
-		for a in [[base-right*.034,Vector2(0,0)],[base+right*.034,Vector2(1,0)],[mid+right*.022,Vector2(1,.54)],[base-right*.034,Vector2(0,0)],[mid+right*.022,Vector2(1,.54)],[mid-right*.022,Vector2(0,.54)],[mid-right*.022,Vector2(0,.54)],[mid+right*.022,Vector2(1,.54)],[tip,Vector2(.5,1)]]:
-			st.set_uv(a[1]);st.add_vertex(a[0])
-	return st.commit()
-
 func _grass() -> void:
-	grass_mat=ShaderMaterial.new();grass_mat.shader=GRASS
-	if photos:
-		grass_mat.set_shader_parameter("use_photo",true)
-		grass_mat.set_shader_parameter("blade_atlas",Photo.get_map("blades.png"))
-	var blade:=_blade_mesh()
-	for cz in range(-107,14,15):
-		for cx in range(-52,53,13):
-			var samples: Array[Transform3D]=[]
-			var across:=absf(cx+6.5)
-			for i in (520 if photos and across<16. else (318 if photos else 258)):
-				var p:=Vector2(cx+rng.randf()*13.0,cz+rng.randf()*15.0)
-				if absf(p.x-road_center(p.y))<2.85 or p.distance_to(STATION)<4.3: continue
-				if photos and absf(p.x)>2.7 and sin(p.x*.66+p.y*.31)*cos(p.x*.17-p.y*.22)<-.61 and rng.randf()<.57: continue
-				var inside:=false
-				for q in SITES:
-					if absf(p.x-q.x)<3.55 and absf(p.y-q.y)<3.5: inside=true;break
-				if inside: continue
-				var sc:=rng.randf_range(.45,1.15) if photos else rng.randf_range(.62,1.60)
-				var basis:=Basis.from_scale(Vector3(sc,sc,sc)).rotated(Vector3.UP,rng.randf()*TAU)
-				samples.append(Transform3D(basis,Vector3(p.x,elevation(p)-.045,p.y)))
-			if samples.is_empty(): continue
-			var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.mesh=blade;mm.instance_count=samples.size()
-			for k in samples.size():
-				mm.set_instance_transform(k,samples[k]);mm.set_instance_custom_data(k,Color(rng.randf(),rng.randf(),0,1))
-			var batch:=MultiMeshInstance3D.new();batch.multimesh=mm;batch.material_override=grass_mat
-			batch.extra_cull_margin=1.5;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(batch)
+	geometry_grass=Grass.new()
+	add_child(geometry_grass)
+	var clearings: Array=SITES.duplicate()
+	clearings.append_array([Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)])
+	geometry_grass.generate(elevation,road_center,clearings,STATION)
+	grass_mat=geometry_grass.material
 
 func _verge() -> void:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -381,8 +341,7 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	var desired: float=[0.,.16,.67,.83][clampi(found,0,3)]
 	dusk=move_toward(dusk,desired,dt*.17)
 	sky_mat.set_shader_parameter("dusk",dusk)
-	grass_mat.set_shader_parameter("walker",p)
-	grass_mat.set_shader_parameter("dusk",dusk)
+	geometry_grass.update_for(p,dusk)
 	sun.light_energy=lerpf(.72,.43,dusk)
 	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
 	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)
