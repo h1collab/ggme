@@ -1,6 +1,7 @@
 extends Node3D
 
 const CELL := 2.6
+const ENTRY_LAMP_ENERGY := 1.13
 const SPAWN := Vector2i(9,14)
 const TAPES := [Vector2i(3,11),Vector2i(14,10),Vector2i(4,3)]
 const RADIO := Vector2i(13,3)
@@ -23,6 +24,7 @@ var used := {}
 var tapes: Array[Node3D] = []
 var battery_nodes: Array[Node3D] = []
 var lamps: Array[OmniLight3D] = []
+var entry_lamp: OmniLight3D
 var gate: Node3D
 var ghost: Node3D
 var ghost_player: AnimationPlayer
@@ -210,7 +212,7 @@ func _environment() -> void:
 	env.background_color = Color("#101b22")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#9baeb4")
-	env.ambient_light_energy = .42
+	env.ambient_light_energy = .46
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.35
 	env.fog_enabled = true
@@ -519,7 +521,8 @@ func _dress_terminal() -> void:
 	box(booth+Vector3(.03,.94,1.07),Vector3(1.88,.106,.38),"stone")
 	_solid_fixture(booth+Vector3(.03,0,.98),Vector2(1.88,.40))
 	light(booth+Vector3(-.18,2.33,.45),Color("#cf9a60"),1.14,6.4)
-	light(pos(Vector2i(7,13))+Vector3(.46,2.42,-.19),Color("#76a4b1"),.81,6.2)
+	entry_lamp=light(pos(Vector2i(7,13))+Vector3(.46,2.42,-.19),Color("#94b3b9"),ENTRY_LAMP_ENERGY,6.4)
+	light(pos(Vector2i(7,13))+Vector3(.96,1.31,.05),Color("#bbc3b1"),.29,3.72)
 	light(pos(Vector2i(9,13))+Vector3(1.7,2.23,-.65),Color("#62aebb"),1.45,8.0)
 	light(pos(Vector2i(10,12))+Vector3(-.5,1.95,-.68),Color("#e98e53"),1.20,6.1)
 	for st in [Vector2i(7,13),Vector2i(11,14),Vector2i(8,9),Vector2i(10,7),Vector2i(2,11),Vector2i(16,12)]:

@@ -90,6 +90,7 @@ jobs:
           set -o pipefail
           XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4 timeout --kill-after=12s 360s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 1280x720 --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
           test -s /tmp/ferry-title.png
+          test -s /tmp/ferry-entry.png
           for shot in book actor mist after-mist name erased return-line; do test -s "/tmp/ferry-intro-$shot.png" || exit 1; done
           test -s /tmp/ferry-terminal.png
           test -s /tmp/ferry-controls.png
@@ -105,6 +106,7 @@ jobs:
           name: last-ferry-preview
           path: |
             /tmp/ferry-title.png
+            /tmp/ferry-entry.png
             /tmp/ferry-intro-book.png
             /tmp/ferry-intro-actor.png
             /tmp/ferry-intro-mist.png

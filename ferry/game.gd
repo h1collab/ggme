@@ -7,13 +7,14 @@ const TITLE_FACE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const TEXT_FACE = preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const TouchSurface = preload("res://ferry/touch_surface.gd")
 const CODE := "0317"
+const ENTRY_TIME := .90
 const TAPE_NAMES := ["Freight: 03","Tickets: 1","Pump: 7"]
 const TAPE_NOTES := [
 	"LOG A / 03. The last ferry cleared the quay. Thirty seconds later I heard its horn from inside the terminal.",
 	"LOG B / 1. The departure board kept showing yesterday. The same woman came back to ask whether we had counted everyone.",
 	"LOG C / 7. Set the radio to the recall channel. Read A, B, C in order; Pier 04 should answer.",
 ]
-enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE, INTRO, WRITE }
+enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE, INTRO, WRITE, ENTRY }
 var depot: Node3D
 var camera: Camera3D
 var torch: SpotLight3D
@@ -62,6 +63,12 @@ var overlay: ColorRect
 var modal: VBoxContainer
 var menu: Control
 var grade: ColorRect
+var entry_fade: ColorRect
+var entry_button: Button
+var entry_radio: AudioStreamPlayer
+var entry_elapsed := 0.0
+var control_guide: PanelContainer
+var guide_titles: Array[Label]=[]
 var prompt: Label
 var objective: Label
 var log_line: Label
@@ -124,7 +131,10 @@ func _capture() -> void:
 	set_process(false)
 	print("Preview: starting capture")
 	await _preview_png("/tmp/ferry-title.png")
-	_start()
+	_begin_entry()
+	_entry_picture(.20)
+	await _preview_png("/tmp/ferry-entry.png")
+	_process(ENTRY_TIME)
 	for frame in [[2.78,"book"],[4.20,"actor"],[5.24,"mist"],[5.91,"after-mist"],[7.21,"name"],[9.54,"erased"],[11.52,"return-line"]]:
 		_sample_opening(float(frame[0]))
 		await _preview_png("/tmp/ferry-intro-%s.png" % frame[1])
@@ -250,13 +260,17 @@ func _reset_round() -> void:
 func _mode(value: Mode) -> void:
 	mode=value
 	_clear_touches()
+	var title_mode:=mode==Mode.MENU or mode==Mode.ENTRY
 	overlay.visible=mode!=Mode.PLAY and mode!=Mode.INTRO and mode!=Mode.WRITE
+	entry_fade.visible=mode==Mode.ENTRY
 	writing_ui.visible=mode==Mode.WRITE
 	opening_ui.visible=mode==Mode.INTRO
-	menu.visible=mode==Mode.MENU
-	grade.visible=mode==Mode.MENU
-	overlay.color=Color(0,0,0,0) if mode==Mode.MENU else Color(.026,.048,.055,.89)
+	menu.visible=title_mode
+	grade.visible=title_mode
+	overlay.color=Color(0,0,0,0) if title_mode else Color(.026,.048,.055,.89)
 	if mode==Mode.MENU:
+		entry_button.disabled=false
+		entry_button.text="ENTER THE TERMINAL    ›"
 		camera.position=depot.pos(Depot.SPAWN)+Vector3(-1.81,1.49,.57)
 		camera.rotation=Vector3(-.036,.22,0)
 		torch.hide()
@@ -266,7 +280,7 @@ func _mode(value: Mode) -> void:
 	if mode==Mode.PLAY:
 		if depot.ghost_player: depot.ghost_player.active=depot.ghost.visible
 		return
-	if mode==Mode.INTRO or mode==Mode.WRITE: return
+	if mode==Mode.INTRO or mode==Mode.WRITE or mode==Mode.ENTRY: return
 	if depot.ghost_player: depot.ghost_player.active=false
 	for child in modal.get_children():
 		modal.remove_child(child)
@@ -367,6 +381,23 @@ func _draw_case() -> void:
 	_line(modal,"%d / 3 DOCUMENTS RECOVERED" % evidence.count(true),16,Color("#b0cbbf"))
 	_button(modal,"BACK TO THE DESK" if case_return==Mode.WRITE else ("BACK TO THE TERMINAL" if case_return==Mode.PLAY else "BACK TO PAUSE"),func():_mode(case_return),Vector2(260,48))
 
+func _begin_entry() -> void:
+	if mode!=Mode.MENU: return
+	entry_elapsed=0.0
+	_mode(Mode.ENTRY)
+	entry_button.disabled=true
+	entry_button.text="TUNING IN…"
+	if not sound_off: entry_radio.play()
+	_entry_picture(0.0)
+
+func _entry_picture(at: float) -> void:
+	# Two brief, soft dips in the actual terminal light, never a strobe.
+	var a:=smoothstep(.07,.20,at)*(1.0-smoothstep(.20,.31,at))
+	var b:=smoothstep(.34,.44,at)*(1.0-smoothstep(.44,.60,at))
+	var flutter:=maxf(a*.37,b*.25)
+	depot.entry_lamp.light_energy=Depot.ENTRY_LAMP_ENERGY*(1.0-flutter)
+	entry_fade.color=Color(.011,.018,.020,smoothstep(.50,.88,at))
+
 func _start() -> void:
 	_reset_round()
 	if not opening:
@@ -380,6 +411,13 @@ func _start() -> void:
 	_sample_opening(0)
 
 func _process(dt: float) -> void:
+	if mode==Mode.ENTRY:
+		entry_elapsed=minf(entry_elapsed+dt,ENTRY_TIME)
+		_entry_picture(entry_elapsed)
+		if entry_elapsed>=ENTRY_TIME:
+			depot.entry_lamp.light_energy=Depot.ENTRY_LAMP_ENERGY
+			_start()
+		return
 	if mode!=Mode.INTRO: return
 	var previous:=opening_elapsed
 	opening_elapsed=minf(OpeningStage.DURATION,opening_elapsed+dt)
@@ -465,7 +503,7 @@ func _input(event: InputEvent) -> void:
 			elif mode==Mode.CASEFILE: _mode(case_return)
 			return
 		if mode==Mode.MENU and event.physical_keycode==KEY_ENTER:
-			_start()
+			_begin_entry()
 			return
 		if mode==Mode.KEYPAD:
 			var code: int = event.physical_keycode
@@ -817,6 +855,33 @@ func _audio_setup() -> void:
 	signal_fx=AudioStreamPlayer.new()
 	signal_fx.stream=_wav(false)
 	add_child(signal_fx)
+	entry_radio=AudioStreamPlayer.new()
+	entry_radio.stream=_radio_static()
+	entry_radio.volume_db=-16
+	add_child(entry_radio)
+
+func _radio_static() -> AudioStreamWAV:
+	var sample:=AudioStreamWAV.new()
+	sample.format=AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate=16000
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=31074
+	var count:=12000
+	var bytes:=PackedByteArray()
+	bytes.resize(count*2)
+	var smooth_noise:=0.0
+	var low_band:=0.0
+	for i in count:
+		var t:=i/16000.0
+		smooth_noise=lerpf(smooth_noise,rng.randf_range(-1,1),.40)
+		low_band=lerpf(low_band,smooth_noise,.11)
+		var gate:=smoothstep(0.0,.05,t)*(1.0-smoothstep(.52,.74,t))
+		var mod:=.63+sin(TAU*14.4*t)*.23+sin(TAU*3.1*t)*.12
+		var click:=sin(TAU*572*t)*.09*exp(-t*23.0)
+		var static_sample:=(smooth_noise-low_band)*mod*.81+click
+		bytes.encode_s16(i*2,roundi(static_sample*gate*26500))
+	sample.data=bytes
+	return sample
 
 func _cue(rate:float,volume:float) -> void:
 	if not signal_fx or sound_off:return
@@ -925,6 +990,11 @@ func _build_ui() -> void:
 	_build_title()
 	_build_opening_ui()
 	_build_writing_ui()
+	entry_fade=ColorRect.new()
+	screen.add_child(entry_fade)
+	entry_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	entry_fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	entry_fade.hide()
 
 func _build_writing_ui() -> void:
 	writing_ui=Control.new()
@@ -1095,17 +1165,46 @@ func _build_title() -> void:
 	var enter := VBoxContainer.new()
 	menu.add_child(enter)
 	_pin(enter,Control.PRESET_CENTER_LEFT,Vector2(80,155))
-	_button(enter,"ENTER THE TERMINAL    ›",_start,Vector2(268,53))
-	var guide := _line(menu,"LEFT STICK  /  MOVE     RIGHT SWIPE  /  LOOK" if touch_mode else "WASD  /  MOVE     E  /  INTERACT     F  /  LIGHT",13,Color("#92aaa3"))
-	var guide_band := ColorRect.new()
-	guide_band.color=Color(.45,.57,.53,.45)
-	menu.add_child(guide_band)
-	guide_band.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	guide_band.size=Vector2(284,1)
-	_pin(guide_band,Control.PRESET_BOTTOM_LEFT,Vector2(80,-67))
-	_pin(guide,Control.PRESET_BOTTOM_LEFT,Vector2(80,-40))
-	var edition:=_line(menu,"PAPER TRAIL   /   1.9.0",15,Color("#b3c9bb"))
-	_pin(edition,Control.PRESET_BOTTOM_RIGHT,Vector2(-45,-40))
+	_button(enter,"ENTER THE TERMINAL    ›",_begin_entry,Vector2(268,53))
+	entry_button=enter.get_child(0)
+	_build_control_guide()
+	var edition:=_line(menu,"NIGHT SIGNAL   /   1.9.1",16,Color("#c6d6ca"))
+	_pin(edition,Control.PRESET_BOTTOM_RIGHT,Vector2(-45,-34))
+
+func _build_control_guide() -> void:
+	control_guide=PanelContainer.new()
+	control_guide.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	control_guide.size=Vector2(548,61)
+	var back:=_style(Color("#102124"),Color("#647f78"))
+	back.set_corner_radius_all(7)
+	back.content_margin_left=17
+	back.content_margin_right=17
+	back.content_margin_top=10
+	back.content_margin_bottom=10
+	control_guide.add_theme_stylebox_override("panel",back)
+	menu.add_child(control_guide)
+	_pin(control_guide,Control.PRESET_BOTTOM_LEFT,Vector2(76,-25))
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",18)
+	control_guide.add_child(row)
+	var entries:= [["LEFT STICK","MOVE"],["RIGHT SWIPE","LOOK"]] if touch_mode else [["WASD","MOVE"],["MOUSE","LOOK"]]
+	for i in entries.size():
+		var group:=HBoxContainer.new()
+		group.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		group.alignment=BoxContainer.ALIGNMENT_CENTER
+		group.add_theme_constant_override("separation",10)
+		row.add_child(group)
+		var label:=_line(group,entries[i][0],25,Color("#f2eee1"))
+		guide_titles.append(label)
+		_line(group,"/",22,Color("#a6bfb1"))
+		_line(group,entries[i][1],25,Color("#e9c696"))
+		if i==0:
+			var rule:=ColorRect.new()
+			rule.color=Color("#5a716b")
+			rule.custom_minimum_size=Vector2(1,27)
+			rule.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+			rule.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			row.add_child(rule)
 
 func _pin(a:Control,b:int,c:Vector2) -> void:
 	a.set_anchors_and_offsets_preset(b,Control.PRESET_MODE_KEEP_SIZE)
