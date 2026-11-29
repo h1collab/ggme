@@ -46,5 +46,29 @@
     "author": "Sereib",
     "url": "https://sketchfab.com/3d-models/trees-low-poly-4k-tris-tree-6fad6d1b2d7e4b2187ea6e6a721606ff",
     "changes": "Placed as broadleaf clusters with varied scale and orientation."
+  },
+  {
+    "slot": "walker",
+    "uid": "7b93db2d46d847f191cf5e841b322856",
+    "label": "Low-poly Man",
+    "author": "razvansavescu",
+    "url": "https://sketchfab.com/3d-models/low-poly-man-7b93db2d46d847f191cf5e841b322856",
+    "changes": "Normalized player rig; walk, run and idle blended in place."
+  },
+  {
+    "slot": "sedan",
+    "uid": "aeb2699532b4402e8b75ec8888b800b9",
+    "label": "Low-Poly Sedan car",
+    "author": "scailman",
+    "url": "https://sketchfab.com/3d-models/low-poly-sedan-car-aeb2699532b4402e8b75ec8888b800b9",
+    "changes": "Normalized and used on traffic routes."
+  },
+  {
+    "slot": "compact",
+    "uid": "ebe7c5e98a7448b5abb2eaf0cb22b766",
+    "label": "Low Poly Small car",
+    "author": "scailman",
+    "url": "https://sketchfab.com/3d-models/low-poly-small-car-ebe7c5e98a7448b5abb2eaf0cb22b766",
+    "changes": "Normalized and used on traffic routes."
   }
 ]

@@ -24,12 +24,14 @@ func _test() -> void:
 	var g := current_scene as Node3D
 	g.set_physics_process(false)
 	if "--require-sketchfab" in OS.get_cmdline_user_args():
-		for slot in ["coupe", "lamp", "container", "signal"]:
+		for slot in ["coupe", "lamp", "container", "signal","sedan","compact"]:
 			check(int(g.city.imported_counts[slot]) > 0, "real Sketchfab model rendered in slot " + slot)
 		for slot in ["spruce","broadleaf"]:
 			check(int(g.city.forest.actual_counts[slot]) >= 26,"textured tree is instanced in park and woodland: "+slot)
 		check(g.city.forest.draw_batches > 10,"woodland uses spatially grouped shared meshes")
 		check(g.city.panorama_loaded and g.city.terrain_ready,"verified outdoor panorama and ground photo loaded")
+		check(g.person.using_import and g.person.clip_states.size()==3,"actual avatar has separate idle, walk and run playback")
+		check(g.city.imported_counts["sedan"] + g.city.imported_counts["compact"] == g.traffic.size(),"all street traffic uses downloaded vehicles")
 	check(g.city.mounted_signs >= 16 and g.city.sign_materials.size() >= 9,"wall-mounted signage uses imported textures across town")
 	check(g.city.sign_materials["vesper"].get_shader_parameter("art") is Texture2D,"Vesper sign face is a real artwork texture")
 	check(g.city.crossing_signs == 5 and g.city.materials["shopglass"].albedo_texture is Texture2D,"real street signs and shop-window textures are installed")
@@ -52,6 +54,15 @@ func _test() -> void:
 	var walk0: Vector3 = g.person.position
 	g._walk(0.14,Vector2(0,-1),false)
 	check(g.person.position.distance_to(walk0)>0.4,"player moves on foot")
+	check(g.person.movement_state=="walk","movement triggers walk animation")
+	g._walk(0.045,Vector2(0,-1),true)
+	check(g.person.movement_state=="run","sprinting switches to run animation")
+	g._walk(0.045,Vector2.ZERO,false)
+	check(g.person.movement_state=="idle","release returns to idle animation")
+	key(KEY_P,g)
+	check(g.get_viewport().scaling_3d_scale==1.0,"graphics profiles retain native pixel scale")
+	key(KEY_P,g)
+	check(not g.get_viewport().use_taa,"Ultra avoids temporal smear")
 	key(KEY_E,g)
 	check(g.driving and not g.person.visible,"re-enter from within reach")
 	key(KEY_V,g)

@@ -8,8 +8,10 @@ var forest := Forest.new()
 var forest_rng := RandomNumberGenerator.new()
 var panorama_loaded := false
 var terrain_ready := false
+var world_lighting: Environment
+var key_light: DirectionalLight3D
 var model_kit := Models.new()
-var imported_counts := {"coupe":0,"lamp":0,"container":0,"signal":0}
+var imported_counts := {"coupe":0,"lamp":0,"container":0,"signal":0,"sedan":0,"compact":0}
 var obstacles: Array[Rect2] = []
 var districts: Array[Rect2] = []
 var district_names: Array[String] = []
@@ -123,6 +125,7 @@ func _setup_light() -> void:
 	env.glow_intensity = 0.61
 	env.glow_bloom = 0.12
 	we.environment = env
+	world_lighting = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-21,-37,0)
@@ -131,6 +134,7 @@ func _setup_light() -> void:
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 105
 	add_child(moon)
+	key_light = moon
 
 func make_mat(col: Color, rough: float = 0.6, metal: float = 0.0, glow: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -558,3 +562,14 @@ func place_asset(parent: Node3D, slot: String, at: Vector3, size: Vector3, yaw: 
 	parent.add_child(result)
 	imported_counts[slot] += 1
 	return true
+
+
+func apply_graphics_budget(profile: int) -> void:
+	if world_lighting:
+		world_lighting.glow_enabled = profile > 0
+	if key_light:
+		key_light.shadow_enabled = profile > 0
+		key_light.directional_shadow_max_distance = 125 if profile==2 else 88
+	for node in get_children():
+		if node is MultiMeshInstance3D and String(node.name).begins_with("Woodland_"):
+			node.visibility_range_end = 295.0 if profile==0 else 520.0

@@ -34,7 +34,7 @@ godot --path . --rendering-method gl_compatibility
 
 ### Android
 
-本分支的 GitHub Actions 只在下载步骤读取已有的仓库 Secret `SKETCHFAB_TOKEN`（也支持 `SKETCHFAB_OAUTH_ACCESS_TOKEN`）。CI 从 Sketchfab 官方 API 获取六件授权模型，检查它们确实出现在场景中，然后生成截图及 APK。成功后在该次运行的 **Artifacts** 中下载。游戏本身不联网、不含密钥。只想在本地运行时不用下载模型，会显示原先的程序化占位模型。
+本分支的 GitHub Actions 只在下载步骤读取已有的仓库 Secret `SKETCHFAB_TOKEN`（也支持 `SKETCHFAB_OAUTH_ACCESS_TOKEN`）。CI 从 Sketchfab 官方 API 获取九件授权模型，检查它们确实出现在场景中，然后生成截图及 APK。成功后在该次运行的 **Artifacts** 中下载。游戏本身不联网、不含密钥。只想在本地运行时不用下载模型，会显示原先的程序化占位模型。
 
 安装与 Godot 版本匹配的 Android 导出模板及 Android SDK、Java 17 后，用本分支的 Android 预设导出：
 
@@ -46,10 +46,17 @@ godot --headless --path . --export-debug Android build/neon-harbor-aftershift.ap
 
 原《逃离黑松疗养院》代码仍在 `scripts/`，原场景改存为 `legacy_black_pine.tscn`。旧版游戏和旧 APK 工作流没有被替换或删除。
 
-Android 的 Woodland 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
+Android 的 Motion 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
 
 街区商铺使用 [原创招牌贴图](harbor/signs)，贴在带边框和固定件的 3D 牌面上。
 
 街景窗户贴图、路牌和金属材质见 [素材来源](harbor/streetscape/SOURCES.md)。红绿灯使用另一个 Sketchfab 模型，测试会检查实际加载。
 
 树林使用两套 Sketchfab 树种和分区实例渲染，天空是 Poly Haven 的实拍黄昏全景。导入前先运行 `python tools/fetch_neon_environment.py`，详见[环境素材](harbor/environment/SOURCES.md)。
+
+
+### 步行和画质
+
+停下后按 **F**（手机点 **CAR**）下车。步行、冲刺与停止分别使用 Walk、Run 和 Idle 动画；附近车流是两款独立的 Sketchfab 车型。远车仍保持路线和位置，但不会绘制。
+
+按 **P**（手机点 **GFX**）切换 Performance、Native、Ultra 4K。三档均按实际屏幕像素渲染，不用动态降分辨率或 TAA。Performance 减少阴影和远景；PC 的 Ultra 4K 在显示器可输出 3840×2160 时进入全屏。低于 4K 的屏幕不会变成 4K。真机帧率取决于设备。

@@ -3,6 +3,10 @@ extends Node3D
 const City = preload("res://harbor/city.gd")
 const Car = preload("res://harbor/car.gd")
 const Radar = preload("res://harbor/radar.gd")
+const Walker = preload("res://harbor/walker.gd")
+const Quality = preload("res://harbor/quality.gd")
+var quality := Quality.new()
+var hud_elapsed := 0.0
 const TITLE := ["01 / NIGHT DELIVERY","02 / QUAYSIDE SPRINT","03 / LAST LIGHT"]
 const TIMES := [54.0, 67.0, 78.0]
 const ROUTES := [
@@ -71,6 +75,7 @@ func _ready() -> void:
 	car.position = SPAWN
 	person = _person()
 	person.visible = false
+	person.pause_motion()
 	cam = Camera3D.new()
 	cam.fov = 67
 	cam.far = 990
@@ -83,9 +88,13 @@ func _ready() -> void:
 	_make_audio()
 	_load_records()
 	touch_ui.visible = touch_enabled
+	quality.load_choice(touch_enabled)
+	if "--capture-4k" in OS.get_cmdline_user_args():
+		quality.index = 2
+	quality.apply(self,false)
 	_update_camera(1.0)
 	_message("Free roam  ·  E / JOB to start a contract",6.0)
-	render_check = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
+	render_check = ("--capture" in OS.get_cmdline_user_args() or "--capture-4k" in OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless"
 	if render_check:
 		if "--preview-contract" in OS.get_cmdline_user_args(): _start_contract()
 		call_deferred("_capture")
@@ -93,6 +102,16 @@ func _ready() -> void:
 func _capture() -> void:
 	await get_tree().create_timer(0.8).timeout
 	await RenderingServer.frame_post_draw
+	if "--capture-4k" in OS.get_cmdline_user_args():
+		var still := get_viewport().get_texture().get_image()
+		if still.get_size()!=Quality.UHD:
+			push_error("Expected a native 3840x2160 render, got "+str(still.get_size()))
+			get_tree().quit(2)
+			return
+		still.save_png("/tmp/neon-harbor-native-4k.png")
+		print("Verified native render size: ",still.get_size())
+		get_tree().quit()
+		return
 	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-preview.png")
 	set_physics_process(false)
 	screen.hide()
@@ -115,33 +134,30 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-woodland.png")
+	person.position = Vector3(-6.25,0.04,2.7)
+	person.rotation.y = -PI*0.5
+	person.show()
+	person.locomotion(0.17,4.4,false)
+	if person.using_import:
+		person.animation_player.advance(0.26)
+	if traffic.size()>0:
+		var vehicle: Node3D = traffic[0]["car"]
+		vehicle.position = Vector3(1.7,0.04,-0.2)
+		vehicle.rotation.y = -PI/2
+		vehicle.show()
+	cam.position = Vector3(-9.1,2.15,6.35)
+	cam.look_at(Vector3(-3.0,1.0,0.7),Vector3.UP)
+	cam.fov = 59
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-on-foot.png")
 	get_tree().quit()
 
 func _person() -> Node3D:
-	var p := Node3D.new()
-	add_child(p)
-	var jacket: Material = city.make_mat(Color("#347f95"),0.78)
-	var trousers: Material = city.make_mat(Color("#22283e"),0.8)
-	var helmet: Material = city.make_mat(Color("#e7b074"),0.36,0.19)
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.29
-	mesh.height = 0.86
-	city.piece(p,mesh,Vector3(0,1.04,0),jacket)
-	var head := SphereMesh.new()
-	head.radius = 0.185
-	head.height = 0.38
-	city.piece(p,head,Vector3(0,1.66,0),helmet)
-	for x in [-1,1]:
-		var leg := CapsuleMesh.new()
-		leg.radius = 0.10
-		leg.height = 0.73
-		var limb: MeshInstance3D = city.piece(p,leg,Vector3(x*0.14,0.43,0),trousers)
-		limb.name = "Leg%d" % x
-		var arm := CapsuleMesh.new()
-		arm.radius = 0.088
-		arm.height = 0.64
-		city.piece(p,arm,Vector3(x*0.30,1.1,0),jacket,Vector3(0,0,x*0.18))
-	return p
+	var walker := Walker.new()
+	add_child(walker)
+	walker.construct(city)
+	return walker
 
 func _make_checkpoint() -> void:
 	checkpoint = Node3D.new()
@@ -183,7 +199,7 @@ func _make_traffic() -> void:
 		var path: Array = paths[i%4]
 		var vehicle := Car.new()
 		add_child(vehicle)
-		vehicle.construct(city, Color(tints[i]),false)
+		vehicle.construct(city, Color(tints[i]),false,"sedan" if i%3==0 else "compact")
 		var from: Vector3 = path[0 if i < 4 else 2]
 		var next: int = 1 if i < 4 else 3
 		vehicle.position = from.lerp(path[next],0.26+float(i%4)*0.105)
@@ -199,13 +215,21 @@ func _traffic_tick(dt: float) -> void:
 		dest.y = vehicle.position.y
 		var dir: Vector3 = dest-vehicle.position
 		var step: float = t["speed"]*dt
-		if dir.length() <= step:
+		var focus: Vector3 = car.position if driving else person.position
+		var max_visual := 102.0 if quality.index==0 else 190.0
+		var nearby := focus.distance_squared_to(vehicle.position) <= max_visual * max_visual
+		vehicle.visible = nearby
+		if dir.length_squared() <= step*step:
 			vehicle.position = dest
 			t["next"] = (int(t["next"])+1)%t["path"].size()
 		else:
 			vehicle.position += dir.normalized()*step
 			var target := atan2(-dir.x,-dir.z)
-			vehicle.animate(lerp_angle(vehicle.rotation.y,target,minf(1.0,dt*4)),t["speed"],0,dt)
+			var yaw := lerp_angle(vehicle.rotation.y,target,minf(1.0,dt*4))
+			if nearby:
+				vehicle.animate(yaw,t["speed"],0,dt)
+			else:
+				vehicle.rotation.y = yaw
 
 func _make_audio() -> void:
 	engine = AudioStreamPlayer.new()
@@ -343,6 +367,7 @@ func _switch_driver() -> void:
 	elif person.position.distance_to(car.position) <= 3.5:
 		driving = true
 		person.hide()
+		person.pause_motion()
 		_message("DRIVING  /  E starts the next contract",2.5)
 	else:
 		_message("Your coupe is marked on the radar",2.3)
@@ -363,6 +388,7 @@ func _input(event: InputEvent) -> void:
 					_message("FREE ROAM  /  E starts the next contract",2.5)
 			KEY_C: _toggle_credits()
 			KEY_V: _toggle_camera()
+			KEY_P: _toggle_quality()
 			KEY_M:
 				engine.stream_paused = not engine.stream_paused
 				beep.volume_db = -80 if engine.stream_paused else -16
@@ -386,6 +412,7 @@ func _touch_once(pos: Vector2) -> void:
 	match _touch_key(pos):
 		"INFO": _toggle_credits()
 		"CAM": _toggle_camera()
+		"GFX": _toggle_quality()
 		"USE": _interact()
 		"EXIT": _switch_driver()
 		"RETRY":
@@ -481,6 +508,7 @@ func _drive(dt: float, axis: Vector2, brake: bool, boost: bool) -> void:
 	engine.volume_db = lerpf(engine.volume_db,-15.0 if nitro else (-21.5 if absf(throttle)>0.1 else -30),dt*6.0)
 
 func _walk(dt: float, axis: Vector2, sprint: bool) -> void:
+	var start: Vector3 = person.position
 	var step := Vector3(axis.x,0,axis.y)
 	var moving := step.length_squared()>0.02
 	if moving:
@@ -491,10 +519,14 @@ func _walk(dt: float, axis: Vector2, sprint: bool) -> void:
 			person.position.z = target.z
 		facing = lerp_angle(facing,atan2(-step.x,-step.z),minf(1,dt*9))
 	person.rotation.y = facing
-	for x in [-1,1]:
-		var leg := person.get_node("Leg%d" % x) as Node3D
-		leg.rotation.x = lerpf(leg.rotation.x,sin(clock*(15.0 if sprint else 10.0))*0.54*x if moving else 0.0,dt*10)
+	person.locomotion(dt,person.position.distance_to(start)/maxf(dt,0.0001),sprint)
 	engine.volume_db = lerpf(engine.volume_db,-46.0,dt*6.0)
+
+func _toggle_quality() -> void:
+	quality.index = (quality.index+1)%3
+	var label := quality.apply(self)
+	quality.save_choice()
+	_message(label,3.0)
 
 func _toggle_camera() -> void:
 	camera_mode = (camera_mode+1)%2
@@ -528,6 +560,10 @@ func _message(value: String, duration: float) -> void:
 func _update_hud(dt: float) -> void:
 	toast_seconds = maxf(0,toast_seconds-dt)
 	toast_line.visible = toast_seconds > 0
+	hud_elapsed += dt
+	if hud_elapsed < 0.055:
+		return
+	hud_elapsed = 0.0
 	var magn := car_velocity.length()
 	var location: Vector3 = car.position if driving else person.position
 	var district := "PORTO INDUSTRIALE" if location.x>72 else ("CITTÀ VECCHIA" if location.z<-16 else "CENTRO")
@@ -654,7 +690,7 @@ func _make_hud() -> void:
 	toast_line.custom_minimum_size.x = 560
 	toast_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin(toast_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-90))
-	var help := _text(screen,Vector2.ZERO,"WASD  Drive   ·   SPACE  Drift   ·   SHIFT  Boost   ·   E  Job   ·   F  Exit   ·   V  Camera   ·   C  Credits",12,soft)
+	var help := _text(screen,Vector2.ZERO,"WASD  Drive   ·   SPACE  Drift   ·   SHIFT  Boost   ·   E  Job   ·   F  Exit   ·   V  Camera   ·   P  Graphics   ·   C  Credits",12,soft)
 	help.custom_minimum_size.x = 635
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin(help,Control.PRESET_CENTER_BOTTOM,Vector2(0,-19))
@@ -668,7 +704,7 @@ func _make_hud() -> void:
 		["GO","▲",Vector2(-22,-19),true],["BRAKE","▼",Vector2(-105,-19),true],
 		["DRIFT","DRIFT",Vector2(22,-93),false],["BOOST","BOOST",Vector2(105,-93),false],
 		["USE","JOB",Vector2(22,-166),false],["EXIT","CAR",Vector2(105,-166),false],
-		["RETRY","ESC",Vector2(-22,-250),true],["INFO","INFO",Vector2(-22,-323),true],["CAM","CAM",Vector2(-105,-250),true],
+		["RETRY","ESC",Vector2(-22,-250),true],["INFO","INFO",Vector2(-22,-323),true],["CAM","CAM",Vector2(-105,-250),true],["GFX","GFX",Vector2(-105,-323),true],
 	]:
 		var key := _panel(touch_ui,Vector2.ZERO,Vector2(72,61),Color(0.03,0.07,0.10,0.56),Color(0.67,0.79,0.77,0.64))
 		_pin(key,Control.PRESET_BOTTOM_RIGHT if entry[3] else Control.PRESET_BOTTOM_LEFT,entry[2])
@@ -684,20 +720,30 @@ func _make_credits() -> void:
 	credits.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	_text(credits,Vector2(24,19),"MODEL & MATERIAL CREDITS",25,Color("#fff1dc"))
 	_text(credits,Vector2(24,57),"Sketchfab  ·  Creative Commons Attribution 4.0  ·  C / INFO to close",16,Color("#a7d8de"))
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(24,91)
+	scroll.size = Vector2(692,342)
+	credits.add_child(scroll)
+	var entries := VBoxContainer.new()
+	entries.custom_minimum_size.x = 656
+	scroll.add_child(entries)
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://harbor/sketchfab.json"))
 	if data is Array:
 		for i in range(data.size()):
 			var item: Dictionary = data[i]
-			if int(city.imported_counts.get(item["slot"],0)) == 0:
+			var slot := str(item["slot"])
+			if int(city.imported_counts.get(slot,0)) == 0 and int(city.forest.actual_counts.get(slot,0)) == 0 and not (slot=="walker" and person.using_import):
 				continue
 			var row := Button.new()
-			row.position = Vector2(24,93+i*59)
-			row.size = Vector2(692,36)
 			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			row.text = str(item["label"])+"  /  @"+str(item["author"])
 			row.pressed.connect(func() -> void: OS.shell_open(str(item["url"])))
-			credits.add_child(row)
-			_text(credits,Vector2(27,128+i*59),str(item["changes"]),13,Color("#b0c3db"))
+			entries.add_child(row)
+			var note := Label.new()
+			note.text = str(item["changes"])
+			note.add_theme_font_size_override("font_size",13)
+			entries.add_child(note)
+
 	if city.imported_counts.values().all(func(value: int) -> bool: return value == 0):
 		_text(credits,Vector2(24,109),"Local preview: this build has no downloaded Sketchfab assets.",17,Color("#b0c3db"))
 	var license := Button.new()

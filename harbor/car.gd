@@ -4,12 +4,17 @@ var city: Node3D
 var wheels: Array[Node3D] = []
 var body := Node3D.new()
 
-func construct(source: Node3D, color: Color, hero: bool) -> void:
+func construct(source: Node3D, color: Color, hero: bool, traffic_slot: String = "") -> void:
 	city = source
 	add_child(body)
 	if hero and city.place_asset(body,"coupe",Vector3.ZERO,Vector3(1.85,1.39,4.12)):
 		_hero_lighting()
 		return
+	if not traffic_slot.is_empty():
+		var length := 4.22 if traffic_slot=="sedan" else 3.66
+		if city.place_asset(body,traffic_slot,Vector3.ZERO,Vector3(1.82,1.39,length)):
+			_disable_far_shadows(body)
+			return
 	var finish: StandardMaterial3D = city.make_mat(color,0.24,0.62)
 	finish.clearcoat_enabled = true
 	finish.clearcoat = 0.82
@@ -55,6 +60,12 @@ func construct(source: Node3D, color: Color, hero: bool) -> void:
 			boxy(Vector3(x*0.53,0.94,1.82),Vector3(0.081,0.20,0.125),dark)
 		boxy(Vector3(0,0.29,1.99),Vector3(1.39,0.06,0.21),glow["teal"])
 		_hero_lighting()
+
+func _disable_far_shadows(root: Node) -> void:
+	if root is GeometryInstance3D:
+		root.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for n in root.get_children():
+		_disable_far_shadows(n)
 
 func _hero_lighting() -> void:
 	var under := OmniLight3D.new()
