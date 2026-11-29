@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Salvage = preload("res://backrooms/salvage.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Scene = preload("res://backrooms/main.tscn")
 const Game = preload("res://backrooms/game.gd")
@@ -203,6 +204,25 @@ func run() -> void:
 	press_use()
 	check("NORA'S TAPE" in game.subtitle.text,"Bedside tape gives a new optional line")
 	walk(house+Vector2(0.,.9),false)
+	walk(house+Vector2(1.72,.16),false)
+	game.yaw=-1.
+	game._refresh()
+	var before_tape:=game.position2
+	check(game._near().get("kind","")=="field_future","Second tape is playable at the opposite cabinet")
+	press_use()
+	check(game.state==Game.State.FUTURE and game.future_stamp.visible and not game.controls.visible,"Tape takes over camera and controls")
+	game._future_tick(3.)
+	var first_cam:=game.cam.position
+	check("03:17:45" in game.future_stamp.text and "MAR. 08 1991" in game.future_stamp.text,"Time appears in large white text for the following day")
+	game._future_tick(8.)
+	check(game.cam.position.distance_to(first_cam)>1.3 and game.future_chapter==1 and game.future.actor.visible and "Nora" in game.future_caption.text,"Future plays a second shot with a moving protagonist")
+	game._future_tick(15.)
+	check(game.state==Game.State.PLAY and game.position2==before_tape and game.future==null and not game.future_stamp.visible,"Film finishes at the same player position and clears overlays")
+	press_use()
+	game.future_exit.pressed.emit()
+	check(game.state==Game.State.PLAY and game.position2==before_tape,"Tape can be replayed and stopped")
+
+	walk(house+Vector2(0.,.9),false)
 	walk(house+Vector2(0.,4.95),false)
 	game._process(.1)
 	check(not game.in_bedroom and not game.room_stamp.visible,"Walk out and HUD returns to normal")
@@ -254,6 +274,7 @@ func run() -> void:
 	check(game.saved_stage==-1 and game.chapter_one_done and not game.field_done and game.unlocked==15 and game.reduced and not game.selected_music,"Legacy completed chapter separates completion from Level 94 and retains options")
 	game._continue()
 	check(game.state==Game.State.LIFT,"Legacy completed save resumes through upgraded lift")
+	_salvage_smoke()
 	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
 	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
 	game.queue_free()
@@ -292,3 +313,65 @@ func walk(goal: Vector2, running: bool) -> void:
 		game._play_tick(delta.normalized().rotated(game.yaw),running,1./60.)
 		check(game.world.walkable(game.position2),"Player movement must never enter solid geometry")
 	check(false,"Route blocked where moving to "+str(goal)+" from "+str(game.position2))
+
+
+func _press_menu(label: String) -> bool:
+	for node in game.core.get_children():
+		if node is Button and label in node.text:
+			node.pressed.emit()
+			return true
+	return false
+
+func _salvage_smoke() -> void:
+	game._title()
+	check(_press_menu("OTHER MODES") and game.state==Game.State.MODES,"Treasure Hunt has a separate title entry")
+	check(_press_menu("START HUNT") and game.zone==Salvage.ZONE,"The original stage select loads an independent Hunt map")
+	check(game.scan_button.visible and game.salvage_stats.visible,"Mobile shows scan, time, bank and inventory")
+	var scan:=InputEventScreenTouch.new();scan.index=12;scan.pressed=true
+	scan.position=game.scan_button.get_global_rect().get_center()
+	game._input(scan)
+	check(game.salvage.scan>0. and "CACHE" in game._salvage_scan_text(),"Touch scan yields a cache distance and direction")
+	for i in 250: game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.salvage.scan==0. and game.salvage.cooldown>0.,"Scan expires before its cooldown")
+	var loot: Array[Dictionary]=[]
+	var dock: Dictionary={}
+	var gate: Dictionary={}
+	for item in game.world.items:
+		match item.kind:
+			"loot":
+				loot.append(item)
+				check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Every randomized cache has a route")
+				check(game.world.walkable(item.at+Vector2(-.78,0.)),"Each cache can be approached")
+			"deposit": dock=item
+			"extract": gate=item
+	check(loot.size()==8 and not dock.is_empty() and not gate.is_empty(),"Eight loot caches, return dock and exit")
+	_hunt_touch(gate,Vector2(0,1),0.)
+	check(game.state==Game.State.PLAY and "LOCKED" in game.subtitle.text,"Exit denies extraction before enough loot")
+	for i in [3,4,6]: _hunt_touch(loot[i],Vector2(-.78,0),-PI/2)
+	check(game.salvage.slots==3 and game.salvage.bank==0 and loot[3].taken and not loot[3].node.visible,"Pickups fill a separate bag and despawn their props")
+	_hunt_touch(loot[5],Vector2(-.78,0),-PI/2)
+	check(not loot[5].taken and "BAG FULL" in game.subtitle.text,"Fourth item must stay in the scene until unloading")
+	_hunt_touch(dock,Vector2(0,1),0.)
+	check(game.salvage.bank==502 and game.salvage.slots==0 and game.salvage.ready_to_leave(),"Dock converts carried loot into enough banked credits")
+	_hunt_touch(gate,Vector2(0,1),0.)
+	check(game.state==Game.State.SALVAGE_END and game.salvage.won and game.salvage_best==502,"Taking lift on quota wins and saves best")
+	game._start_salvage()
+	check(game.salvage.bank==0 and game.salvage.slots==0 and game.salvage.left==Salvage.LIMIT,"Each retry starts a new round")
+	game.salvage.left=.01
+	game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.state==Game.State.SALVAGE_END and not game.salvage.won and game.salvage_best==502,"Time-out loses and leaves saved best alone")
+	game._start_salvage()
+	game.enemy=game.position2+Vector2(.3,0.)
+	game.grace=0.
+	game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.state==Game.State.SALVAGE_END and "Watcher" in game.salvage_result,"Watcher can end the round")
+	game._title()
+	game._load_save()
+	check(game.saved_stage==-1 and game.chapter_one_done and game.unlocked==15 and game.salvage_best==502,"Hunt best persists without taking over the campaign save")
+
+func _hunt_touch(item: Dictionary,offset: Vector2,angle: float) -> void:
+	game.position2=item.at+offset
+	game.yaw=angle
+	game._refresh()
+	check(game.use_button.visible and game._near().get("at")==item.at,"Hunt action is reachable: "+item.kind)
+	press_use()

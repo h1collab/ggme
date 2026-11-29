@@ -1,5 +1,6 @@
 extends Node3D
 
+const Salvage = preload("res://backrooms/salvage.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
@@ -55,6 +56,7 @@ var switches: Array[Node3D]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
 var zero_event: Blackout
+var salvage_exit_light: MeshInstance3D
 var decor := RandomNumberGenerator.new()
 
 func _init(level: int) -> void:
@@ -75,6 +77,7 @@ func _init(level: int) -> void:
 		1: _hall()
 		2: _grid(MAP_ONE)
 		3: _lift()
+		Salvage.ZONE: _salvage()
 	_flush()
 
 func _palette() -> void:
@@ -85,12 +88,14 @@ func _palette() -> void:
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
 	}
-	var col: Array=sets[zone]
+	var index:=2 if zone==Salvage.ZONE else zone
+	var col: Array=sets[index]
+	if zone==Salvage.ZONE: col=["646e67","4a5653","858982","68756d","62736b","324744","a88758","d0fff4","31514f"]
 	for i in 9:
 		var m := ShaderMaterial.new()
 		m.shader=SURFACE
 		m.set_shader_parameter("tint",Color(col[i]))
-		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][zone] if zone>=0 else "d8e7d3"))
+		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
 		m.set_shader_parameter("zone",zone)
 		materials[i]=m
@@ -117,16 +122,17 @@ func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
 	return m
 
 func _env() -> void:
+	var index:=2 if zone==Salvage.ZONE else zone
 	var e := Environment.new()
 	e.background_mode=Environment.BG_COLOR
-	e.background_color=Color(["302915","290e12","121b1a","191c15"][zone] if zone>=0 else "14181c")
+	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac","cbba86"][zone] if zone>=0 else "d4e0d4")
-	e.ambient_light_energy=[.60,.54,.52,.54][zone] if zone>=0 else .68
+	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
+	e.ambient_light_energy=[.60,.54,.52,.54][index] if index>=0 else .68
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
-	e.fog_density=[.018,.031,.022,.005][zone] if zone>=0 else .004
+	e.fog_density=[.018,.031,.022,.005][index] if index>=0 else .004
 	if zone==3:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
@@ -298,6 +304,52 @@ func _grid(layout: Array) -> void:
 	if zone==2:
 		_report(center(Vector2i(9,1)))
 		_entity()
+
+func _salvage() -> void:
+	_grid(Salvage.MAP)
+	var rand:=RandomNumberGenerator.new()
+	rand.randomize()
+	for entry in [[Vector2i(1,1),"01  /  RETURN BAY"],[Vector2i(1,3),"02  /  STORAGE"],[Vector2i(5,3),"03  /  SERVICE"],[Vector2i(9,1),"04  /  RECORDS"],[Vector2i(8,7),"05  /  ISOLATION"]]:
+		var v:=center(entry[0])
+		_label(Vector3(v.x,2.56,v.y+2.73),entry[1],1.62,.25,PI,"caf0dc","24413f")
+		_light(Vector3(v.x,2.96,v.y),Color("87d5cc"),1.35,8.6)
+	for c in [Vector2i(3,3),Vector2i(10,3),Vector2i(5,5),Vector2i(9,5)]:
+		var b:=center(c)
+		for index in 3:
+			_box(Vector3(b.x+index*.49-1.8,.024,b.y+1.65),Vector3(.31,.017,1.1),6)
+		_light(Vector3(b.x,2.73,b.y),Color("e5b17b"),.96,7.2)
+	var sites:=Salvage.CACHE_CELLS.duplicate()
+	for i in range(sites.size()-1,0,-1):
+		var swap:=rand.randi_range(0,i)
+		var hold: Vector2i=sites[i];sites[i]=sites[swap];sites[swap]=hold
+	for i in Salvage.LOOT.size():
+		var at:=center(sites[i])+Vector2(1.55,-.82)
+		var box:=Node3D.new();box.position=Vector3(at.x,.0,at.y);add_child(box)
+		prop(box,Vector3(0,.31,0),Vector3(.74,.62,.44),8)
+		prop(box,Vector3(0,.645,0),Vector3(.79,.10,.47),10)
+		prop(box,Vector3(0,.49,.232),Vector3(.16,.086,.018),13)
+		prop(box,Vector3(.21,.703,0),Vector3(.13,.016,.089),13 if i<4 else 12)
+		prop(box,Vector3(-.12,.703,0),Vector3(.32,.014,.105),6)
+		var code:=Label3D.new();code.font=TYPE;code.font_size=30;code.pixel_size=.003
+		code.text="%02d  /  RECLAIM"% (i+1);code.outline_size=0;code.modulate=Color("ebead4")
+		code.rotation.x=-PI/2;code.position=Vector3(-.10,.715,0);box.add_child(code)
+		for side in [-1.,1.]:
+			prop(box,Vector3(side*.282,.33,.229),Vector3(.052,.55,.021),6)
+		items.append({"kind":"loot","at":at,"value":Salvage.LOOT[i][1],"name":Salvage.LOOT[i][0],"node":box,"taken":false})
+	var dock:=spawn+Vector2(2.,.65)
+	_box(Vector3(dock.x,.43,dock.y),Vector3(.93,.86,.78),5,true)
+	_box(Vector3(dock.x,.92,dock.y),Vector3(1.06,.14,.90),8)
+	_box(Vector3(dock.x,1.05,dock.y),Vector3(.54,.12,.34),12)
+	_label(Vector3(dock.x,1.60,dock.y+.15),"DEPOSIT",1.0,.24)
+	items.append({"kind":"deposit","at":dock})
+	var gate:=spawn+Vector2(0.,-2.62)
+	_frame(gate,0.,"EXTRACT",false)
+	salvage_exit_light=prop(self,Vector3(gate.x,2.5,gate.y+.22),Vector3(.82,.095,.09),11)
+	items.append({"kind":"extract","at":gate})
+	_entity()
+
+func arm_salvage_exit() -> void:
+	if is_instance_valid(salvage_exit_light): salvage_exit_light.material_override=materials[12]
 
 func _stub(p: Vector2,h: float) -> void:
 	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)

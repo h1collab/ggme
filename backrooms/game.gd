@@ -1,5 +1,8 @@
 extends Node3D
 
+const Salvage = preload("res://backrooms/salvage.gd")
+const Future = preload("res://backrooms/future94.gd")
+const VHS = preload("res://backrooms/vhs94.gdshader")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const World = preload("res://backrooms/world.gd")
 const Sound = preload("res://backrooms/sound.gd")
@@ -19,10 +22,22 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, MODES, SALVAGE_END, FUTURE }
 
 var state:=State.TITLE
 var zone:=0
+var salvage: Salvage
+var salvage_best:=0
+var salvage_result:=""
+var scan_button: Button
+var salvage_stats: Label
+var future: Future
+var future_filter: ColorRect
+var future_stamp: Label
+var future_rec: Label
+var future_exit: Button
+var future_caption: Label
+var future_chapter:=-1
 var world: World
 var cam: Camera3D
 var torch: SpotLight3D
@@ -138,6 +153,7 @@ func _load_save() -> void:
 		unlocked=int(c.get_value("game","archive_mask",0)) & 31
 		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
 		selected_music=bool(c.get_value("options","sound",true))
+		salvage_best=maxi(0,int(c.get_value("salvage","best",0)))
 
 func _save() -> void:
 	var c:=ConfigFile.new()
@@ -149,6 +165,7 @@ func _save() -> void:
 	c.set_value("options","sound",selected_music)
 	c.set_value("game","archive_mask",unlocked)
 	c.set_value("game","stage_mask",stored_mask)
+	c.set_value("salvage","best",salvage_best)
 	c.save(SAVE_PATH)
 
 func _begin() -> void:
@@ -189,7 +206,8 @@ func _build(level: int, reset: bool) -> void:
 	if zone in [2,FIELD_ZONE]:
 		for i in 3:
 			if collected[i]: world.activate(i)
-	if zone in [1,2]: world.pose_enemy(enemy,0,age,0)
+	if zone==Salvage.ZONE: enemy=world.center(Vector2i(8,5))
+	if zone in [1,2,Salvage.ZONE]: world.pose_enemy(enemy,0,age,0)
 	_camera(0.0)
 
 func _enter(level: int, checkpoint: bool=true) -> void:
@@ -222,6 +240,7 @@ func _field_shortcut() -> void:
 	_enter(FIELD_ZONE,true)
 
 func _title() -> void:
+	salvage=null
 	_build(0,true)
 	sound.ambient(1)
 	_mode(State.TITLE)
@@ -242,6 +261,10 @@ func _mode(m: int) -> void:
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
 	controls.visible=playable and display_touch
 	room_stamp.visible=playable and in_bedroom
+	salvage_stats.visible=playable and zone==Salvage.ZONE
+	scan_button.visible=controls.visible and zone==Salvage.ZONE
+	for element in [future_filter,future_stamp,future_rec,future_exit,future_caption]:
+		element.visible=state==State.FUTURE
 	objective_plate.visible=playable
 	progress.visible=playable and zone==1
 	progress_label.visible=playable and zone==1
@@ -253,9 +276,9 @@ func _mode(m: int) -> void:
 	skip.text="SKIP" if display_touch else "ESC TO SKIP"
 	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT]
 	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
-	shade.visible=state!=State.PLAY
+	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE]
+	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE,State.MODES,State.SALVAGE_END]
 	signal_label.visible=state==State.TITLE
 	archive_ui.mode(0 if state==State.TITLE else (1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1)))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -267,17 +290,41 @@ func _mode(m: int) -> void:
 		State.TITLE:
 			shade.color=Color(.055,.053,.031,.14)
 			_text("ZORIX   /   FIELD ARCHIVE",22,GOLD)
-			_text("BACKROOMS",114,PAPER,HEAD)
-			_text("BELOW ZERO",60,GOLD,HEAD)
+			_text("BACKROOMS",104,PAPER,HEAD)
+			_text("BELOW ZERO",54,GOLD,HEAD)
 			_text("01   /   THE SERVICE FLOOR",27,PAPER)
 			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_continue,true)
 			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",_begin)
 			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",_field_shortcut)
+			_button("OTHER MODES  /  TREASURE HUNT",func():_mode(State.MODES))
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("MOVE: LEFT STICK    LOOK: RIGHT SWIPE" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
 		State.INTRO,State.TRANSIT,State.LIFT:
 			shade.color=Color(0,0,0,0)
+		State.MODES:
+			_text("OTHER MODES   /   01",23,GOLD)
+			_text("TREASURE HUNT",87,PAPER,HEAD)
+			_text("SALVAGE SHIFT   /   SOLO",28,GOLD,HEAD)
+			_text("Find caches. Deposit 320 credits. Take the lift before the clock runs out.",26,PAPER)
+			_text(("Tap SCAN to locate a cache. " if display_touch else "Press Q to scan. ")+"You can carry three items. Running attracts the Watcher.",21,PAPER)
+			_text("BEST EXTRACTION   /   %03d CR"%salvage_best,21,GOLD)
+			_button("START HUNT",_start_salvage,true)
+			_button("MAIN MENU",_title)
+		State.SALVAGE_END:
+			_text("SALVAGE SHIFT   /   FIELD REPORT",23,GOLD)
+			_text("EXTRACTION COMPLETE" if salvage.won else "SHIFT LOST",72,PAPER,HEAD)
+			_text(salvage_result,26,PAPER)
+			_text("DEPOSITED  %03d CR    /    BEST  %03d CR"%[salvage.bank,salvage_best],23,GOLD)
+			_button("HUNT AGAIN",_start_salvage,true)
+			_button("MAIN MENU",_title)
 		State.PAUSE:
+			if zone==Salvage.ZONE:
+				_text("SALVAGE SHIFT   /   CLOCK PAUSED",24,GOLD)
+				_text("HUNT PAUSED",67,PAPER,HEAD)
+				_button("RESUME HUNT",func():_mode(State.PLAY),true)
+				_button("RESTART HUNT",_start_salvage)
+				_button("MAIN MENU",_title)
+				return
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
 			_button("RESUME",func():_mode(State.PLAY),true)
@@ -432,6 +479,26 @@ func _interface() -> void:
 	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-284,-116,110,65),func():sprint_touch=not sprint_touch)
 	light_button=_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
 	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
+	scan_button=_touch_button("SCAN",Vector2(1,1),Rect2(-284,-206,110,65),_scan_salvage)
+	salvage_stats=_label_at(hud,Vector2(1,0),Rect2(-460,25,340,55),25,PAPER)
+	salvage_stats.add_theme_stylebox_override("normal",_panel(Color(.035,.055,.057,.94),Color("8d9f95"),6))
+	future_filter=ColorRect.new();_fill(future_filter,ui)
+	var filter_mat:=ShaderMaterial.new();filter_mat.shader=VHS;future_filter.material=filter_mat
+	future_stamp=_label_at(ui,Vector2(0,1),Rect2(46,-158,455,128),48,Color.WHITE)
+	future_stamp.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	future_stamp.add_theme_font_override("font",ThemeDB.fallback_font)
+	future_rec=_label_at(ui,Vector2.ZERO,Rect2(44,52,225,45),23,Color.WHITE)
+	future_rec.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	future_rec.text="▶  PLAY     SP"
+	future_caption=_label_at(ui,Vector2(.59,1),Rect2(-155,-124,490,66),24,Color.WHITE)
+	future_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	future_exit=_btn("STOP TAPE",Vector2(158,53))
+	ui.add_child(future_exit)
+	future_exit.anchor_left=1.;future_exit.anchor_right=1.
+	future_exit.offset_left=-197;future_exit.offset_right=-39
+	future_exit.offset_top=50;future_exit.offset_bottom=103
+	future_exit.pressed.connect(_stop_future)
+	ui.move_child(dim,-1)
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -490,10 +557,13 @@ func _input(event: InputEvent) -> void:
 				State.ARCHIVE: _mode(archive_from)
 				State.LIFT: _finish_chapter()
 				State.INTRO: _finish_intro()
+				State.FUTURE: _stop_future()
+				State.MODES,State.SALVAGE_END: _title()
 			return
 		if state==State.PLAY:
 			if event.physical_keycode==KEY_E: _interact()
 			if event.physical_keycode==KEY_F: _toggle_light()
+			if event.physical_keycode==KEY_Q: _scan_salvage()
 	if state in [State.INTRO,State.LIFT]:
 		if event is InputEventScreenTouch and event.pressed and skip.get_global_rect().has_point(event.position):
 			if state==State.LIFT: _finish_chapter()
@@ -547,6 +617,7 @@ func _process(dt: float) -> void:
 		State.INTRO: _intro(state_time)
 		State.TRANSIT: _transit(state_time)
 		State.LIFT: _lift_tick(state_time)
+		State.FUTURE: _future_tick(state_time)
 		State.PLAY:
 			note_timer=maxf(0,note_timer-dt)
 			if note_timer<=0: subtitle.text=""
@@ -604,6 +675,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 			sound.cue(4)
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
+	if zone==Salvage.ZONE: _salvage_tick(dt,running and moved>.002)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -641,7 +713,7 @@ func _camera(run: float) -> void:
 	var sway:=0.0 if reduced else cos(stride*.54)*pace*.008
 	cam.position=Vector3(position2.x,world.ground(position2)+1.66+bob,position2.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
-	torch.visible=torch_on and zone in [0,2] and state not in [State.INTRO,State.TITLE,State.END]
+	torch.visible=torch_on and zone in [0,2,Salvage.ZONE] and state not in [State.INTRO,State.TITLE,State.END]
 	torch.shadow_enabled=torch.visible and zone==0
 	torch.light_energy=2.35 if zone==0 else 1.68
 	torch.spot_angle=19. if zone==0 else 31.
@@ -700,6 +772,7 @@ func _near() -> Dictionary:
 	for item in world.items:
 		var delta: Vector2=item.at-position2
 		var size:=delta.length()
+		if item.get("taken",false): continue
 		if item.kind=="field_house" and world.field.bedroom.opened: continue
 		if size<best and (size<.66 or facing.dot(delta.normalized())>.2):
 			var approach: Vector2=item.at-delta.normalized()*minf(.55,size)
@@ -711,7 +784,11 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
-	if item.kind=="field_house":
+	if zone==Salvage.ZONE:
+		_salvage_use(item)
+	elif item.kind=="field_future":
+		_start_future()
+	elif item.kind=="field_house":
 		world.field.bedroom.open_door()
 		sound.cue(12)
 		_note("HOUSE 01  /  The latch gives way.",3.7)
@@ -774,6 +851,9 @@ func _recording(i: int) -> void:
 	_button("KEEP MOVING",func():_mode(State.PLAY),true)
 
 func _refresh() -> void:
+	if zone==Salvage.ZONE:
+		_refresh_salvage()
+		return
 	var count:=collected.count(true)
 	if zone==1:
 		objective.text="KEEP RUNNING  /  EXIT AHEAD"
@@ -794,6 +874,7 @@ func _refresh() -> void:
 		elif item.kind=="field_exit": prompt="OPEN STATION 94"
 		elif item.kind=="field_house": prompt="OPEN HOUSE 01"
 		elif item.kind=="field_bedside": prompt="PLAY BEDSIDE TAPE"
+		elif item.kind=="field_future": prompt="PLAY FUTURE TAPE"
 		elif item.kind=="field_task" and not collected[item.i]: prompt="TUNE RELAY %02d"%(item.i+1)
 		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
@@ -934,3 +1015,159 @@ func _end_field() -> void:
 	_save()
 	sound.cue(5)
 	_mode(State.END)
+
+func _start_salvage() -> void:
+	salvage=Salvage.new()
+	_build(Salvage.ZONE,true)
+	grace=8.
+	sound.ambient(3)
+	_mode(State.PLAY)
+	_note("SALVAGE SHIFT  /  Bring caches back here. Deposit 320 CR to unlock this lift.",5.5)
+
+func _scan_salvage() -> void:
+	if state!=State.PLAY or zone!=Salvage.ZONE: return
+	if not salvage.pulse(): return
+	sound.cue(3)
+
+func _salvage_tick(dt: float,loud: bool) -> void:
+	salvage.tick(dt)
+	if salvage.left<=0.:
+		_finish_salvage(false,"Time ran out before you reached the lift.")
+		return
+	# The Watcher can hear sprinting through walls, but must see walkers.
+	var gap:=enemy.distance_to(position2)
+	var seen:=gap<(8.2 if torch_on else 4.9) and world.clear_line(enemy,position2)
+	if seen or (loud and gap<10.): enemy_alarm=3.4
+	else: enemy_alarm=maxf(0.,enemy_alarm-dt)
+	var patrol: Array[Vector2i]=[Vector2i(8,5),Vector2i(6,3),Vector2i(10,1),Vector2i(10,5),Vector2i(8,7),Vector2i(4,5)]
+	var hunting:=enemy_alarm>0.
+	var goal:=world.cell(position2) if hunting else patrol[patrol_at]
+	if not hunting and enemy.distance_to(world.center(goal))<.60:
+		patrol_at=(patrol_at+1)%patrol.size()
+		goal=patrol[patrol_at]
+	enemy_tick-=dt
+	if not enemy_nodes.is_empty() and enemy.distance_to(world.center(enemy_nodes[0]))<.51: enemy_nodes.pop_front()
+	if enemy_tick<=0.:
+		enemy_tick=.33
+		enemy_nodes=world.route(world.cell(enemy),goal)
+	var target:=world.center(enemy_nodes[0] if not enemy_nodes.is_empty() else goal)
+	if hunting and (seen or world.cell(enemy)==goal): target=position2
+	var offset:=target-enemy
+	if offset.length()>.09:
+		enemy=world.slide(enemy,offset.limit_length(dt*(3.78 if hunting else 1.68)),.17)
+		world.pose_enemy(enemy,atan2(-offset.x,-offset.y),age,.90 if hunting else .42)
+	if grace<=0. and hunting and enemy.distance_to(position2)<.88 and world.clear_line(enemy,position2):
+		_finish_salvage(false,"The Watcher found you. Unextracted loot was lost.")
+
+func _salvage_use(item: Dictionary) -> void:
+	match item.kind:
+		"loot":
+			if salvage.collect(item.value):
+				item.taken=true
+				item.node.hide()
+				sound.cue(5)
+				_note("%s  /  +%d CR TO BAG"%[item.name,item.value],2.6)
+			else:
+				sound.cue(1)
+				_note("BAG FULL  /  Take your loot back to the deposit dock.",3.3)
+		"deposit":
+			var amount:=salvage.deposit()
+			if salvage.ready_to_leave(): world.arm_salvage_exit()
+			if amount>0:
+				sound.cue(7)
+				_note("LIFT UNLOCKED  /  Extract when ready, or risk another cache." if salvage.ready_to_leave() else "DEPOSITED  /  +%d CR"%amount,4.)
+			else: _note("DEPOSIT DOCK  /  Your bag is empty.",2.6)
+		"extract":
+			if salvage.ready_to_leave(): _finish_salvage(true,"You took the lift with your recovered credits.")
+			else:
+				sound.cue(1)
+				_note("LIFT LOCKED  /  Deposit %d more credits."%(Salvage.QUOTA-salvage.bank),3.)
+	if state==State.PLAY: _refresh()
+
+func _finish_salvage(win: bool,reason: String) -> void:
+	salvage.won=win
+	if win and salvage.bank>salvage_best:
+		salvage_best=salvage.bank
+		_save()
+	salvage_result=reason
+	sound.cue(5 if win else 2)
+	_mode(State.SALVAGE_END)
+
+func _refresh_salvage() -> void:
+	chapter.text="SALVAGE SHIFT  /  SOLO"
+	objective.text="FIND CACHES  /  BANK 320 CR" if not salvage.ready_to_leave() else "LIFT READY  /  EXTRACT"
+	salvage_stats.text="%s   |   BANK %03d   |   BAG %d/3"%[salvage.clock_text(),salvage.bank,salvage.slots]
+	salvage_stats.add_theme_color_override("font_color",Color("ffae8a") if salvage.left<25. else PAPER)
+	energy.value=stamina
+	var item:=_near()
+	var prompt:=""
+	if not item.is_empty():
+		match item.kind:
+			"loot": prompt="%s  /  %d CR"%[item.name,item.value]
+			"deposit": prompt="DEPOSIT  /  %d CR"%salvage.bag
+			"extract": prompt="TAKE LIFT" if salvage.ready_to_leave() else "CHECK LIFT"
+	var cue:=_salvage_scan_text()
+	callout.text="E  /  "+prompt if not prompt.is_empty() else (cue if not cue.is_empty() else "Q  /  SCAN")
+	use_button.visible=display_touch and not prompt.is_empty()
+	use_button.text="USE"
+	action_plate.text=prompt if use_button.visible else cue
+	action_plate.visible=display_touch and not action_plate.text.is_empty()
+	run_button.text="RUN ON" if sprint_touch else "RUN"
+	light_button.text="LIGHT ON" if torch_on else "LIGHT"
+	scan_button.text=("SCAN %ds"%ceili(salvage.cooldown)) if salvage.cooldown>0. else "SCAN"
+
+func _salvage_scan_text() -> String:
+	if salvage.scan<=0.: return ""
+	var closest: Vector2=world.spawn
+	var distance:=INF
+	for item in world.items:
+		if item.kind=="loot" and not item.taken:
+			var d:=position2.distance_to(item.at)
+			if d<distance:
+				distance=d;closest=item.at
+	var label:="DOCK" if is_inf(distance) else "CACHE"
+	var relative:=(closest-position2).rotated(yaw)
+	var direction:="AHEAD" if relative.y<0. else "BEHIND"
+	if absf(relative.x)>absf(relative.y)*.72: direction="LEFT" if relative.x<0. else "RIGHT"
+	return "%s  /  %d M  %s"%[label,roundi(relative.length()),direction]
+
+func _start_future() -> void:
+	if state!=State.PLAY or zone!=FIELD_ZONE: return
+	future=Future.new()
+	world.add_child(future)
+	future.setup(world.field)
+	future_chapter=-1
+	sound.ambient(6)
+	_mode(State.FUTURE)
+	_future_tick(0.)
+
+func _stop_future() -> void:
+	if state!=State.FUTURE: return
+	world.remove_child(future)
+	future.queue_free()
+	future=null
+	sound.ambient(5)
+	sound.indoor_mix(in_bedroom)
+	_mode(State.PLAY)
+	_camera(0.)
+	_note("YOU  /  That was my jacket. The tape is dated tomorrow.",4.8)
+
+func _future_tick(t: float) -> void:
+	if t>=Future.LENGTH:
+		_stop_future()
+		return
+	var shot:=0 if t<5. else (1 if t<11.4 else 2)
+	if shot!=future_chapter:
+		future_chapter=shot
+		sound.cue(4 if shot<2 else 10)
+	future.frame(cam,t,reduced)
+	torch.hide()
+	var tape_fx:=future_filter.material as ShaderMaterial
+	tape_fx.set_shader_parameter("clock",t)
+	tape_fx.set_shader_parameter("still",1. if reduced else 0.)
+	future_stamp.text=future.timestamp(t)
+	future_caption.text=""
+	if t>1.5 and t<4.65: future_caption.text="MAINTENANCE  /  If this is still March seventh, that's me tomorrow."
+	if t>7.0 and t<11.4: future_caption.text="MAINTENANCE  /  Nora, don't follow my light."
+	if t>12.1: future_caption.text="RADIO  /  You left this tape for yourself."
+	dim.color=Color(0,0,0,clampf(maxf(1.-t/.45,(t-(Future.LENGTH-.70))/.70),0.,1.))

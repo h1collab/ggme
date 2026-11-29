@@ -4,6 +4,7 @@ const LINEN=preload("res://backrooms/linen94.gdshader")
 const TYPE=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const ENTRY := Vector2(0.,2.88)
 const TAPE := Vector2(-1.93,-.73)
+const FUTURE_TAPE := Vector2(2.37,-.29)
 var solid: Array[Rect2]=[]
 var door: Node3D
 var opened:=false
@@ -148,6 +149,15 @@ func _furnish() -> void:
 	# Low cabinet and a framed detail on the right wall establish scale.
 	_box(Vector3(2.43,.581,-.61),Vector3(.61,.69,.95),plain_wood,true)
 	_box(Vector3(2.43,.954,-.61),Vector3(.70,.069,1.03),plain_wood)
+	var cassette:=Node3D.new();cassette.position=Vector3(2.37,1.007,-.29);cassette.rotation.y=-.24;add_child(cassette)
+	_box(Vector3.ZERO,Vector3(.31,.049,.207),_color("272e2f"),false,cassette)
+	_box(Vector3(0,.026,-.017),Vector3(.244,.008,.076),_color("e0dfce"),false,cassette)
+	for side in [-1.,1.]:
+		_box(Vector3(side*.066,.026,.051),Vector3(.047,.007,.036),_color("81a29a"),false,cassette)
+	var tape_mark:=Label3D.new();tape_mark.font=TYPE;tape_mark.font_size=32;tape_mark.pixel_size=.0011
+	tape_mark.text="03:17  /  ME";tape_mark.modulate=Color("303239");tape_mark.outline_size=0
+	tape_mark.position=Vector3(0,.032,-.017);tape_mark.rotation.x=-PI/2;cassette.add_child(tape_mark)
+
 	_box(Vector3(2.886,1.681,-.51),Vector3(.075,.48,.65),plain_wood)
 	_box(Vector3(2.834,1.683,-.51),Vector3(.047,.367,.53),_color("a0a9a0"))
 

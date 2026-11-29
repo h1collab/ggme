@@ -193,6 +193,7 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 		bedroom.make(_photo_material("siding",Color("9d8058")),_photo_material("siding",Color("f3d790")))
 		items.append({"kind":"field_house","i":0,"at":p+House.ENTRY})
 		items.append({"kind":"field_bedside","i":0,"at":p+House.TAPE})
+		items.append({"kind":"field_future","i":0,"at":p+House.FUTURE_TAPE})
 	else:
 		var walls:=_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true)
 		if photos: walls.material_override=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
