@@ -623,6 +623,12 @@ func _depths_smoke() -> void:
 	game._transit(1.45)
 	await verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==188 and game.sound.last_mode==8 and game.saved_stage==188,"Courtyard is a separately saved scene with different audio")
+	if "--require-photo94" in OS.get_cmdline_user_args():
+		check(game.world.depths.court_backdrops.size()==2,"Level 188 uses two real packaged night photographs outside the glass")
+		for exterior in game.world.depths.court_backdrops:
+			var photo:=exterior.material_override.get_shader_parameter("photograph") as Texture2D
+			check(photo!=null and photo.get_width()==2048,"Photo backdrop has the authored 2K asset")
+	check(not game.world.walkable(Vector2(7.,4.)) and game.world.walkable(Vector2(0.,4.)),"188 is a walkable indoor hall; the other side of the glass is not a playable void")
 	_depth_use("court_exit")
 	check(game.state==Game.State.PLAY and not game.campaign_done,"Courtyard exit is locked before calls")
 	_depth_use("court_log")

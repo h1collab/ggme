@@ -88,5 +88,15 @@
     "file": "hall_terrazzo_n.jpg",
     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_nor_gl_1k.jpg",
     "sha256": "56bbe2d960b47ddb2dc538be2953a1ad07083b017cdada1cdc7958421a6cfcd9"
+  },
+  {
+    "file": "court_facade.jpg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Window_Front_at_Night_374889.jpg",
+    "sha256": "aa727df1e207d0841656718bc90350745b89fea3c1d1ec80d7c772e057ce0e70"
+  },
+  {
+    "file": "court_night.jpg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/9/99/Apartment_Complex_at_Night.jpg",
+    "sha256": "ed8e3bcfecd5f9c12b467540eb2d0daacd955619a3f57646ba5f46e14a5b69a4"
   }
 ]

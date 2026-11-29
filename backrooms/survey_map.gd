@@ -39,8 +39,8 @@ func configure(next) -> void:
 			bounds=Rect2(-46.,-100.,92.,112.)
 			unit=4.
 		188:
-			title="LEVEL 188   /   COURTYARD"
-			bounds=Rect2(-20.,-18.,40.,36.)
+			title="LEVEL 188   /   NIGHT OBSERVATION"
+			bounds=Rect2(-7.,-18.,14.,32.)
 		_:
 			title={0:"LEVEL 0   /   THE YELLOW ROOMS",2:"LEVEL 1   /   THE SERVICE GARAGE",37:"LEVEL 37   /   SUBLIMITY"}.get(world.zone,"SERVICE LEVEL")
 			bounds=Rect2(-3.,-3.,6.*world.map[0].length(),6.*world.map.size()) if not world.map.is_empty() else Rect2(-4.,-18.,8.,26.)

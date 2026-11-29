@@ -71,7 +71,7 @@ jobs:
           unzip -tq "build/$APK_NAME.apk"
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "build/$APK_NAME.apk" | tee /tmp/backrooms-apk.txt
-          grep 'com.h1collab.backrooms.belowzero.stabilized' /tmp/backrooms-apk.txt
+          grep 'com.h1collab.backrooms.belowzero.nightview' /tmp/backrooms-apk.txt
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - name: Replay both chapters from the APK's exported resources
         shell: bash
@@ -115,6 +115,11 @@ jobs:
               assert "assets/backrooms/facade94.gdc" in paths
               assert "assets/backrooms/facade94.gdshader" in paths
               assert "assets/backrooms/liminal.gdc" in paths
+              assert "assets/backrooms/night_court.gdc" in paths
+              assert "assets/backrooms/court_photo.gdshader" in paths
+              assert "assets/backrooms/court_glass.gdshader" in paths
+              for photo in ("court_night", "court_facade"):
+                  assert f"assets/backrooms/field94_art/{photo}.jpg.import" in paths
               assert "assets/backrooms/liminal.gdshader" in paths
               assert "assets/backrooms/pool_flow.gdc" in paths
               assert "assets/backrooms/pool_water.gdshader" in paths

@@ -45,6 +45,13 @@ def prepare(staging):
         with Image.open(staging / f"{name}.jpg") as im:
             assert im.size == (2048, 2048)
             im.convert("RGB").save(OUT / f"{name}.jpg", quality=93, subsampling=0, optimize=True)
+    for name in ("court_facade", "court_night"):
+        with Image.open(staging / f"{name}.jpg") as im:
+            width = 2048
+            height = round(width * im.height / im.width)
+            im.convert("RGB").resize((width, height), Image.Resampling.LANCZOS).save(
+                OUT / f"{name}.jpg", quality=90, subsampling=1, optimize=True
+            )
     for name in ("day", "dusk"):
         with Image.open(staging / f"{name}.jpg") as im:
             assert im.width == im.height * 2

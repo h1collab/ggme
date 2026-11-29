@@ -288,7 +288,7 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	if is_instance_valid(world.depths):
 		world.items=world.depths.items
 		world.spawn=world.depths.spawn
-		world.spawn_yaw=PI if zone==Depths.POOL else 0.
+		world.spawn_yaw=PI if zone==Depths.POOL else .49
 		if zone==Depths.POOL: world.map=world.depths.plan
 	survey.configure(world)
 	survey_last=Vector2.INF
@@ -338,7 +338,7 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 		2: _note("YOU  /  Amber pipes. This has to be the garage Nora meant.",5.)
 		FIELD_ZONE: _note("NORA  /  Follow the paved road. Check the three relays by the numbered houses.",6.)
 		Depths.POOL: _note("YOU  /  The station dropped me into a pool. The voice is coming from the pipes.",5.4)
-		Depths.COURT: _note("NORA  /  I'm not a voice on the line anymore. Find the night-shift directory.",6.)
+		Depths.COURT: _note("NORA  /  You're inside the observation hall. Find the night-shift directory.",6.)
 
 func _continue() -> void:
 	if campaign_done: _mode(State.END)
@@ -1354,7 +1354,7 @@ func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 		3:["ACCESS TRANSFER","LIFT 01","Listen before pressing the next button."],
 		FIELD_ZONE:["LEVEL 94","MOTION","A town caught between daylight and dusk."],
 		Depths.POOL:["LEVEL 37","SUBLIMITY","Every sound comes back through the water."],
-		Depths.COURT:["LEVEL 188","COURTYARD OF WINDOWS","Some of the windows answer back."]
+		Depths.COURT:["LEVEL 188","NIGHT OBSERVATION","Some of the windows answer back."]
 	}
 	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
 	load_job=job

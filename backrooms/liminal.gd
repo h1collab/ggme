@@ -2,6 +2,7 @@ extends Node3D
 
 const POOL := 37
 const COURT := 188
+const NightCourt=preload("res://backrooms/night_court.gd")
 const Layout=preload("res://backrooms/run_layout.gd")
 const Flow=preload("res://backrooms/pool_flow.gd")
 const SURFACE=preload("res://backrooms/liminal.gdshader")
@@ -32,6 +33,7 @@ var blocks: Array[Rect2]=[]
 var pool_water: Array[Rect2]=[]
 var indicator: Array[MeshInstance3D]=[]
 var lamps: Array[Node3D]=[]
+var court_backdrops:Array[MeshInstance3D]=[]
 var barrier: Node3D
 var gate_area: Rect2
 var gate_open:=false
@@ -50,27 +52,20 @@ func _init(level:int,seed_value:int=0) -> void:
 func _ready() -> void:
 	_environment()
 	if zone==POOL: _pools()
-	else: _courtyard()
+	else: NightCourt.assemble(self)
 	_flush()
 
 
 func _environment() -> void:
 	var env:=WorldEnvironment.new();dim_room=Environment.new()
 	dim_room.background_mode=Environment.BG_COLOR
-	dim_room.background_color=Color("a7c8cc" if zone==POOL else "c9d1ce")
+	dim_room.background_color=Color("a7c8cc" if zone==POOL else "060b16")
 	dim_room.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	dim_room.ambient_light_color=Color("d0eeec" if zone==POOL else "f3ebd4")
-	dim_room.ambient_light_energy=.67 if zone==POOL else .74
+	dim_room.ambient_light_color=Color("d0eeec" if zone==POOL else "a6b8ce")
+	dim_room.ambient_light_energy=.67 if zone==POOL else .23
 	dim_room.fog_enabled=true
-	dim_room.fog_light_color=Color("9fbcc0" if zone==POOL else "b2bcb7")
-	dim_room.fog_density=.010 if zone==POOL else .008
-	if zone==COURT:
-		dim_room.background_mode=Environment.BG_SKY
-		dim_room.fog_sky_affect=0.
-		var sky:=Sky.new();sky.radiance_size=Sky.RADIANCE_SIZE_64
-		var mat:=Photo.sky_material(SKY,Photo.present())
-		mat.set_shader_parameter("dusk",.32)
-		sky.sky_material=mat;dim_room.sky=sky
+	dim_room.fog_light_color=Color("9fbcc0" if zone==POOL else "0b1420")
+	dim_room.fog_density=.010 if zone==POOL else .004
 	env.environment=dim_room;add_child(env)
 	mats["tile"]=_sh("d5ded9",0)
 	mats["pool"]=_sh("a9c8c0",1)
@@ -90,9 +85,10 @@ func _environment() -> void:
 	mats["signal_on"]=_std("7bf5c2",.54,true,.63)
 	mats["signal_off"]=_std("a86138",.53,true,.31)
 	mats["focus"]=_std("ffca79",.39,true,.57)
-	var sun:=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-53,-28,0);sun.light_energy=.43 if zone==POOL else .73
-	sun.shadow_enabled=zone==COURT;sun.directional_shadow_max_distance=44.;sun.light_color=Color("e0f6ee" if zone==POOL else "fff1d7");add_child(sun)
+	if zone==POOL:
+		var sun:=DirectionalLight3D.new()
+		sun.rotation_degrees=Vector3(-53,-28,0);sun.light_energy=.43
+		sun.light_color=Color("e0f6ee");add_child(sun)
 
 func _sh(hex: String,kind: int)->ShaderMaterial:
 	var m:=ShaderMaterial.new();m.shader=SURFACE
@@ -241,64 +237,6 @@ func _arch(center:Vector2,angle:float)->void:
 	else:
 		for side in [-1.,1.]: blocks.append(Rect2(center+Vector2(-.28,side*2.43-.34),Vector2(.56,.68)))
 
-func _courtyard()->void:
-	spawn=Vector2(0,10.9)
-	_box(Vector3(0,-.12,0),Vector3(38,.24,35),"court_floor")
-	for direction in [0,1,2,3]:
-		var wall:=Node3D.new();add_child(wall);wall.rotation.y=PI*.5*direction
-		wall.position=Vector3(0,0,-17.) if direction==0 else (Vector3(-18.5,0,0) if direction==1 else (Vector3(0,0,17.) if direction==2 else Vector3(18.5,0,0)))
-		_wall(wall,direction)
-	for x in [-10.,10.]:
-		var shift:=0. if layout_seed<=0 else float(posmod(layout_seed+(0 if x<0. else 2),5)-2)*1.28
-		_box(Vector3(x,.20,shift),Vector3(4.1,.4,6.4),"concrete",true)
-		_box(Vector3(x,.392,shift),Vector3(3.76,.024,6.07),"charcoal")
-		for d in [-1.,1.]:
-			_box(Vector3(x+d*1.44,.68,.8+shift),Vector3(.22,.62,2.1),"concrete",true)
-			_box(Vector3(x+d*1.45,.99,.8+shift),Vector3(.42,.09,2.21),"rim")
-	_box(Vector3(0,.018,3.8),Vector3(9.7,.04,2.04),"tile_blue")
-	for i in 3:
-		var p:=Vector2((i-1)*3.65,2.9)
-		_panel(p,"WINDOW %02d"%(i+1),"window",i)
-	var clue:=Vector2(0,7.55)
-	_panel(clue,"DIRECTORY","court_log",-1)
-	for x in [-1.95,1.95]: _box(Vector3(x,1.16,7.70),Vector3(.085,2.35,.078),"steel")
-	_plaque(Vector3(0,2.25,7.71),"NIGHT SHIFT   /   03 / 01 / 02",4.23,.54,.008,0.)
-	_plaque(Vector3(0,3.65,-15.71),"RECEPTION   /   03:17 AM",4.23,.50,.0095,0.)
-	_gate(Vector2(0,-15.68),"SERVICE WINDOW")
-	_add_window_glows()
-
-
-func _wall(wall:Node3D,side:int)->void:
-	var length:=37. if side%2==0 else 34.
-	_facade(wall,Vector3(0,6.5,-.45),Vector3(length+.3,13.,.67),"concrete")
-	for floor_id in 4:
-		var cy:=1.85+floor_id*2.95
-		_facade(wall,Vector3(0,cy+.91,.32),Vector3(length,.14,.38),"rim")
-		_facade(wall,Vector3(0,cy-1.22,.27),Vector3(length,.14,.55),"concrete")
-		for col in 8:
-			var xx:float=(col-3.5)*(length/8.)
-			if floor_id==0 and side==0 and col in [3,4]: continue
-			_facade(wall,Vector3(xx,cy,.046),Vector3(2.82,1.73,.20),"charcoal")
-			var option: int=(side*13+floor_id*11+col*3)%17
-			_facade(wall,Vector3(xx,cy,.186),Vector3(2.58,1.52,.037),"bright" if option in [3,8] else ("veil" if option in [6,11,15] else ("reflect" if option%3==0 else "dark_glass")))
-			_facade(wall,Vector3(xx,cy,.255),Vector3(.047,1.59,.059),"rim")
-			_facade(wall,Vector3(xx,cy,.254),Vector3(2.62,.033,.064),"rim")
-			_facade(wall,Vector3(xx,cy-.81,.27),Vector3(2.93,.099,.36),"rim")
-	for pillar in 5:
-		var p:float=(pillar-2)*(length/5.)
-		_facade(wall,Vector3(p,6.35,.282),Vector3(.22,12.7,.52),"rim")
-
-func _facade(wall:Node3D,p:Vector3,s:Vector3,k:String)->void:
-	if not make_batches.has(k): make_batches[k]=[]
-	make_batches[k].append(wall.transform*Transform3D(Basis.from_scale(s),p))
-
-func _add_window_glows()->void:
-	for i in 3:
-		var p:=Vector3((i-1)*4.56,4.80,-16.73)
-		var a:=_part(self,p,Vector3(2.38,1.30,.032),"dark_glass");lamps.append(a)
-		_sign(p+Vector3(0,-1.0,.212),"%02d"%(i+1),.0057,0.,true)
-	_light(Vector3(0,5.4,-12.7),"ffdfa4",1.22,13.2)
-
 func _panel(p:Vector2,label:String,which:String,i:int)->void:
 	var pivot:=Node3D.new();add_child(pivot);pivot.position=Vector3(p.x,0.,p.y)
 	_part(pivot,Vector3(0,.08,0),Vector3(.66,.14,.64),"charcoal")
@@ -358,7 +296,7 @@ func ground(p:Vector2)->float:
 func blocked(p:Vector2,r:float)->bool:
 	if zone==POOL:
 		if not _open(Vector2i(roundi(p.x/6.),roundi(p.y/6.))): return true
-	elif absf(p.x)>18.1-r or absf(p.y)>16.8-r: return true
+	elif absf(p.x)>6.29-r or p.y>12.88-r or p.y< -16.89+r: return true
 	if gate_fraction<.70 and gate_area.grow(r).has_point(p): return true
 	for rect in blocks:
 		if rect.grow(r).has_point(p): return true
