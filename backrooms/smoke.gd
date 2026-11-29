@@ -1,0 +1,137 @@
+extends SceneTree
+
+const Scene = preload("res://backrooms/main.tscn")
+const Game = preload("res://backrooms/game.gd")
+const World = preload("res://backrooms/world.gd")
+var game: Game
+var failures:=0
+var checks:=0
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func check(value: bool, message: String) -> void:
+	checks+=1
+	if not value:
+		failures+=1
+		push_error(message)
+
+func run() -> void:
+	game=Scene.instantiate()
+	root.add_child(game)
+	game.set_physics_process(false);game.set_process(false)
+	await process_frame
+	check(game.state==Game.State.TITLE,"Boot must show the title")
+	check(game.display_touch,"Landscape touch mode did not activate")
+	game._begin()
+	game._intro(1.1)
+	var ceiling_height:=game.cam.position.y
+	game._intro(3.51)
+	check(game.fall_played and game.cam.position.y<ceiling_height-.8,"Opening impact and first-person fall")
+	check(game.intro_arms.size()==2 and absf(game.cam.rotation.z)>.15,"Both arms and camera tilt")
+	game._intro(5.15)
+	check(game.intro_switched and game.zone==0 and game.cam.position.y<.45,"The character wakes at carpet height")
+	game._intro(8.40)
+	check(game.state==Game.State.PLAY and game.zone==0 and game.intro_arms.is_empty(),"Gameplay follows opening")
+	check(game.saved_stage==0,"Level 0 saved")
+	var m:=InputEventScreenTouch.new();m.index=2;m.pressed=true;m.position=Vector2(100,270);game._input(m)
+	var s:=InputEventScreenTouch.new();s.index=4;s.pressed=true;s.position=Vector2(700,200);game._input(s)
+	var d:=InputEventScreenDrag.new();d.index=2;d.position=Vector2(100,208);game._input(d)
+	var old_yaw:=game.yaw
+	d=InputEventScreenDrag.new();d.index=4;d.position=Vector2(700,200);d.relative=Vector2(45,15);game._input(d)
+	check(game.movement.y<-.6 and game.yaw!=old_yaw,"Two-finger move and look should be independent")
+	m.pressed=false;game._input(m)
+	check(game.movement==Vector2.ZERO and game.look_id==4,"Release of move finger must not clear look")
+	s.pressed=false;game._input(s)
+	for item in game.world.items:
+		check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Level 0 route to "+str(item.at))
+	var finish: Dictionary={}
+	for item in game.world.items:
+		if item.kind=="exit": finish=item
+	approach(finish)
+	press_use()
+	check(game.state==Game.State.PLAY and game.note_timer>0.,"Exit must stay locked before three tapes")
+	for i in 3:
+		for item in game.world.items:
+			if item.kind=="task" and item.i==i:
+				approach(item)
+				press_use()
+				check(game.state==Game.State.READING and game.collected[i],"Playback and progress for tape "+str(i+1))
+				if game.state==Game.State.READING: game._mode(Game.State.PLAY)
+	approach(finish)
+	press_use()
+	check(game.state==Game.State.TRANSIT and game.next_stage==1,"Level 0 must open into Level !")
+	game._transit(1.5)
+	check(game.zone==1 and game.saved_stage==1,"Level ! checkpoint")
+	for cart in World.COURSE:
+		check(not game.world.walkable(cart),"Medical cart must block movement")
+		check(game.world.walkable(Vector2(-signf(cart.x)*1.40,cart.y)),"Medical cart needs running gap")
+	for tick in 350:
+		if game.deaths>0: break
+		game.grace=maxf(0,game.grace-1./60.)
+		game._play_tick(Vector2.ZERO,false,1./60.)
+	check(game.deaths==1 and game.zone==1 and game.position2==game.world.spawn,"Getting caught restarts the chase")
+	for cart in World.COURSE:
+		var x: float=-signf(cart.x)*1.44
+		walk(Vector2(x,cart.y-3.40),true)
+		walk(Vector2(x,cart.y+1.81),true)
+	walk(Vector2(0,125.1),true)
+	check(game.deaths==1 and game.state==Game.State.TRANSIT and game.next_stage==2,"Full chase can be completed without shortcuts")
+	game._transit(1.5)
+	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
+	game.torch_on=false
+	var elevator: Dictionary={}
+	for item in game.world.items:
+		if item.kind=="exit": elevator=item
+		else: check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Warehouse route to "+str(item.at))
+	for i in 3:
+		for item in game.world.items:
+			if item.kind=="task" and item.i==i:
+				game.grace=120.0
+				approach(item)
+				press_use()
+				check(game.collected[i],"Warehouse power breaker "+str(i+1))
+				if i==0:
+					game._retry("test")
+					check(game.collected[0],"Captured players keep restored breakers")
+	approach(elevator)
+	press_use()
+	check(game.state==Game.State.TRANSIT and game.next_stage==3,"Powered lift starts the chapter outro")
+	game._transit(1.5)
+	check(game.state==Game.State.END and game.saved_stage==3,"Chapter can be completed")
+	var continued:=false
+	for line in game.core.get_children():
+		if line is Label and line.text=="TO BE CONTINUED": continued=true
+	check(continued,"Specific ending text")
+	game.saved_stage=-1
+	game._load_save()
+	check(game.saved_stage==3,"Persistent chapter checkpoint")
+	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
+	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
+	game.queue_free()
+	await process_frame
+	quit(1 if failures else 0)
+
+func press_use() -> void:
+	var event:=InputEventScreenTouch.new();event.index=6;event.pressed=true
+	event.position=game.use_button.get_global_rect().get_center()
+	game._input(event)
+
+func approach(item: Dictionary) -> void:
+	var dest: Vector2=item.at
+	var center:=game.world.center(game.world.cell(dest))
+	var route:=game.world.route(game.world.cell(game.position2),game.world.cell(dest))
+	for c in route: walk(game.world.center(c),false)
+	walk(center,false)
+	game.yaw=PI
+	game._refresh()
+	check(game._near().get("at",Vector2.ZERO)==dest,"Correct prompt at "+str(dest))
+
+func walk(goal: Vector2, running: bool) -> void:
+	for i in 340:
+		var delta:=goal-game.position2
+		if delta.length()<.120 or game.state!=Game.State.PLAY: return
+		game.grace=maxf(0,game.grace-1./60.)
+		game._play_tick(delta.normalized().rotated(game.yaw),running,1./60.)
+		check(game.world.walkable(game.position2),"Player movement must never enter solid geometry")
+	check(false,"Route blocked where moving to "+str(goal)+" from "+str(game.position2))

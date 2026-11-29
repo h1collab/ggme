@@ -1,20 +1,40 @@
-# LAST FERRY: 03:17 / 末班渡轮：03:17
+# BACKROOMS: BELOW ZERO
 
-横屏第一人称恐怖解谜。末班船已经开走，但候船厅的钟永远停在 03:17。去货运室、售票厅和泵房找录音，用控制室的收音机拼出信号，再前往四号码头。值夜人会追踪灯光和脚步；躲进壁龛比跑得快更可靠。
+A first-person liminal horror game by ZORIX. Chapter 01: The Service Floor.
 
-- 开场约 16 秒，进入终端前播放。屏幕右下角可点 **SKIP INTRO**，PC 可按 Esc 或空格跳过。
-- Android：左下角可见摇杆控制移动力度，松手回中；右侧空白区域滑动观察。右下角是交互、手电筒和蹲伏，暂停在右上角。可以同时移动、观察并使用动作按钮。
-- PC：WASD 移动、鼠标观察、E 交互、F 手电筒、C 蹲下、Shift 跑步、Esc 暂停。暂停菜单可打开调查手记（PC 快捷键 J），回看线索。
-- 被抓会回到候船厅，录音不会丢失。找到三段录音并重建广播后才能输入闸机密码。
-- 在售票厅、泵房和货运区可以找到三份额外文件。调查不妨碍原路线，找到线索后还有另外三条结局路线。新的「回线」支线在四号码头前的对讲机开始，文字可在调查手记的 DISPATCH 标签里回看。
-- 此分支的入口和 APK 都是恐怖版；赛车项目保留在 `neon-harbor-aftershift`。APK 包名独立，不会覆盖旧游戏。
+A maintenance technician trips in a late-night service corridor and wakes up in
+the yellow rooms. Follow Nora's recordings, get through the red hospital hall,
+and restore the garage lift. The chapter ends on **TO BE CONTINUED**.
 
-GitHub Actions 使用仓库现有 Sketchfab Secret 仅在构建时下载模型；游戏离线运行。素材作者见 [Credits](ferry/CREDITS.md)。本地编辑器可运行不含外部模型的预览，正式流水线要求全部模型都加载成功。
+**Chapter order:** Level 0 → Level ! → Level 1. The game checkpoints each new
+level and records chapter completion. The garage breakers stay switched on when
+caught, so a failed attempt doesn't undo all progress. No internet connection is
+required to play.
 
-本地若要使用正式墙地材质，先运行 `python3 tools/fetch_ferry_photomaps.py`，再打开 Godot。正式包强制验证墙地各自的原生 2K 色彩与法线图、1K 粗糙度图。
+## Play
 
-本地要预览正式开场角色，安装 Pillow 后运行 `python3 tools/fetch_ferry_actor.py` 再导入；否则编辑器会用占位角色。正式 Android 构建要求带贴图的骨骼模型加载成功。
+- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape.
+- Touch: left stick moves, drag the right side to look, tap **USE** on an item,
+  and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
+- Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
+  the Backrooms scene; use F5 to launch the game from the title. WASD moves,
+  mouse looks, E uses, Shift runs, F toggles light, and Esc pauses/skips intro.
+- The pause menu has audio and reduced camera-motion settings.
 
-初始候船厅左边新增 **SIT AND WRITE** 写字桌。点输入框可用系统输入法，提交后的字会出现在游戏纸张上；错字也可以留在纸上。对照调查手记的乘客名单找缺掉的名字，正确时打开抽屉。答对后，等抽屉拉开再拿信；信里的线索通向第四个结局，之前三条路线仍可通关。手机桌面上的新版本显示为 **Last Ferry · Signal**。本地若要导入正式办公桌，先运行 `python3 tools/fetch_ferry_desk.py`。
+## Build and verify
 
-进入终端前有不到一秒的无线电杂音和两次轻微灯光变化；开场动画和跳过键保留。
+```sh
+godot --headless --path . --import
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script backrooms/smoke.gd -- --touch
+```
+
+This branch's project entry point is `backrooms/main.tscn`. The older game
+remains on its own branch. Static architecture is batched, procedural surface
+detail renders at native resolution, and sounds are synthesized inside the game.
+Artwork, layout and story are new for this project. It takes its liminal-space
+premise from common Backrooms lore; no wiki text or images are embedded.
+Font licenses are in `ferry/fonts/`.
+
+To add a level, extend the chapter sequence and checkpoint routing in
+`backrooms/game.gd`, then give the stage an environment and exit in
+`backrooms/world.gd`. Existing chapters should retain their checkpoint indices.

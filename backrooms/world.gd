@@ -1,0 +1,427 @@
+extends Node3D
+
+const SURFACE = preload("res://backrooms/world.gdshader")
+const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
+const CELL = 6.0
+const MAP_ZERO = [
+	"###############",
+	"#S...#.....#..#",
+	"#.##.#.###.#A.#",
+	"#......#......#",
+	"###.##.#.##.#.#",
+	"#B..#.....#...#",
+	"#.#.#.###.###.#",
+	"#.#...........#",
+	"#.###.#.##.##.#",
+	"#.....#..C.#.E#",
+	"###############",
+]
+const MAP_ONE = [
+	"#############",
+	"#S....#....E#",
+	"#..##...##..#",
+	"#...A.......#",
+	"##..#.#..#.##",
+	"#.........B.#",
+	"#..#..##.#..#",
+	"#...C.......#",
+	"#############",
+]
+const COURSE = [
+	Vector2(-1.31, 19),Vector2(1.28,31),Vector2(-1.31,43),Vector2(1.28,56),
+	Vector2(-1.31,70),Vector2(1.28,84),Vector2(-1.31,99),Vector2(1.28,113)
+]
+var blocks: Array[Rect2]=[]
+var items: Array[Dictionary]=[]
+var batches: Dictionary={}
+var materials: Dictionary={}
+var spawn := Vector2.ZERO
+var spawn_yaw := 0.0
+var map: Array=[]
+var zone := -1
+var pieces: Array[Node3D]=[]
+var hunter: Node3D
+var door: Node3D
+var switches: Array[Node3D]=[]
+var decor := RandomNumberGenerator.new()
+
+func _init(level: int) -> void:
+	zone=level
+	decor.seed=6803+zone*311
+	_palette()
+	_env()
+	match zone:
+		-1: _office()
+		0: _grid(MAP_ZERO)
+		1: _hall()
+		2: _grid(MAP_ONE)
+	_flush()
+
+func _palette() -> void:
+	var sets := {
+		-1:["909784","5d655b","a7a899","8b9188","676d67","384046","bbc9c4","d8e1ba","747e6e"],
+		0:["b59c50","82754d","c1b489","978357","8e845f","574b35","b5ac7a","ffecb0","61543a"],
+		1:["a18d85","6d5c5a","75716a","6d5d59","7d6865","432f31","a62f33","ff5343","605450"],
+		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
+	}
+	var col: Array=sets[zone]
+	for i in 9:
+		var m := ShaderMaterial.new()
+		m.shader=SURFACE
+		m.set_shader_parameter("tint",Color(col[i]))
+		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0"][zone] if zone>=0 else "d8e7d3"))
+		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
+		m.set_shader_parameter("zone",zone)
+		materials[i]=m
+	materials[9]=_flat(Color(col[7]),true)
+	materials[10]=_flat(Color("141519"))
+	materials[11]=_flat(Color("771b16"),true)
+	materials[12]=_flat(Color("53bd86"),true)
+	materials[13]=_flat(Color("e9af52"),true)
+
+func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color=color
+	m.roughness=.78
+	m.emission_enabled=lit
+	m.emission=color
+	m.emission_energy_multiplier=.8
+	return m
+
+func _env() -> void:
+	var e := Environment.new()
+	e.background_mode=Environment.BG_COLOR
+	e.background_color=Color(["302915","290e12","121b1a"][zone] if zone>=0 else "14181c")
+	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac"][zone] if zone>=0 else "d4e0d4")
+	e.ambient_light_energy=[.60,.54,.52][zone] if zone>=0 else .68
+	e.fog_enabled=true
+	e.fog_light_color=e.background_color
+	e.fog_light_energy=1.0
+	e.fog_density=[.018,.031,.022][zone] if zone>=0 else .004
+	var w := WorldEnvironment.new()
+	w.environment=e
+	add_child(w)
+
+func _box(at: Vector3, size: Vector3, id: int, hit: bool=false) -> void:
+	if not batches.has(id): batches[id]=[]
+	batches[id].append(Transform3D(Basis.from_scale(size),at))
+	if hit: blocks.append(Rect2(Vector2(at.x,at.z)-Vector2(size.x,size.z)/2,Vector2(size.x,size.z)))
+
+func prop(parent: Node3D, at: Vector3, size: Vector3, id: int) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size=size
+	bm.material=materials[id]
+	m.mesh=bm
+	m.position=at
+	parent.add_child(m)
+	return m
+
+func _flush() -> void:
+	for id in batches:
+		var bm := BoxMesh.new()
+		bm.size=Vector3.ONE
+		bm.material=materials[id]
+		var mm := MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=bm
+		mm.instance_count=batches[id].size()
+		for i in mm.instance_count: mm.set_instance_transform(i,batches[id][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh=mm
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	batches.clear()
+
+func _label(at: Vector3, words: String, width: float, h: float, rot: float=0.0, color: String="dfd8b0", backing: String="252922") -> void:
+	var mat:=_flat(Color(backing),true)
+	mat.emission_energy_multiplier=.20
+	var plate:=Node3D.new()
+	add_child(plate)
+	plate.position=at
+	plate.rotation.y=rot
+	var panel:=MeshInstance3D.new()
+	var shape:=BoxMesh.new()
+	shape.size=Vector3(width,h,.035)
+	shape.material=mat
+	panel.mesh=shape
+	plate.add_child(panel)
+	var text:=Label3D.new()
+	text.text=words
+	text.font=TYPE
+	text.font_size=75
+	text.pixel_size=minf(h*.010,width/(float(maxi(words.length(),4))*39.0))
+	text.modulate=Color(color)
+	text.outline_size=0
+	text.no_depth_test=false
+	text.position=Vector3(0,0,.020)
+	plate.add_child(text)
+
+func _tube(x: float,z: float,y: float, long: bool=false, red: bool=false) -> void:
+	var s := Vector3(1.7,.10,.47) if not long else Vector3(.46,.11,1.83)
+	_box(Vector3(x,y,z),s,5)
+	var face:=s-Vector3(.15,.04,.15)
+	_box(Vector3(x,y-.067,z),face,11 if red else 9)
+	for side in [-1,1]:
+		if long: _box(Vector3(x+side*s.x*.275,y-.105,z),Vector3(.028,.025,s.z*.83),8)
+		else: _box(Vector3(x,y-.105,z+side*s.z*.275),Vector3(s.x*.83,.025,.028),8)
+
+func _light(pos: Vector3,c: Color, energy: float, reach: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color=c
+	l.light_energy=energy
+	l.omni_range=reach
+	l.omni_attenuation=1.65
+	add_child(l)
+	l.position=pos
+
+func _office() -> void:
+	_box(Vector3(0,-.105,-4),Vector3(6.6,.2,28),4)
+	_box(Vector3(0,3.11,-4),Vector3(6.6,.20,28),2)
+	for s in [-1,1]:
+		_box(Vector3(s*3.37,1.51,-4),Vector3(.22,3.03,28),3)
+		_box(Vector3(s*3.24,.10,-4),Vector3(.07,.2,28),5)
+		for z in [2.0,-3.0,-8.0,-13.0]:
+			_box(Vector3(s*3.23,1.16,z),Vector3(.12,2.28,1.26),5)
+			_box(Vector3(s*3.15,1.76,z),Vector3(.04,.36,.83),8)
+			_box(Vector3(s*3.08,.98,z+.32),Vector3(.14,.07,.15),6)
+	_box(Vector3(0,1.55,-17.9),Vector3(6.6,3.1,.24),3)
+	_label(Vector3(0,2.39,-17.72),"SERVICE EXIT",1.64,.33)
+	for i in range(5):
+		var z:=4.0-i*4.75
+		_tube(0,z,2.94,true)
+		_light(Vector3(0,2.66,z),Color("dbefd3"),.98,7.2)
+	_box(Vector3(.48,.046,-3.27),Vector3(.13,.08,.95),10)
+	_box(Vector3(.46,.032,-4),Vector3(.28,.055,.38),6)
+	_box(Vector3(2.78,.35,-6.8),Vector3(.73,.69,1.25),5)
+
+func _grid(layout: Array) -> void:
+	map=layout
+	var h:=3.06 if zone==0 else 3.87
+	for y in layout.size():
+		for x in layout[y].length():
+			var c:=Vector2i(x,y)
+			var ch: String=layout[y][x]
+			if ch=="#": continue
+			var p:=center(c)
+			_box(Vector3(p.x,-.11,p.y),Vector3(6,.20,6),1 if zone==0 else 3)
+			_box(Vector3(p.x,h+.10,p.y),Vector3(6,.20,6),2)
+			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				if not open(c+d):
+					var edge:=p+Vector2(d)*3.03
+					var thick:=Vector3(.22,h,6.18) if d.x else Vector3(6.18,h,.22)
+					_box(Vector3(edge.x,h/2,edge.y),thick,0 if zone==0 else 3,true)
+					_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
+					if zone==0 and (x+y)%4==0:
+						_box(Vector3(edge.x-d.x*.13,.36,edge.y-d.y*.13),Vector3(.20,.16,.20),8)
+			if zone==0:
+				if (x+y*2)%7!=1:
+					_tube(p.x,p.y,h-.085,(x+y)%3!=0)
+					if ch!="." or (x*3+y)%4==0: _light(Vector3(p.x,h-.36,p.y),Color("ffedb0"),.58,6.4)
+				if ch=="." and (x*7+y*3)%17==0: _stub(p,h)
+			else:
+				if (x+y*2)%4!=1:
+					_tube(p.x,p.y,h-.30,true)
+					if (x+y)%3==0 or ch!=".": _light(Vector3(p.x,h-.52,p.y),Color("c2dccf"),1.12,9.6)
+				_box(Vector3(p.x,h-.23,p.y+2.31),Vector3(6,.39,.34),3)
+				if x%3==1 or ch=="E":
+					for pipe in [-1.86,-1.58]:
+						_box(Vector3(p.x+pipe,h-.47,p.y),Vector3(.14,.14,6),5)
+					_box(Vector3(p.x-1.72,h-.40,p.y+1.19),Vector3(.62,.11,.15),8)
+				if ch=="E" or (x+y*3)%13==1:
+					for stripe in 6:
+						_box(Vector3(p.x-1.65+stripe*.62,.004,p.y+2.60),Vector3(.30,.012,.54),6)
+				for side in [-1,1]:
+					_box(Vector3(p.x+2.59*side,.007,p.y),Vector3(.074,.012,5.36),6)
+				if ch=="." and (x*7+y*11)%8==2: _crates(p)
+			match ch:
+				"S":
+					spawn=p
+					spawn_yaw=PI
+				"A","B","C": _task(p,"ABC".find(ch))
+				"E": _exit(p)
+	if zone==2: _entity()
+
+func _stub(p: Vector2,h: float) -> void:
+	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)
+	_box(Vector3(p.x-1.95,.11,p.y-1.85),Vector3(.79,.22,.83),5)
+
+func _crates(p: Vector2) -> void:
+	_box(Vector3(p.x+1.62,.084,p.y+1.70),Vector3(1.55,.16,1.1),8,true)
+	for i in range(2):
+		_box(Vector3(p.x+1.28+.68*i,.52,p.y+1.68),Vector3(.60,.74,1.02),6)
+		for j in [-1,1]:
+			_box(Vector3(p.x+1.28+.68*i+j*.18,.94,p.y+1.68),Vector3(.055,.04,1.03),5)
+	_box(Vector3(p.x+1.28,1.14,p.y+1.72),Vector3(.60,.52,.86),8)
+
+func _task(p: Vector2, i: int) -> void:
+	var q:=p+Vector2(1.25,1.39)
+	items.append({"at":q,"kind":"task","i":i})
+	if zone==0:
+		for x in [-.62,.62]:
+			_box(Vector3(q.x+x,.43,q.y),Vector3(.085,.86,.61),5)
+		_box(Vector3(q.x,.88,q.y),Vector3(1.57,.10,.74),8,true)
+		_box(Vector3(q.x,.96,q.y-.03),Vector3(.54,.055,.33),10)
+		_box(Vector3(q.x+.175,1.002,q.y-.05),Vector3(.10,.023,.09),13)
+		for x in [-.15,.05]:
+			_box(Vector3(q.x+x,1.005,q.y),Vector3(.10,.026,.10),5)
+		_label(Vector3(q.x,1.14,q.y-.075),"RECORDER 0%d"%(i+1),.88,.18,PI)
+	else:
+		_box(Vector3(q.x,.86,q.y),Vector3(1.02,1.72,.38),8,true)
+		_box(Vector3(q.x,1.29,q.y-.212),Vector3(.80,.57,.11),5)
+		var lever:=Node3D.new()
+		add_child(lever);lever.position=Vector3(q.x,1.20,q.y-.31)
+		prop(lever,Vector3(0,.13,0),Vector3(.11,.31,.16),6)
+		prop(lever,Vector3(.26,.11,-.007),Vector3(.095,.10,.075),11)
+		lever.set_meta("breaker",i)
+		switches.append(lever)
+		_label(Vector3(q.x,1.87,q.y-.235),"BREAKER 0%d"%(i+1),.80,.19,PI)
+		_light(Vector3(q.x,2.27,q.y-.39),Color("e0af69"),.56,5.0)
+
+func activate(i: int) -> void:
+	for lever in switches:
+		if lever.get_meta("breaker")==i:
+			lever.rotation.z=PI/2
+			lever.get_child(1).material_override=materials[12]
+			_light(lever.position+Vector3(0,.48,-.70),Color("7bcdb1"),.52,3.8)
+
+func _exit(p: Vector2) -> void:
+	var q:=p+Vector2(0,2.34)
+	items.append({"at":q,"kind":"exit","i":0})
+	_frame(q,PI,"EXIT" if zone==0 else "LIFT 01",false)
+
+func _frame(q: Vector2, angle: float, name_text: String, corridor: bool) -> void:
+	var g:=Node3D.new()
+	add_child(g)
+	g.position=Vector3(q.x,0,q.y)
+	g.rotation.y=angle
+	prop(g,Vector3(0,1.39,-.11),Vector3(1.72,2.78,.24),10)
+	for s in [-1,1]:
+		prop(g,Vector3(s*.89,1.45,0),Vector3(.16,2.9,.39),5)
+	prop(g,Vector3(0,2.87,0),Vector3(1.97,.21,.39),5)
+	door=Node3D.new()
+	g.add_child(door)
+	for s in [-1,1]:
+		prop(door,Vector3(s*.43,1.36,0),Vector3(.81,2.70,.16),8)
+		prop(door,Vector3(s*.14,1.21,.11),Vector3(.06,.35,.12),6)
+	prop(g,Vector3(0,3.04,0.0) if corridor else Vector3(0,2.69,.114),Vector3(1.08,.16,.09),12)
+	_label(Vector3(q.x,2.5,q.y+cos(angle)*.105),name_text,.95,.20,angle,"d9efcf","2d4134")
+
+func _hall() -> void:
+	spawn=Vector2(0,0);spawn_yaw=PI
+	_box(Vector3(0,-.11,61),Vector3(5.1,.2,133),4)
+	_box(Vector3(0,3.15,61),Vector3(5.1,.25,133),2)
+	for s in [-1,1]:
+		_box(Vector3(s*2.60,1.56,61),Vector3(.22,3.15,133),3,true)
+		_box(Vector3(s*2.45,.11,61),Vector3(.11,.22,133),5)
+		_box(Vector3(s*2.45,.93,61),Vector3(.15,.12,133),8)
+		for iz in range(3,127,7):
+			var z:=float(iz)
+			_box(Vector3(s*2.43,1.14,z),Vector3(.15,2.28,1.35),5)
+			_box(Vector3(s*2.32,1.69,z),Vector3(.085,.32,.72),10)
+			_box(Vector3(s*2.26,1.0,z+.48),Vector3(.13,.063,.15),6)
+			if iz%3==1: _label(Vector3(s*2.36,2.36,z),"WARD %02d"%iz,.96,.20,-s*PI/2,"dfb8ad","2a1b1c")
+	_box(Vector3(0,1.53,-5.42),Vector3(5.3,3.06,.25),3,true)
+	_box(Vector3(0,1.53,127.4),Vector3(5.3,3.06,.25),3,true)
+	for i in range(4,126,6):
+		var z:=float(i)
+		_tube(0,z,2.96,true,true)
+		if i<36 or i%4==0: _light(Vector3(0,2.68,z),Color("fd3f2a"),1.04,7.4)
+		for s in [-1,1]:
+			_box(Vector3(s*.24,.003,z+2.45),Vector3(.10,.013,1.42),6)
+	for spot in COURSE:
+		_box(Vector3(spot.x,.68,spot.y),Vector3(2.24,1.28,.92),5,true)
+		_box(Vector3(spot.x,1.31,spot.y),Vector3(2.27,.10,.97),8)
+		for xo in [-.87,.87]:
+			for zo in [-.36,.36]: _box(Vector3(spot.x+xo,.19,spot.y+zo),Vector3(.22,.26,.22),10)
+		for j in 5:
+			_box(Vector3(spot.x-.84+.42*j,.93,spot.y-.476),Vector3(.20,.11,.025),6)
+	_label(Vector3(0,2.86,8.6),"RUN",1.2,.31,PI,"ffbead","491511")
+	_light(Vector3(0,2.67,14.0),Color("ee5740"),.53,6.1)
+	_label(Vector3(0,2.65,119.0),"EXIT  /  01",1.56,.30,PI,"e2edcc","395e47")
+	_frame(Vector2(0,126.85),PI,"EXIT",true)
+	_entity()
+
+func _entity() -> void:
+	hunter=Node3D.new()
+	add_child(hunter)
+	for spec in [
+		[Vector3(0,1.55,0),Vector3(.29,.66,.19)],
+		[Vector3(0,2.005,-.07),Vector3(.16,.23,.18)],
+		[Vector3(-.17,1.73,0),Vector3(.25,.17,.15)],
+		[Vector3(.17,1.73,0),Vector3(.25,.17,.15)],
+	]:
+		var mesh:=MeshInstance3D.new()
+		var shape:=SphereMesh.new()
+		shape.radial_segments=10
+		shape.rings=6
+		shape.material=materials[10]
+		mesh.mesh=shape
+		mesh.scale=spec[1]*2.0
+		mesh.position=spec[0]
+		hunter.add_child(mesh)
+	for i in 4:
+		var pivot:=Node3D.new()
+		hunter.add_child(pivot)
+		var arm:=i<2
+		var side: float=-1.0 if i%2==0 else 1.0
+		pivot.position=Vector3(side*(.29 if arm else .15),1.75 if arm else 1.12,0)
+		pivot.rotation.z=side*(.22 if arm else .10)
+		var upper:=prop(pivot,Vector3(0,-.28,0),Vector3(.105,.62,.108),10)
+		upper.rotation.z=side*.17
+		var lower:=prop(pivot,Vector3(side*.05,-.72,.04),Vector3(.064,.63,.091),10)
+		lower.rotation.x=-.20
+		pieces.append(pivot)
+	for s in [-1,1]: prop(hunter,Vector3(s*.062,2.028,-.246),Vector3(.030,.018,.010),13)
+
+func pose_enemy(pos: Vector2,angle: float,t: float,pace: float) -> void:
+	if not is_instance_valid(hunter): return
+	hunter.position=Vector3(pos.x,maxf(0,sin(t*12.0)*.055*pace),pos.y)
+	hunter.rotation.y=angle
+	for i in pieces.size():
+		pieces[i].rotation.x=sin(t*9.2+i*PI+(1.4 if i>=2 else 0.0))*.69*pace
+
+func center(c: Vector2i) -> Vector2:
+	return Vector2(c)*CELL
+
+func cell(p: Vector2) -> Vector2i:
+	return Vector2i(roundi(p.x/CELL),roundi(p.y/CELL))
+
+func open(c: Vector2i) -> bool:
+	return c.y>=0 and c.y<map.size() and c.x>=0 and c.x<map[c.y].length() and map[c.y][c.x]!="#"
+
+func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
+	if walkable(Vector2(p.x+d.x,p.y),radius): p.x+=d.x
+	if walkable(Vector2(p.x,p.y+d.y),radius): p.y+=d.y
+	return p
+
+func walkable(p: Vector2, r: float=.27) -> bool:
+	if not map.is_empty() and not open(cell(p)): return false
+	for b in blocks:
+		if b.grow(r).has_point(p): return false
+	return true
+
+func clear_line(a: Vector2,b: Vector2) -> bool:
+	var steps:=maxi(1,int(a.distance_to(b)/.28))
+	for i in range(1,steps):
+		if not walkable(a.lerp(b,float(i)/steps),.05): return false
+	return true
+
+func route(from: Vector2i, goal: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i]=[]
+	if not open(from) or not open(goal): return result
+	var queue: Array[Vector2i]=[from]
+	var prev: Dictionary={from:from}
+	var j:=0
+	while j<queue.size() and not prev.has(goal):
+		var c:=queue[j]; j+=1
+		for d in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+			var n: Vector2i=c+d
+			if open(n) and not prev.has(n): prev[n]=c;queue.append(n)
+	if not prev.has(goal): return result
+	var current:=goal
+	while current!=from:
+		result.push_front(current)
+		current=prev[current]
+	return result
