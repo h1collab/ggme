@@ -122,15 +122,58 @@ func run() -> void:
 	check(game.world.lift_floor.text=="--" and "GROUND" in game.subtitle.text,"Nora warns about the wrong caller")
 	game._lift_tick(7.1)
 	check(game.world.lift_floor.text=="G","The lift receives the Ground call")
-	game._lift_tick(9.0)
-	check(game.state==Game.State.END and game.saved_stage==3,"Chapter can be completed")
+	check(absf(game.world.lift_panels[0].position.x)<.64,"Doors close while the cabin is moving")
+	game._lift_tick(10.0)
+	check(game.world.lift_floor.text=="94" and absf(game.world.lift_panels[0].position.x)>1.45,"Lift opens at 94 with daylight")
+	game._lift_tick(12.0)
+	check(game.state==Game.State.PLAY and game.zone==94 and game.saved_stage==94 and game.chapter_one_done,"Elevator flows into playable Level 94")
+	check(game.world.field.grass_mat.shader!=null,"Grass uses physical blade geometry and a wind shader")
+	var relays: Array[Dictionary]=[]
+	var station: Dictionary={}
+	for item in game.world.items:
+		if item.kind=="field_task": relays.append(item)
+		else: station=item
+	check(relays.size()==3 and not station.is_empty(),"Three separate relays and an interactive station")
+	field_approach(station)
+	press_use()
+	check(game.state==Game.State.PLAY and not game.field_done,"Broadcast needs all relays")
+	walk(Vector2(0,0),true)
+	for i in relays.size():
+		field_approach(relays[i])
+		press_use()
+		check(game.collected[i],"Relay %d tunes from its physical stand"%(i+1))
+		if i==0:
+			game._title()
+			game._load_save()
+			game._continue()
+			check(game.zone==94 and game.collected[0] and game.unlocked==15,"Continue preserves relay and existing archives")
+		else:
+			var p: Vector2=relays[i].at
+			walk(Vector2(p.x,p.y+5.6),false)
+			walk(Vector2(0,p.y+5.6),true)
+	game.world.field._atmosphere(8.0,game.position2,3,5.5)
+	check(game.world.field.dusk>.75 and game.world.field.shadow_actor.visible,"Relays reveal dusk and distant figure")
+	check(game.world.field.grass_mat.get_shader_parameter("walker")==game.position2,"Blades receive the player's location for local bending")
+	field_approach(station)
+	press_use()
+	check(game.state==Game.State.END and game.field_done,"Station completes Level 94")
 	var continued:=false
 	for line in game.core.get_children():
 		if line is Label and line.text=="TO BE CONTINUED": continued=true
 	check(continued,"Specific ending text")
-	game.saved_stage=-1
+	game.saved_stage=-1;game.unlocked=0;game.field_done=false
 	game._load_save()
-	check(game.saved_stage==3 and game.unlocked==15,"Persistent chapter checkpoint and four archive entries")
+	check(game.saved_stage==94 and game.field_done and game.unlocked==31,"Persistent field ending and five archive entries")
+	game._continue()
+	check(game.state==Game.State.END,"Completed field checkpoint returns to the end card")
+	var cfg:=ConfigFile.new()
+	cfg.set_value("game","stage",3);cfg.set_value("game","archive_mask",15)
+	cfg.set_value("options","reduced_motion",true);cfg.set_value("options","sound",false)
+	cfg.save(Game.SAVE_PATH)
+	game._load_save()
+	check(game.saved_stage==-1 and game.chapter_one_done and not game.field_done and game.unlocked==15 and game.reduced and not game.selected_music,"Legacy completed chapter separates completion from Level 94 and retains options")
+	game._continue()
+	check(game.state==Game.State.LIFT,"Legacy completed save resumes through upgraded lift")
 	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
 	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
 	game.queue_free()
@@ -152,8 +195,17 @@ func approach(item: Dictionary) -> void:
 	game._refresh()
 	check(game._near().get("at",Vector2.ZERO)==dest,"Correct prompt at "+str(dest))
 
+func field_approach(item: Dictionary) -> void:
+	var d: Vector2=item.at
+	walk(Vector2(0,d.y+5.6),true)
+	walk(Vector2(d.x,d.y+5.6),false)
+	walk(Vector2(d.x,d.y+1.8),false)
+	game.yaw=0.
+	game._refresh()
+	check(game._near().get("at",Vector2.ZERO)==d,"Interactable field object is visible")
+
 func walk(goal: Vector2, running: bool) -> void:
-	for i in 340:
+	for i in (2100 if game.zone==94 else 340):
 		var delta:=goal-game.position2
 		if delta.length()<.120 or game.state!=Game.State.PLAY: return
 		game.grace=maxf(0,game.grace-1./60.)

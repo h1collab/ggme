@@ -1,5 +1,7 @@
 extends Node3D
 
+const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
+const Field = preload("res://backrooms/field94.gd")
 const SURFACE = preload("res://backrooms/world.gdshader")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const CELL = 6.0
@@ -43,11 +45,19 @@ var pieces: Array[Node3D]=[]
 var hunter: Node3D
 var door: Node3D
 var lift_floor: Label3D
+var lift_panels: Array[Node3D]=[]
+var lift_daylight: OmniLight3D
+var lift_button: MeshInstance3D
+var field: Field
 var switches: Array[Node3D]=[]
 var decor := RandomNumberGenerator.new()
 
 func _init(level: int) -> void:
 	zone=level
+	if zone==94:
+		field=Field.new();add_child(field)
+		spawn=Vector2(0,-.78)
+		return
 	decor.seed=6803+zone*311
 	_palette()
 	_env()
@@ -102,6 +112,13 @@ func _env() -> void:
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
 	e.fog_density=[.018,.031,.022,.005][zone] if zone>=0 else .004
+	if zone==3:
+		e.background_mode=Environment.BG_SKY
+		e.fog_sky_affect=0.
+		var sky:=Sky.new()
+		var sky_mat:=ShaderMaterial.new();sky_mat.shader=FIELD_SKY
+		sky.sky_material=sky_mat;sky.radiance_size=Sky.RADIANCE_SIZE_64
+		e.sky=sky
 	var w := WorldEnvironment.new()
 	w.environment=e
 	add_child(w)
@@ -300,42 +317,103 @@ func _report(p: Vector2) -> void:
 
 func _lift() -> void:
 	spawn=Vector2(0,.63)
-	_box(Vector3(0,-.09,.03),Vector3(3.85,.18,4.5),4)
+	var bronze:=_flat(Color("9e8b5c"))
+	bronze.metallic=.51;bronze.roughness=.33
+	materials[14]=bronze
+	var steel:=_flat(Color("666b61"))
+	steel.metallic=.61;steel.roughness=.33
+	materials[15]=steel
+	materials[16]=_flat(Color("91c4d5"),true)
+	materials[17]=_flat(Color("6f8747"),true)
+	materials[18]=_flat(Color("f4e8ce"),true)
+	_box(Vector3(0,-.10,.03),Vector3(3.85,.18,4.5),4)
 	_box(Vector3(0,2.92,.03),Vector3(3.85,.19,4.5),2)
 	for side in [-1,1]:
 		_box(Vector3(side*1.94,1.45,0),Vector3(.12,2.9,4.5),5)
-		_box(Vector3(side*1.81,.90,.14),Vector3(.12,.075,3.1),6)
-		for z in [-1.83,-.76,.56,1.66]:
-			_box(Vector3(side*1.86,1.52,z),Vector3(.042,2.79,.032),8)
+		_box(Vector3(side*1.825,.92,.10),Vector3(.095,.085,3.35),14)
+		_box(Vector3(side*1.855,.12,0),Vector3(.075,.22,4.3),15)
+		for z in [-1.70,-.77,.64,1.67]:
+			_box(Vector3(side*1.87,1.53,z),Vector3(.041,2.68,.035),8)
+			_box(Vector3(side*1.854,.92,z),Vector3(.14,.09,.10),14)
 	_box(Vector3(0,1.48,2.28),Vector3(3.85,2.97,.18),5)
 	var front:=-1.98
-	_box(Vector3(0,1.43,front-.31),Vector3(3.85,2.91,.20),3)
 	for side in [-1,1]:
-		_box(Vector3(side*.65,1.20,front),Vector3(1.275,2.38,.09),5)
-		_box(Vector3(side*1.35,1.43,front+.040),Vector3(.126,2.86,.19),6)
-		_box(Vector3(side*.08,1.19,front+.06),Vector3(.02,2.3,.019),8)
-	_box(Vector3(0,2.44,front+.07),Vector3(2.85,.14,.18),6)
-	_box(Vector3(0,2.68,front+.11),Vector3(.76,.31,.13),10)
+		_box(Vector3(side*1.65,1.48,front-.16),Vector3(.60,2.96,.35),5)
+		_box(Vector3(side*1.30,1.47,front+.040),Vector3(.115,2.87,.22),15)
+		_box(Vector3(side*1.235,1.44,front+.122),Vector3(.032,2.84,.055),14)
+		var leaf:=Node3D.new();add_child(leaf)
+		leaf.position=Vector3(side*.61,0,front)
+		lift_panels.append(leaf)
+		prop(leaf,Vector3(0,1.18,0),Vector3(1.225,2.35,.092),5)
+		prop(leaf,Vector3(-side*.586,1.17,.058),Vector3(.043,2.32,.045),15)
+		for polish in [-.38,-.15,.17,.40]:
+			prop(leaf,Vector3(polish,1.18,.048),Vector3(.009,2.28,.008),8)
+		for rivet in [.17,.40,2.02,2.24]:
+			prop(leaf,Vector3(side*.52,rivet,.055),Vector3(.023,.024,.017),14)
+	_box(Vector3(0,2.47,front+.06),Vector3(2.68,.23,.18),15)
+	_box(Vector3(0,2.73,front-.065),Vector3(3.85,.31,.26),5)
+	_box(Vector3(0,-.057,front-.07),Vector3(3.60,.113,.40),15)
+	_box(Vector3(0,2.371,front+.16),Vector3(2.45,.028,.04),14)
+	for slot in range(29):
+		_box(Vector3(-1.13+slot*.081,.002,front+.13),Vector3(.022,.021,.16),15)
+	_box(Vector3(0,2.68,front+.121),Vector3(.79,.33,.135),10)
 	lift_floor=Label3D.new()
-	lift_floor.font=TYPE
-	lift_floor.font_size=110
-	lift_floor.pixel_size=.003
-	lift_floor.outline_size=0
-	lift_floor.text="01"
-	lift_floor.modulate=Color("f0bb62")
-	add_child(lift_floor)
-	lift_floor.position=Vector3(0,2.68,front+.188)
-	_box(Vector3(1.57,1.42,front+.14),Vector3(.22,.73,.09),8)
-	for i in range(4):
-		_box(Vector3(1.57,1.70-i*.142,front+.194),Vector3(.09,.07,.025),11 if i==3 else (13 if i==0 else 6))
-	_label(Vector3(1.59,2.13,front+.17),"LIFT 01",.45,.17)
-	for x in [-1.1,1.1]:
+	lift_floor.font=TYPE;lift_floor.font_size=110;lift_floor.pixel_size=.0027
+	lift_floor.outline_size=0;lift_floor.text="01";lift_floor.modulate=Color("f0bb62")
+	add_child(lift_floor);lift_floor.position=Vector3(0,2.68,front+.196)
+	_box(Vector3(1.54,1.42,front+.145),Vector3(.28,.82,.10),15)
+	for i in range(5):
+		var y:=1.71-i*.126
+		_box(Vector3(1.56,y,front+.203),Vector3(.12,.095,.032),10)
+		var led:=prop(self,Vector3(1.56,y,front+.226),Vector3(.053,.033,.017),13 if i==0 else 8)
+		if i==4: lift_button=led
+	_label(Vector3(1.53,2.05,front+.204),"LIFT 01",.46,.19,0,"e4d8a9","252a21")
+	_label(Vector3(-1.49,2.03,front+.20),"CAPACITY",.44,.18,0,"d9cfad","30342d")
+	for x in [-.89,.89]:
 		_tube(x,-.08,2.81,true)
-		_light(Vector3(x,2.56,-.20),Color("ffe0a1"),.83,5.2)
-	for x in [-.86,.86]:
-		_box(Vector3(x,.005,front+.24),Vector3(.92,.01,.15),6)
+		_light(Vector3(x,2.56,-.20),Color("e9d4aa"),.80,5.2)
+	# Match the scale and palette of the meadow on the other side.
+	var outside:=SurfaceTool.new();outside.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(-66,-2):
+		for x in range(-36,36):
+			for d in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
+				var v: Vector2=Vector2(x,z)+d
+				var rolling:=sin(v.x*.15+v.y*.08)*cos(v.y*.12)*1.24+.51*sin(v.y*.15)
+				var n:=smoothstep(2.,7.5,absf(v.x))*smoothstep(3.,13.,-v.y)
+				outside.set_color(Color("a18d61") if absf(v.x)<1.25 else Color("607943").lerp(Color("7e9952"),.5+.26*sin(v.x*.45+v.y*.7)))
+				outside.add_vertex(Vector3(v.x,rolling*n-.12,v.y))
+	outside.generate_normals()
+	var planted:=MeshInstance3D.new();planted.mesh=outside.commit()
+	var green:=StandardMaterial3D.new()
+	green.vertex_color_use_as_albedo=true;green.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;green.cull_mode=BaseMaterial3D.CULL_DISABLED
+	planted.material_override=green;add_child(planted)
+	materials[19]=_flat(Color("c69567"),true)
+	materials[20]=_flat(Color("815d48"),true)
+	var far:=Vector3(-6,1.26,-20.5)
+	_box(far,Vector3(4.7,2.5,4.3),19)
+	for side in [-1,1]:
+		var slab:=prop(self,far+Vector3(side*1.25,1.70,0),Vector3(2.8,.12,4.65),20)
+		slab.rotate_z(-side*.40)
+	lift_daylight=OmniLight3D.new()
+	lift_daylight.light_color=Color("d8efdd");lift_daylight.light_energy=0.
+	lift_daylight.omni_range=8.0;lift_daylight.omni_attenuation=1.07
+	add_child(lift_daylight);lift_daylight.position=Vector3(0,1.80,front-.38)
+
+func move_lift(f: float, signal_on: bool) -> void:
+	var f2:=clampf(f,0.,1.)
+	for i in lift_panels.size():
+		var side:=float(i)*2.0-1.0
+		lift_panels[i].position.x=side*(.61+f2*1.28)
+	lift_daylight.light_energy=f2*2.0
+	lift_button.material_override=materials[11 if signal_on else 8]
+
+func ground(p: Vector2) -> float:
+	return field.elevation(p) if zone==94 else 0.
 
 func activate(i: int) -> void:
+	if zone==94:
+		field.mark(i)
+		return
 	for lever in switches:
 		if lever.get_meta("breaker")==i:
 			lever.rotation.z=PI/2
@@ -453,6 +531,11 @@ func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 	return p
 
 func walkable(p: Vector2, r: float=.27) -> bool:
+	if zone==94:
+		if p.x < -46. or p.x > 46. or p.y > 10. or p.y < -100.: return false
+		for b in field.blocks:
+			if b.grow(r).has_point(p): return false
+		return true
 	if not map.is_empty() and not open(cell(p)): return false
 	for b in blocks:
 		if b.grow(r).has_point(p): return false

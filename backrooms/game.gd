@@ -4,6 +4,8 @@ const World = preload("res://backrooms/world.gd")
 const Sound = preload("res://backrooms/sound.gd")
 const HEAD = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const BODY = preload("res://ferry/fonts/SourceSans3-Regular.otf")
+const FIELD_ZONE := 94
+const RECORD_TOTAL := 5
 const STAGES := [
 	{"code":"LEVEL 0","name":"THE YELLOW ROOMS"},
 	{"code":"LEVEL !","name":"RUN FOR YOUR LIFE"},
@@ -46,6 +48,8 @@ var enemy_alarm:=0.0
 var patrol_at:=0
 var deaths:=0
 var saved_stage:=-1
+var chapter_one_done:=false
+var field_done:=false
 var reduced:=false
 var display_touch:=false
 var movement_id:=-1
@@ -119,15 +123,20 @@ func _ready() -> void:
 func _load_save() -> void:
 	var c:=ConfigFile.new()
 	if c.load(SAVE_PATH)==OK:
-		saved_stage=clampi(int(c.get_value("game","stage",-1)),-1,3)
+		var legacy:=int(c.get_value("game","stage",-1))
+		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
+		field_done=bool(c.get_value("game","field_done",false))
+		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE] else -1
 		reduced=bool(c.get_value("options","reduced_motion",false))
-		unlocked=int(c.get_value("game","archive_mask",0)) & 15
+		unlocked=int(c.get_value("game","archive_mask",0)) & 31
 		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
 		selected_music=bool(c.get_value("options","sound",true))
 
 func _save() -> void:
 	var c:=ConfigFile.new()
 	c.set_value("game","stage",saved_stage)
+	c.set_value("game","chapter_one_done",chapter_one_done)
+	c.set_value("game","field_done",field_done)
 	c.set_value("options","reduced_motion",reduced)
 	c.set_value("options","sound",selected_music)
 	c.set_value("game","archive_mask",unlocked)
@@ -136,6 +145,8 @@ func _save() -> void:
 
 func _begin() -> void:
 	deaths=0
+	field_done=false
+	chapter_one_done=false
 	intro_radio=false
 	_build(-1,true)
 	_make_arms()
@@ -150,6 +161,7 @@ func _build(level: int, reset: bool) -> void:
 	zone=level
 	world=World.new(zone)
 	add_child(world)
+	if zone==FIELD_ZONE: world.items=world.field.items
 	position2=world.spawn
 	yaw=world.spawn_yaw;pitch=0.0
 	stride=0.0;pace=0.0
@@ -162,7 +174,7 @@ func _build(level: int, reset: bool) -> void:
 	enemy_tick=0.0; enemy_alarm=0.0; enemy_nodes.clear();patrol_at=0
 	grace=2.40 if zone==1 else 1.8
 	dialogue_flag=0
-	if zone==2:
+	if zone in [2,FIELD_ZONE]:
 		for i in 3:
 			if collected[i]: world.activate(i)
 	if zone in [1,2]: world.pose_enemy(enemy,0,age,0)
@@ -177,19 +189,25 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 	elif saved_stage==level:
 		for i in 3:
 			collected[i]=(stored_mask & (1<<i))!=0
-			if collected[i] and level==2: world.activate(i)
-	sound.ambient(zone+1)
+			if collected[i] and level in [2,FIELD_ZONE]: world.activate(i)
+	sound.ambient(5 if zone==FIELD_ZONE else zone+1)
 	stage_card=2.6
 	_mode(State.PLAY)
 	match level:
 		0: _note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
 		1: _note("NORA'S TAPE  /  Don't answer. Run to the steel door.",4.2)
 		2: _note("YOU  /  Amber pipes. This has to be the garage Nora meant.",5.)
+		FIELD_ZONE: _note("NORA  /  Follow the dirt road. Check the three relays by the numbered houses.",6.)
 
 func _continue() -> void:
-	if saved_stage==3: _mode(State.END)
+	if field_done: _mode(State.END)
 	elif saved_stage>=0: _enter(saved_stage,false)
+	elif chapter_one_done: _start_lift()
 	else: _begin()
+
+func _field_shortcut() -> void:
+	field_done=false
+	_enter(FIELD_ZONE,true)
 
 func _title() -> void:
 	_build(0,true)
@@ -198,7 +216,7 @@ func _title() -> void:
 
 func _archive(open_from: int, page: int=0) -> void:
 	archive_from=open_from
-	archive_page=clampi(page,0,3)
+	archive_page=clampi(page,0,RECORD_TOTAL-1)
 	_mode(State.ARCHIVE)
 
 func _mode(m: int) -> void:
@@ -239,8 +257,9 @@ func _mode(m: int) -> void:
 			_text("BACKROOMS",114,PAPER,HEAD)
 			_text("BELOW ZERO",60,GOLD,HEAD)
 			_text("01   /   THE SERVICE FLOOR",27,PAPER)
-			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 else "START RECORDING",_continue,true)
-			if saved_stage>=0: _button("NEW RECORDING",_begin)
+			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 or chapter_one_done else "START RECORDING",_continue,true)
+			if saved_stage>=0 or chapter_one_done: _button("NEW RECORDING",_begin)
+			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",_field_shortcut)
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("MOVE: LEFT STICK    LOOK: RIGHT SWIPE" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
 		State.INTRO,State.TRANSIT,State.LIFT:
@@ -249,7 +268,7 @@ func _mode(m: int) -> void:
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
 			_button("RESUME",func():_mode(State.PLAY),true)
-			_button("FIELD ARCHIVE   /   %d OF 4"%_archive_count(),func():_archive(State.PAUSE))
+			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
 			_button("CAMERA MOTION: "+("REDUCED" if reduced else "FULL"),func():reduced=not reduced;_save();_mode(State.PAUSE))
 			_button("MAIN MENU",_title)
@@ -258,34 +277,37 @@ func _mode(m: int) -> void:
 			shade.color=Color(.018,.026,.022,.93)
 			_text("FIELD ARCHIVE   /   SIGNAL LOST",24,GOLD)
 			_text("TO BE CONTINUED",91,PAPER,HEAD)
-			_text("CHAPTER 01 COMPLETE   /   %d OF 4 RECORDS"%_archive_count(),23,Color("c4d4bd"))
+			_text("LEVEL 94  /  %d OF %d RECORDS"%[_archive_count(),RECORD_TOTAL],23,Color("c4d4bd"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_title)
 		_: pass
 	if state==State.PLAY: _refresh()
 
 func _checkpoint_name() -> String:
-	return "CHAPTER END" if saved_stage==3 else STAGES[clampi(saved_stage,0,2)].code
+	if field_done: return "END OF RECORDING"
+	if saved_stage==FIELD_ZONE: return "LEVEL 94"
+	if saved_stage<0 and chapter_one_done: return "LIFT 01"
+	return STAGES[clampi(saved_stage,0,2)].code
 
 func _archive_count() -> int:
 	var n:=0
-	for i in 4:
+	for i in RECORD_TOTAL:
 		if (unlocked & (1<<i))!=0: n+=1
 	return n
 
 func _archive_screen() -> void:
-	_text("FIELD ARCHIVE   /   %d OF 4"%_archive_count(),20,GOLD)
+	_text("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],20,GOLD)
 	var tabs:=HBoxContainer.new()
 	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation",9)
 	core.add_child(tabs)
-	for i in 4:
+	for i in RECORD_TOTAL:
 		var b:=_btn(("%02d"%[i+1])+("  •" if (unlocked & (1<<i))!=0 else ""),Vector2(99,46),i==archive_page)
 		tabs.add_child(b)
 		b.pressed.connect(func():_archive(archive_from,i))
 	if (unlocked & (1<<archive_page))==0:
 		_text("SIGNAL MISSING",52,PAPER,HEAD)
-		var hint:=_text("Check the maintenance nook near the garage lift." if archive_page==3 else "Find this recorder in the yellow rooms.",25,Color("d1d7c6"))
+		var hint:=_text(("Check the maintenance nook near the garage lift." if archive_page==3 else ("Complete the broadcast at Station 94." if archive_page==4 else "Find this recorder in the yellow rooms.")),25,Color("d1d7c6"))
 		hint.custom_minimum_size.x=600
 	else: _record_lines(archive_page)
 	_button("BACK",func():_mode(archive_from))
@@ -512,6 +534,7 @@ func _process(dt: float) -> void:
 			note_timer=maxf(0,note_timer-dt)
 			if note_timer<=0: subtitle.text=""
 			stage_card=maxf(0,stage_card-dt)
+			if zone==FIELD_ZONE: world.field._atmosphere(dt,position2,collected.count(true),age)
 	var speaking:=not subtitle.text.is_empty()
 	subtitle_box.bg_color=Color(.035,.046,.030,.86 if speaking else 0.)
 	subtitle_box.border_color=Color(.63,.55,.35,.43 if speaking else 0.)
@@ -540,7 +563,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	stride+=moved*(2.65 if running else 3.35)
 	step_timer+=moved
 	if step_timer>(1.36 if running else 1.12):
-		step_timer=0.;sound.step(zone==0,running)
+		step_timer=0.;sound.step(zone==0,running,zone==FIELD_ZONE)
 	if zone==1:
 		_chase(dt)
 		if position2.y>76.0 and dialogue_flag<2:
@@ -560,7 +583,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 func _camera(run: float) -> void:
 	var bob:=0.0 if reduced else sin(stride)*pace*(.025+.033*run)
 	var sway:=0.0 if reduced else cos(stride*.54)*pace*.008
-	cam.position=Vector3(position2.x,1.66+bob,position2.y)
+	cam.position=Vector3(position2.x,world.ground(position2)+1.66+bob,position2.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
 	torch.visible=torch_on and zone==2 and state not in [State.INTRO,State.TITLE,State.END]
 
@@ -628,7 +651,23 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
-	if item.kind=="report":
+	if item.kind=="field_task":
+		var n: int=item.i
+		if not collected[n]:
+			collected[n]=true
+			world.activate(n)
+			stored_mask|=1<<n
+			_save()
+			sound.cue(7)
+			_note(Archive.FIELD_LINES[collected.count(true)-1],5.4)
+	elif item.kind=="field_exit":
+		if collected.count(true)<3:
+			sound.cue(1)
+			_note("STATION 94  /  Waiting for the signal from all three relays.",4.1)
+		else:
+			_unlock_record(4)
+			_end_field()
+	elif item.kind=="report":
 		_unlock_record(3)
 		_recording(3)
 	elif item.kind=="task":
@@ -669,11 +708,13 @@ func _refresh() -> void:
 	var count:=collected.count(true)
 	if zone==1:
 		objective.text="KEEP RUNNING  /  EXIT AHEAD"
+	elif zone==FIELD_ZONE:
+		objective.text=("TUNE RELAYS  /  %d OF 3"%count) if count<3 else "REACH BROADCAST STATION"
 	elif zone==0:
 		objective.text=("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN"
 	else:
 		objective.text=("POWER BREAKERS  /  %d OF 3"%count) if count<3 else "TAKE LIFT 01"
-	chapter.text=STAGES[zone].code+"   /   "+STAGES[zone].name
+	chapter.text="LEVEL 94   /   MOTION" if zone==FIELD_ZONE else STAGES[zone].code+"   /   "+STAGES[zone].name
 	progress_label.text="%03d M   /   STEEL DOOR"%maxi(0,ceili(124.55-position2.y))
 	progress.value=clampf(position2.y/124.55,0,1)
 	energy.value=stamina
@@ -681,9 +722,11 @@ func _refresh() -> void:
 	var prompt:=""
 	if not item.is_empty():
 		if item.kind=="exit": prompt="OPEN EXIT" if zone==0 else "CALL LIFT"
+		elif item.kind=="field_exit": prompt="OPEN STATION 94"
+		elif item.kind=="field_task" and not collected[item.i]: prompt="TUNE RELAY %02d"%(item.i+1)
 		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
-		elif not collected[item.i]: prompt="RESET BREAKER"
+		elif item.kind=="task" and not collected[item.i]: prompt="RESET BREAKER"
 	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
 	use_button.visible=display_touch and zone!=1 and not prompt.is_empty()
 	use_button.text="USE"
@@ -787,29 +830,35 @@ func _transit(t: float) -> void:
 
 func _start_lift() -> void:
 	_build(3,false)
-	sound.ambient(3)
+	sound.ambient(4)
 	_mode(State.LIFT)
-	sound.cue(5)
+	sound.cue(6)
 	_lift_tick(0.)
 
 func _lift_tick(t: float) -> void:
 	var rise:=smoothstep(0.,1.85,t)
-	cam.position=Vector3(.03,1.64+(0. if reduced else sin(t*3.)*.009),.62-rise*.52)
-	cam.rotation=Vector3(.02,.012+(0. if reduced else sin(t*.9)*.007),0)
+	cam.position=Vector3(.03,1.64+(0. if reduced else sin(t*7.)*.016),.62-rise*.52-smoothstep(9.6,11.,t)*.86)
+	cam.rotation=Vector3(.02,.012+(0. if reduced else sin(t*.9)*.012),0)
 	torch.hide()
-	var stop:=0 if t<2.10 else (1 if t<4.35 else (2 if t<6.65 else 3))
+	var stop:=0 if t<2.10 else (1 if t<4.35 else (2 if t<6.65 else (3 if t<8.7 else 4)))
 	if stop!=dialogue_flag:
 		dialogue_flag=stop
-		sound.cue(3 if stop<3 else 4)
-	world.lift_floor.text=["01","02","--","G"][stop]
-	world.lift_floor.modulate=Color("f0bb62") if stop<3 else Color("ff836b")
-	subtitle.text=Archive.LIFT_LINES[stop] if stop<3 else "LIFT 01  /  Incoming call: GROUND."
-	dim.color=Color(.012,.018,.013,maxf(1.-smoothstep(0.,.67,t),smoothstep(7.7,8.7,t)))
-	if t>=8.85: _finish_chapter()
+		sound.cue(7 if stop==1 else (6 if stop==4 else 4))
+	var door_open:=1.-smoothstep(.15,1.65,t)+smoothstep(8.80,10.60,t)
+	world.move_lift(door_open,stop>=3)
+	world.lift_floor.text=["01","02","--","G","94"][stop]
+	world.lift_floor.modulate=Color("f0bb62") if stop<3 else (Color("ff836b") if stop==3 else Color("d4e993"))
+	subtitle.text=Archive.LIFT_LINES[stop] if stop<3 else ("LIFT 01  /  Incoming call: GROUND." if stop==3 else "NORA  /  If the doors open on grass, follow the road.")
+	dim.color=Color(.012,.018,.013,maxf(1.-smoothstep(0.,.67,t),smoothstep(10.30,11.15,t)))
+	if t>=11.24: _finish_chapter()
 
 func _finish_chapter() -> void:
-	saved_stage=3
-	stored_mask=0
+	chapter_one_done=true
+	field_done=false
+	_enter(FIELD_ZONE)
+
+func _end_field() -> void:
+	field_done=true
 	_save()
 	sound.cue(5)
 	_mode(State.END)

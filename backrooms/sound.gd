@@ -13,8 +13,8 @@ func _ready() -> void:
 	bed=AudioStreamPlayer.new();add_child(bed)
 	fx=AudioStreamPlayer.new();add_child(fx)
 	foot=AudioStreamPlayer.new();add_child(foot)
-	for i in 4: loops.append(_clip(i,4.0,true))
-	for i in 6: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96][i],false))
+	for i in 6: loops.append(_clip(i,4.0,true))
+	for i in 9: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26][i],false))
 
 func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 	var size:=int(sec*RATE)
@@ -32,6 +32,8 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				1: x=(.12+.035*sin(TAU*1.5*t))*sin(TAU*60*t)+.045*sin(TAU*117*t)+.086*smooth+.012*white
 				2: x=(.08+.06*cos(TAU*.75*t))*(sin(TAU*173*t)+.42*sin(TAU*346*t))+.086*sin(TAU*52*t)+.15*smooth
 				3: x=.117*sin(TAU*40*t)+.065*sin(TAU*41*t)+.12*smooth+.025*sin(TAU*93*t)
+				4: x=.19*sin(TAU*46*t)+.075*sin(TAU*(94*t))+.105*smooth+.027*sin(TAU*196*t)
+				5: x=(.36+.18*sin(TAU*.50*t))*smooth+.038*sin(TAU*53*t)+.023*sin(TAU*79*t)
 		else:
 			var envelope:=smoothstep(0.,.014,t)*pow(clampf(1.-t/sec,0.,1.),1.6)
 			match kind:
@@ -41,6 +43,9 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				3: x=(.45*sin(TAU*661*t)+.23*sin(TAU*991*t)+.18*smooth)*envelope
 				4: x=(.49*smooth+.29*white+.3*sin(TAU*(210*t-72*t*t)))*envelope
 				5: x=(.42*sin(TAU*261.63*t)+.31*sin(TAU*329.63*t)+.18*sin(TAU*392.*t))*envelope
+				6: x=(.49*smooth+.23*sin(TAU*(143*t-18*t*t))+.12*sin(TAU*(357*t-40*t*t)))*envelope
+				7: x=(.48*sin(TAU*748*t)+.19*sin(TAU*1496*t)+.09*smooth)*envelope
+				8: x=(.95*smooth+.15*white+.30*sin(TAU*84*t))*envelope
 		pcm.encode_s16(i*2,int(clampf(x,-1,1)*27700))
 	var out:=AudioStreamWAV.new();out.format=AudioStreamWAV.FORMAT_16_BITS
 	out.mix_rate=RATE;out.data=pcm
@@ -59,9 +64,9 @@ func cue(i: int) -> void:
 	if quiet: return
 	fx.stream=hits[i];fx.volume_db=-11 if i==2 else -15;fx.play()
 
-func step(is_carpet: bool, sprint: bool) -> void:
+func step(is_carpet: bool, sprint: bool, outdoors: bool=false) -> void:
 	if quiet: return
-	foot.stream=hits[0 if is_carpet else 1]
+	foot.stream=hits[8 if outdoors else (0 if is_carpet else 1)]
 	foot.volume_db=-25 if not sprint else -20
 	foot.pitch_scale=randf_range(.87,1.11)
 	foot.play()
