@@ -32,7 +32,7 @@ func run() -> void:
 		if child is Button and child.text=="START RECORDING": menu_entry=child
 	check(menu_entry!=null,"Fresh title has a public Start Recording button")
 	menu_entry.pressed.emit()
-	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR","Loading screen announces the destination")
+	check(game.loading.serial=="PROLOGUE" and game.loading.sector=="THE SERVICE FLOOR" and game.loading.image_id=="prologue","Loading screen announces and illustrates the destination")
 	verify_loading()
 	check(game.state==Game.State.INTRO,"Menu loading delivers its requested prologue")
 
@@ -311,8 +311,11 @@ func run() -> void:
 	cfg.save(Game.SAVE_PATH)
 	game._load_save()
 	check(game.saved_stage==-1 and game.chapter_one_done and not game.field_done and game.unlocked==15 and game.reduced and not game.selected_music,"Legacy completed chapter separates completion from Level 94 and retains options")
-	game._continue()
+	game._menu_continue()
+	check(game.loading.image_id=="lift" and game.loading.serial=="ACCESS TRANSFER","Legacy chapter save displays the lift still, not a numbered room")
+	verify_loading()
 	check(game.state==Game.State.LIFT,"Legacy completed save resumes through upgraded lift")
+	verify_loading_images()
 	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
 	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
 	game.queue_free()
@@ -416,7 +419,9 @@ func _depths_smoke() -> void:
 	var legacy:=ConfigFile.new()
 	legacy.set_value("game","field_done",true);legacy.set_value("game","stage",94);legacy.set_value("game","archive_mask",31)
 	legacy.save(Game.SAVE_PATH)
-	game._title();game._load_save();game._continue()
+	game._title();game._load_save();game._menu_continue()
+	check(game.loading.image_id=="poolrooms" and game.loading.serial=="LEVEL 37","Completed Level 94 resolves to the next destination art, not the old meadow")
+	verify_loading()
 	check(game.zone==Depths.POOL and game.saved_stage==37 and game.state==Game.State.PLAY,"Completed Level 94 saves from the old game can continue into the new levels")
 	game._title()
 	for control in game.core.get_children():
@@ -449,7 +454,20 @@ func _depth_use(kind:String,id:int=-9) -> void:
 func verify_loading()->void:
 	check(game.state==Game.State.LOADING and game.loading.visible,"A visible loading screen covers scene construction")
 	var before:=game.zone
+	check(game.loading.image!=null and game.loading.image.get_width()==1152,"The loading board resolves an actual packaged scene still")
 	game._loading_tick(.18)
 	check(game.zone==before and game.loading.visible and not game.load_built,"Loading art gets a frame before the next level is assembled")
 	game._loading_tick(.68)
-	check(game.state!=Game.State.LOADING and not game.loading.visible,"Completed loading switches to the requested scene")
+	check(game.state!=Game.State.LOADING and not game.loading.visible and game.loading.image==null,"Completed loading switches to the requested scene and releases its image")
+
+
+func verify_loading_images()->void:
+	var used:Dictionary={}
+	for id in game.loading.IMAGES:
+		var name: String=game.loading.IMAGES[id]
+		var t:Texture2D=ResourceLoader.load(game.loading.ART_DIR+name+".webp","Texture2D",ResourceLoader.CACHE_MODE_IGNORE)
+		check(t!=null and t.get_size()==Vector2(1152,648),"Full landscape image is packaged for "+name)
+		if t!=null:
+			var bytes:=t.get_image().get_data().hex_encode().sha256_text()
+			check(not used.has(bytes),"Scene still is distinct rather than duplicated: "+name)
+			used[bytes]=name

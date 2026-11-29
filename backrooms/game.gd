@@ -348,7 +348,7 @@ func _mode(m: int) -> void:
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_title)
 		_: pass
-	if is_instance_valid(loading) and state!=State.LOADING: loading.hide()
+	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state==State.PLAY: _refresh()
 
 func _checkpoint_name() -> String:
@@ -1023,7 +1023,7 @@ func _request_loading(dest:int,job:Callable)->void:
 	load_job=job
 	load_built=false
 	_mode(State.LOADING)
-	loading.prepare(entry[0],entry[1],entry[2],reduced)
+	loading.prepare(entry[0],entry[1],entry[2],reduced,dest)
 
 func _loading_tick(t:float)->void:
 	if load_built or not load_job.is_valid(): return
