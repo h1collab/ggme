@@ -1,16 +1,17 @@
-; Escape Black Pine - Godot 4.7.2
+; NEON HARBOR: AFTERSHIFT - Godot 4.7.2
 config_version=5
 
 [application]
-config/name="Escape Black Pine"
+config/name="NEON HARBOR: AFTERSHIFT"
+config/icon="res://harbor/icon.svg"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.004, 0.006, 0.009, 1)
 boot_splash/show_image=false
 
 [display]
-window/size/viewport_width=1600
-window/size/viewport_height=900
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/handheld/orientation=1
 

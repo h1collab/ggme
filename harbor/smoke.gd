@@ -1,0 +1,91 @@
+extends SceneTree
+## Run using an isolated XDG_DATA_HOME; this exercises save and restore.
+var failed := 0
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failed += 1
+		printerr("FAIL: " + label)
+	else:
+		print("PASS: " + label)
+
+func key(code: Key, game: Node3D) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	game._input(event)
+
+func _test() -> void:
+	change_scene_to_file("res://main.tscn")
+	await scene_changed
+	var g := current_scene as Node3D
+	g.set_physics_process(false)
+	check(g.city.obstacles.size() > 45 and g.traffic.size() == 8,"production entry point builds the city and moving traffic")
+	check(g.city.blocked(Vector3(19,0,-102),0.33),"building collision geometry")
+	check(not g.city.blocked(Vector3(-4,0,-30),1),"avenue is drivable")
+	var t0: Vector3 = g.traffic[0]["car"].position
+	g._traffic_tick(0.10)
+	check(g.traffic[0]["car"].position.distance_to(t0) > 0.45,"traffic moves")
+	var y0: float = g.charge
+	var z0: float = g.car.position.z
+	for i in range(44):
+		g._drive(1.0/60.0,Vector2(0,-1),false,true)
+	check(g.car.position.z < z0-3 and g.charge < y0,"drive forward and consume nitro")
+	g.car.position = g.SPAWN
+	g.car_velocity = Vector3.ZERO
+	key(KEY_F,g)
+	check(not g.driving and g.person.visible,"exit car from a stop")
+	var walk0: Vector3 = g.person.position
+	g._walk(0.14,Vector2(0,-1),false)
+	check(g.person.position.distance_to(walk0)>0.4,"player moves on foot")
+	key(KEY_E,g)
+	check(g.driving and not g.person.visible,"re-enter from within reach")
+	g.contract = 0
+	g.gold = 0
+	g.records = [0.0,0.0,0.0]
+	key(KEY_E,g)
+	check(g.active and g.checkpoint.visible and g.checkpoint_ix == 0,"keyboard starts a contract and shows checkpoint")
+	key(KEY_ESCAPE,g)
+	check(not g.active and not g.checkpoint.visible,"cancel returns to free roam")
+	key(KEY_E,g)
+	g.timer = 0.02
+	g._physics_process(0.03)
+	check(not g.active and g.timer == 0 and not g.checkpoint.visible,"timer expiry returns to free roam")
+	for index in range(3):
+		check(g.contract==index,"expected next route %d" % index)
+		key(KEY_E,g)
+		var route_size: int = g.route.size()
+		var prev: Vector3 = g.SPAWN
+		for dest: Vector3 in g.route:
+			for sample in range(21):
+				if g.city.blocked(prev.lerp(dest,float(sample)/20.0),1.15):
+					check(false,"route %d crosses a solid block at %s" % [index+1,prev.lerp(dest,float(sample)/20.0)])
+					break
+			prev = dest
+		for gate in range(route_size):
+			var pos: Vector3 = g.route[gate]
+			check(not g.city.blocked(pos,1.4),"route %d gate %d is on drivable ground" % [index+1,gate+1])
+			g.car.position = pos+Vector3.UP*0.04
+			g._physics_process(0.016)
+		check(not g.active and g.records[index]>0.0,"route %d completes and records a time" % (index+1))
+	check(g.gold>0 and g.contract==0,"all three payouts and progression")
+	var sum: int = g.gold
+	g.gold=0
+	g._load_records()
+	check(g.gold==sum and g.records[0]>0,"best times and credits reload from disk")
+	await process_frame
+	var job: Control = g.touch_buttons["USE"]
+	var point := job.get_global_rect().get_center()
+	check(g._touch_key(point)=="USE","touch location maps to JOB")
+	var touch := InputEventScreenTouch.new()
+	touch.position = point
+	touch.pressed = true
+	g._input(touch)
+	check(g.active,"touch starts job")
+	touch.pressed = false
+	g._input(touch)
+	check(g.touches.is_empty(),"touch release is not sticky")
+	quit(1 if failed > 0 else 0)
