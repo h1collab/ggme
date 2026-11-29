@@ -30,8 +30,9 @@ func place(slot: String, dimensions: Vector3) -> Node3D:
 		wrapper.free()
 		return null
 	var yaw := 0.0
-	if slot == "coupe" and bounds.size.x > bounds.size.z:
-		yaw = PI*0.5
+	if slot == "coupe":
+		# This Sketchfab coupe faces +Z, while the driving rig faces -Z.
+		yaw = PI + (PI*0.5 if bounds.size.x > bounds.size.z else 0.0)
 	if slot == "container" and bounds.size.x < bounds.size.z:
 		yaw = PI*0.5
 	pivot.rotation.y = yaw

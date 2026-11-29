@@ -287,7 +287,7 @@ func _interact() -> void:
 		if person.position.distance_to(car.position) <= 3.5:
 			_switch_driver()
 		else:
-			_message("Walk back to the cyan coupe to drive",2.6)
+			_message("Walk back to the coupe to drive",2.6)
 	elif not active:
 		_start_contract()
 	else:
