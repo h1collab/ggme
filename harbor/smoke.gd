@@ -46,6 +46,10 @@ func _test() -> void:
 	check(g.person.position.distance_to(walk0)>0.4,"player moves on foot")
 	key(KEY_E,g)
 	check(g.driving and not g.person.visible,"re-enter from within reach")
+	key(KEY_V,g)
+	check(g.camera_mode==1,"wide chase camera toggles")
+	key(KEY_V,g)
+	check(g.camera_mode==0,"close chase camera toggles back")
 	g.contract = 0
 	g.gold = 0
 	g.records = [0.0,0.0,0.0]

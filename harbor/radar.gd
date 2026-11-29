@@ -1,5 +1,11 @@
 extends Control
 
+const MID := Vector2(94,94)
+const RADIUS := 83.0
+const SCALE := 1.17
+const ROAD := [-120,-60,0,60,120]
+const AQUA := Color("#83f8c8")
+
 var car := Vector3.ZERO
 var yaw := 0.0
 var target := Vector3.ZERO
@@ -7,30 +13,47 @@ var route: Array = []
 var next := 0
 var active := false
 
-func map(point: Vector3) -> Vector2:
-	return Vector2(98.0,89.0)+Vector2(point.x,point.z)*0.53
+func project(point: Vector3) -> Vector2:
+	var relative := Vector2(point.x-car.x,point.z-car.z)
+	return relative.rotated(yaw)*SCALE
+
+func clipped_line(a: Vector2,b: Vector2,color: Color,width: float) -> void:
+	var d := b-a
+	var qa := d.length_squared()
+	if qa <= 0.001: return
+	var qb := 2.0*a.dot(d)
+	var qc := a.length_squared()-RADIUS*RADIUS
+	var delta := qb*qb-4.0*qa*qc
+	if delta < 0.0: return
+	var root := sqrt(delta)
+	var lo := maxf(0.0,(-qb-root)/(2.0*qa))
+	var hi := minf(1.0,(-qb+root)/(2.0*qa))
+	if hi>lo:
+		draw_line(MID+a+d*lo,MID+a+d*hi,color,width,true)
 
 func _draw() -> void:
-	draw_style_box(_panel(),Rect2(Vector2.ZERO,Vector2(196,191)))
-	draw_rect(Rect2(164,14,21,146),Color("#16384f"))
-	for a in [-120,-60,0,60,120]:
-		draw_line(map(Vector3(a,0,-137)),map(Vector3(a,0,137)),Color("#40516b"),3.5,true)
-		draw_line(map(Vector3(-137,0,a)),map(Vector3(137,0,a)),Color("#40516b"),3.5,true)
+	draw_circle(MID+Vector2(0,3),89,Color(0.02,0.025,0.032,0.60),true,-1,true)
+	draw_circle(MID,87,Color("#242c32"),true,-1,true)
+	for a in ROAD:
+		var p := project(Vector3(a,0,-137))
+		var q := project(Vector3(a,0,137))
+		var r := project(Vector3(-137,0,a))
+		var s := project(Vector3(137,0,a))
+		clipped_line(p,q,Color("#141b21"),16)
+		clipped_line(r,s,Color("#141b21"),16)
+		clipped_line(p,q,Color("#858b8a"),9)
+		clipped_line(r,s,Color("#858b8a"),9)
+	clipped_line(project(Vector3(136,0,-139)),project(Vector3(136,0,139)),Color("#54838b"),4)
 	if active:
+		clipped_line(Vector2.ZERO,project(target),AQUA,3.0)
 		for i in range(next,route.size()-1):
-			draw_line(map(route[i]),map(route[i+1]),Color("#34786f"),2.4,true)
-		draw_arc(map(target),7,0,TAU,22,Color("#66efda"),2.0,true)
-		draw_circle(map(target),3.2,Color("#bdfff0"))
-	var mark := map(car)
-	var dir := Vector2(-sin(yaw),-cos(yaw))
-	var side := Vector2(-dir.y,dir.x)
-	draw_colored_polygon(PackedVector2Array([mark+dir*8,mark-dir*5+side*4.3,mark-dir*2,mark-dir*5-side*4.3]),Color("#fff1c2"))
-	draw_string(ThemeDB.fallback_font,Vector2(13,178),"N ↑    PORTO DISTRICT",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#a4b8d4"))
-
-func _panel() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04,0.075,0.13,0.9)
-	style.border_color = Color("#395674")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	return style
+			clipped_line(project(route[i]),project(route[i+1]),Color("#52a685"),3.0)
+		var goal := project(target).limit_length(RADIUS-5.5)
+		draw_circle(MID+goal,5.0,AQUA,true,-1,true)
+		draw_circle(MID+goal,2.0,Color("#18372d"),true,-1,true)
+	draw_arc(MID,RADIUS+1.0,0,TAU,100,Color("#c6cbd0"),1.3,true)
+	var north := MID + Vector2.UP.rotated(yaw)*(RADIUS-10.0)
+	draw_circle(north,9,Color("#1c262d"),true,-1,true)
+	draw_string(ThemeDB.fallback_font,north+Vector2(-4,4),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color.WHITE)
+	var shape := PackedVector2Array([MID+Vector2(0,-10),MID+Vector2(-7,6),MID+Vector2(0,2),MID+Vector2(7,6)])
+	draw_colored_polygon(shape,Color("#fff7e7"))

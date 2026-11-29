@@ -86,6 +86,7 @@ func build() -> void:
 		piece(self,puddle,Vector3(x,0.035,z),materials["wet"],Vector3(0,rng.randf()*TAU,0))
 	garage()
 	_streetfronts()
+	_downtown_details()
 	_build_batches()
 
 func _setup_light() -> void:
@@ -99,14 +100,14 @@ func _setup_light() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#829ac6")
-	env.ambient_light_energy = 0.67
+	env.ambient_light_color = Color("#809db8")
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.38
+	env.tonemap_exposure = 1.41
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("#59658a")
-	env.fog_density = 0.0027
+	env.fog_light_color = Color("#6e7f9c")
+	env.fog_density = 0.0031
 	env.fog_sky_affect = 0.23
 	env.fog_light_energy = 0.65
 	env.glow_enabled = true
@@ -115,9 +116,9 @@ func _setup_light() -> void:
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-36,-45,0)
-	moon.light_color = Color("#edd2c6")
-	moon.light_energy = 1.28
+	moon.rotation_degrees = Vector3(-28,-37,0)
+	moon.light_color = Color("#f8c69e")
+	moon.light_energy = 1.58
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 105
 	add_child(moon)
@@ -135,7 +136,7 @@ func make_mat(col: Color, rough: float = 0.6, metal: float = 0.0, glow: float = 
 
 func _paint() -> void:
 	var palette := {
-		"ground":"182139","line":"f5bf76","cross":"b4b3b9","curb":"666a80","quay":"374156",
+		"ground":"182139","line":"f5bf76","cross":"b4b3b9","curb":"666a80","quay":"374156","pole":"414d51","brick":"7c5c53","shopglass":"365867","signboard":"26393e","lane_white":"d1cbbd",
 		"rail":"1c2740","steel":"283148","roof":"36374a","trim":"848499","post":"b87832",
 		"teal":"53f9e4","pink":"ff5685","amber":"ffbe73","blue":"73aafa","white":"e4edfb","red":"ff3f52",
 		"soil":"213640","leaf":"245f59","leaf2":"347765","wood":"493f4e","hill":"253657","boat":"233b60",
@@ -148,12 +149,14 @@ func _paint() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://harbor/surface.gdshader")
 		mat.set_shader_parameter("surface",Color("#202836") if key == "road" else (Color("#45485b") if key == "paver" else Color("#151e2c")))
-		mat.set_shader_parameter("rough",0.51 if key == "road" else (0.80 if key == "paver" else 0.17))
+		mat.set_shader_parameter("rough",0.53 if key == "road" else (0.80 if key == "paver" else 0.17))
+		mat.set_shader_parameter("street",key == "road")
 		materials[key] = mat
 	for i in range(5):
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://harbor/facade.gdshader")
-		m.set_shader_parameter("masonry",Color(["#5d6883","#786a75","#556877","#8c726a","#59637b"][i]))
+		m.set_shader_parameter("masonry",Color(["#6a7780","#795c56","#455f70","#9b7b64","#566372"][i]))
+		m.set_shader_parameter("style",float(i))
 		m.set_shader_parameter("tint",Color(["#ffc086","#ffd79b","#ffc483","#a8ebff","#f8e7ba"][i]))
 		materials["wall"+str(i)] = m
 	var water := ShaderMaterial.new()
@@ -361,6 +364,78 @@ func _streetfronts() -> void:
 	box_at(kiosk+Vector3.UP*2.74,Vector3(3.88,0.16,1.65),"roof")
 	box_at(kiosk+Vector3(0,2.61,0.77),Vector3(3.57,0.075,0.05),"amber")
 	label(kiosk+Vector3(0,3.11,0.80),"LUNA  ·  24H",colors("amber"),0.021)
+
+func _downtown_details() -> void:
+	# Historic brick shopfronts on both sides of the starting avenue.
+	for t: Vector3 in [Vector3(-10.8,0,18.7),Vector3(-10.8,0,-15.4),Vector3(10.9,0,19.8),Vector3(10.9,0,-20.8)]:
+		var direction := 1.0 if t.x<0.0 else -1.0
+		var tone := "amber" if direction>0.0 else "teal"
+		var yaw := direction*PI/2.0
+		var sidewalk := t+Vector3(direction*0.72,0,0)
+		box_at(t+Vector3(0,1.88,0),Vector3(10.3,3.24,0.24),"brick",yaw)
+		box_at(t+Vector3(direction*0.16,1.55,0),Vector3(9.8,2.21,0.11),"rail",yaw)
+		for n in range(-2,3):
+			var front := t+Vector3(direction*0.248,1.55,n*1.9)
+			box_at(front,Vector3(1.68,1.95,0.077),"shopglass",yaw)
+			box_at(front+Vector3(direction*0.065,0.67,0),Vector3(1.45,0.048,0.04),"amber",yaw)
+			box_at(front+Vector3(direction*0.044,0,-0.82),Vector3(0.045,1.93,0.045),"trim",yaw)
+			box_at(front+Vector3(direction*0.042,-0.10,0),Vector3(1.70,0.042,0.055),"steel",yaw)
+		box_at(t+Vector3(direction*0.68,3.07,0),Vector3(10.55,0.164,1.32),"roof",yaw)
+		box_at(t+Vector3(direction*1.32,3.03,0),Vector3(10.54,0.05,0.072),tone,yaw)
+		box_at(t+Vector3(direction*0.17,3.77,0),Vector3(6.3,0.78,0.12),"signboard",yaw)
+		var label_node := Label3D.new()
+		label_node.position = t+Vector3(direction*0.265,3.77,0)
+		label_node.rotation.y = yaw
+		label_node.text = "OFFICINA VESPER" if t.z>16.0 else "CAFFÈ BINARIO"
+		label_node.font_size = 43
+		label_node.pixel_size = 0.017
+		label_node.modulate = Color("#fae1bc") if direction>0.0 else Color("#a6efde")
+		label_node.outline_size = 1
+		add_child(label_node)
+		for z in [-4.2,4.2]:
+			box_at(sidewalk+Vector3(direction*0.54,0.60,z),Vector3(0.55,0.68,0.58),"quay",0.10)
+			box_at(sidewalk+Vector3(direction*0.54,1.06,z),Vector3(0.48,0.62,0.49),"leaf2",0.48)
+		var spill := OmniLight3D.new()
+		spill.position = t+Vector3(direction*2.05,3.22,0)
+		spill.light_color = colors(tone)
+		spill.light_energy = 1.65
+		spill.omni_range = 9.2
+		add_child(spill)
+
+	for along in range(-131,132,3):
+		if posmod(along+10,60)<21: continue
+		for x in [-6.9,6.9]:
+			box_at(Vector3(x,0.023,along),Vector3(0.072,0.016,2.98),"lane_white")
+	for pt in [Vector3(-3.9,0.037,14.0),Vector3(3.9,0.037,-14.0),Vector3(-4.0,0.037,-43.0)]:
+		_turn_arrow(pt,pt.x>0.0)
+	for z in [-40,-24,-12,12,26,42]:
+		for x in [-10.2,10.2]:
+			box_at(Vector3(x,0.53,z),Vector3(0.36,0.57,0.43),"post",0.05)
+			box_at(Vector3(x,0.83,z),Vector3(0.41,0.085,0.47),"trim")
+	for z in [-38,15]:
+		var light := SpotLight3D.new()
+		light.position = Vector3(-6.85,6.95,z)
+		light.rotation_degrees.x = -74
+		light.rotation_degrees.y = -54
+		light.spot_range = 19.0
+		light.spot_angle = 41
+		light.light_energy = 2.6
+		light.light_color = Color("#ffe1bb")
+		add_child(light)
+
+func _turn_arrow(pt: Vector3, reverse: bool) -> void:
+	var shape := [Vector2(-0.13,0.98),Vector2(0.13,0.98),Vector2(0.13,-0.43),Vector2(0.47,-0.39),Vector2(0,-1.03),Vector2(-0.47,-0.39),Vector2(-0.13,-0.43)]
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tris := Geometry2D.triangulate_polygon(PackedVector2Array(shape))
+	for i in tris:
+		var v: Vector2 = shape[i]
+		mesh.add_vertex(Vector3(v.x,0,v.y)*(-1.0 if reverse else 1.0))
+	mesh.generate_normals()
+	var mat: StandardMaterial3D = materials["lane_white"].duplicate()
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var arrow := piece(self,mesh.commit(),pt,mat)
+	arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func blocked(at: Vector3, radius: float) -> bool:
 	if absf(at.x) > LIMIT-radius or absf(at.z) > LIMIT-radius:

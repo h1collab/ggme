@@ -26,6 +26,9 @@ var status_line: Label
 var nav_line: Label
 var speed_line: Label
 var charge_line: Label
+var nitro_bar: ProgressBar
+var tuning_text: Label
+var camera_mode := 0
 var action_line: Label
 var toast_line: Label
 var touch_ui: Control
@@ -73,14 +76,14 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	_make_checkpoint()
+	touch_enabled = DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()
 	_make_hud()
 	_make_traffic()
 	_make_audio()
 	_load_records()
-	touch_enabled = DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()
 	touch_ui.visible = touch_enabled
 	_update_camera(1.0)
-	_message("FREE ROAM  /  Press E or tap JOB to start",6.0)
+	_message("Free roam  ·  E / JOB to start a contract",6.0)
 	render_check = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 	if render_check:
 		if "--preview-contract" in OS.get_cmdline_user_args(): _start_contract()
@@ -131,14 +134,14 @@ func _make_checkpoint() -> void:
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.065
 	pole.bottom_radius = 0.065
-	pole.height = 10.5
-	var left: MeshInstance3D = city.piece(checkpoint,pole,Vector3(-3.55,5.25,0),city.materials["teal"])
-	var right: MeshInstance3D = city.piece(checkpoint,pole,Vector3(3.55,5.25,0),city.materials["teal"])
+	pole.height = 4.4
+	var left: MeshInstance3D = city.piece(checkpoint,pole,Vector3(-3.55,2.2,0),city.materials["teal"])
+	var right: MeshInstance3D = city.piece(checkpoint,pole,Vector3(3.55,2.2,0),city.materials["teal"])
 	left.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	right.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var marker := Label3D.new()
 	marker.position.y = 8.1
-	marker.text = "NEXT CHECKPOINT"
+	marker.text = ""
 	marker.font_size = 40
 	marker.pixel_size = 0.025
 	marker.modulate = Color("#b3fff3")
@@ -239,7 +242,7 @@ func _start_contract() -> void:
 	car_velocity = Vector3.ZERO
 	car_yaw = 0
 	cam_yaw = 0
-	cam.position = SPAWN + Vector3(0,4.1,7.9)
+	cam.position = SPAWN + Vector3(0,2.15,6.0)
 	active = true
 	timer = TIMES[contract]
 	elapsed = 0.0
@@ -337,6 +340,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_message("FREE ROAM  /  E starts the next contract",2.5)
 			KEY_C: _toggle_credits()
+			KEY_V: _toggle_camera()
 			KEY_M:
 				engine.stream_paused = not engine.stream_paused
 				beep.volume_db = -80 if engine.stream_paused else -16
@@ -359,6 +363,7 @@ func _touch_key(pos: Vector2) -> String:
 func _touch_once(pos: Vector2) -> void:
 	match _touch_key(pos):
 		"INFO": _toggle_credits()
+		"CAM": _toggle_camera()
 		"USE": _interact()
 		"EXIT": _switch_driver()
 		"RETRY":
@@ -469,22 +474,29 @@ func _walk(dt: float, axis: Vector2, sprint: bool) -> void:
 		leg.rotation.x = lerpf(leg.rotation.x,sin(clock*(15.0 if sprint else 10.0))*0.54*x if moving else 0.0,dt*10)
 	engine.volume_db = lerpf(engine.volume_db,-46.0,dt*6.0)
 
+func _toggle_camera() -> void:
+	camera_mode = (camera_mode+1)%2
+	_message("Close chase camera" if camera_mode == 0 else "Wide chase camera",1.4)
+
 func _update_camera(dt: float) -> void:
 	var focus: Vector3 = car.position if driving else person.position
 	var heading := car_yaw if driving else 0.0
-	cam_yaw = lerp_angle(cam_yaw,heading,minf(dt*(5.2 if driving else 6.0),1))
-	var backwards := Vector3.BACK.rotated(Vector3.UP,cam_yaw)
+	cam_yaw = lerp_angle(cam_yaw,heading,1.0-exp(-dt*(5.4 if driving else 6.0)))
+	var back := Vector3.BACK.rotated(Vector3.UP,cam_yaw)
 	var s := car_velocity.length()
-	var dist := (7.25+minf(s*0.026,0.95)) if driving else 4.65
-	var lift := 3.4 if driving else 3.0
-	desired_cam = focus + backwards*dist + Vector3.UP*lift
+	var wide := camera_mode == 1
+	var distance := ((8.0 if wide else 5.9)+minf(s*0.037,1.38)) if driving else 4.65
+	var height := (3.18 if wide else 2.07) if driving else 2.86
+	var side := Vector3.RIGHT.rotated(Vector3.UP,cam_yaw)
+	var slip := clampf(car_velocity.dot(side)*0.066,-0.53,0.53)
+	desired_cam = focus + back*distance + Vector3.UP*height - side*slip
 	var edge := desired_cam
-	for i in range(5):
-		if not city.blocked(edge,0.20): break
-		edge = edge.lerp(focus+Vector3.UP*3.9,0.35)
-	cam.position = cam.position.lerp(edge,minf(dt*8.5,1))
-	cam.look_at(focus-backwards*(4.35 if driving else 1.35)+Vector3.UP*(1.04 if driving else 1.22),Vector3.UP)
-	cam.fov = lerpf(cam.fov,67.0+minf(s*0.29,12.0) if driving else 66.0,minf(dt*4.5,1))
+	for i in range(6):
+		if not city.blocked(edge,0.23): break
+		edge = edge.lerp(focus+Vector3.UP*3.9,0.33)
+	cam.position = cam.position.lerp(edge,1.0-exp(-dt*9.1))
+	cam.look_at(focus-back*(5.6 if driving else 1.35)+Vector3.UP*(1.23 if driving else 1.22),Vector3.UP)
+	cam.fov = lerpf(cam.fov,(66.0 if wide else 60.0)+minf(s*0.32,12.0) if driving else 66.0,1.0-exp(-dt*4.5))
 
 func _message(value: String, duration: float) -> void:
 	toast_line.text = value
@@ -495,12 +507,16 @@ func _update_hud(dt: float) -> void:
 	toast_seconds = maxf(0,toast_seconds-dt)
 	toast_line.visible = toast_seconds > 0
 	var magn := car_velocity.length()
-	var best := "  /  PB %.1fs" % records[contract] if records[contract] > 0 else ""
-	contract_line.text = TITLE[contract]+best
-	status_line.text = "%04d CR     /     %s" % [gold,"CONTRACT ACTIVE" if active else ("FREE ROAM" if driving else "ON FOOT")]
-	speed_line.text = "%03d  KM/H" % roundi(magn*3.6) if driving else "ON FOOT"
-	charge_line.text = "NITRO %3d%%" % roundi(charge*100) if driving else "NEON HARBOR"
-	action_line.text = ("%02d:%02d    /    %02d OF %02d" % [int(ceil(timer))/60,int(ceil(timer))%60,checkpoint_ix+1,route.size()]) if active else ("E / JOB TO START" if driving else "E / F TO ENTER COUPE")
+	var location: Vector3 = car.position if driving else person.position
+	var district := "PORTO INDUSTRIALE" if location.x>72 else ("CITTÀ VECCHIA" if location.z<-16 else "CENTRO")
+	tuning_text.text = district
+	contract_line.text = TITLE[contract].get_slice(" / ",1) if active else "NEON HARBOR"
+	status_line.text = ("%02d:%02d   •   GATE %d/%d" % [int(ceil(timer))/60,int(ceil(timer))%60,checkpoint_ix+1,route.size()]) if active else "FREE ROAM"
+	speed_line.text = "%03d" % roundi(magn*3.6) if driving else "WALK"
+	charge_line.text = "KM/H" if driving else "ON FOOT"
+	nitro_bar.value = charge
+	nitro_bar.visible = driving
+	action_line.text = "%s CR" % gold
 	nav_line.text = ""
 	if active:
 		var diff: Vector3 = route[checkpoint_ix]-car.position
@@ -523,6 +539,9 @@ func _text(parent: Control, p: Vector2, value: String, font_size: int, col: Colo
 	l.add_theme_font_size_override("font_size",font_size)
 	l.add_theme_color_override("font_color",col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_color_override("font_shadow_color",Color(0.01,0.02,0.03,0.95))
+	l.add_theme_constant_override("shadow_offset_x",1)
+	l.add_theme_constant_override("shadow_offset_y",2)
 	parent.add_child(l)
 	return l
 
@@ -543,6 +562,10 @@ func _panel(parent: Control, p: Vector2, s: Vector2, bg: Color, edge: Color) -> 
 	parent.add_child(node)
 	return node
 
+func _pin(control: Control, preset: int, offset: Vector2) -> void:
+	control.set_anchors_and_offsets_preset(preset,Control.PRESET_MODE_KEEP_SIZE)
+	control.position += offset
+
 func _make_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -550,69 +573,87 @@ func _make_hud() -> void:
 	layer.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dark := Color(0.03,0.065,0.12,0.90)
-	var border := Color("#395674")
-	var white := Color("#fff1dc")
-	var soft := Color("#b1c3dc")
-	var aqua := Color("#76ffe1")
-	var main := _panel(screen,Vector2(23,22),Vector2(375,126),dark,border)
-	_text(main,Vector2(17,10),"NEON HARBOR",32,white)
-	_text(main,Vector2(19,51),"A F T E R S H I F T   /   0 0 : 4 7",14,aqua)
-	contract_line = _text(main,Vector2(19,76),"",19,white)
-	status_line = _text(main,Vector2(19,101),"",13,soft)
+	var white := Color("#fbf8ef")
+	var soft := Color("#d5dfde")
+	var aqua := Color("#8ff4c6")
+	var radio := Control.new()
+	screen.add_child(radio)
+	radio.position = Vector2(32,26)
+	radio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	contract_line = _text(radio,Vector2.ZERO,"",23,white)
+	status_line = _text(radio,Vector2(2,31),"",13,aqua)
 	radar = Radar.new()
 	screen.add_child(radar)
-	radar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	radar.position += Vector2(-220,23)
-	radar.size = Vector2(196,191)
+	radar.size = Vector2(188,188)
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lower := _panel(screen,Vector2.ZERO,Vector2(268,92),dark,border)
-	lower.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
-	lower.position += Vector2(-25,-25)
-	speed_line = _text(lower,Vector2(16,5),"",33,white)
-	charge_line = _text(lower,Vector2(18,48),"",17,aqua)
-	action_line = _text(lower,Vector2(18,69),"",13,soft)
-	nav_line = _text(screen,Vector2.ZERO,"",27,aqua)
-	nav_line.add_theme_color_override("font_shadow_color",Color("#192344"))
-	nav_line.add_theme_constant_override("shadow_offset_x",2)
-	nav_line.add_theme_constant_override("shadow_offset_y",2)
-	nav_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	nav_line.position += Vector2(-80,24)
-	nav_line.custom_minimum_size.x = 160
+	if touch_enabled:
+		_pin(radar,Control.PRESET_TOP_RIGHT,Vector2(-28,22))
+	else:
+		_pin(radar,Control.PRESET_BOTTOM_LEFT,Vector2(22,-46))
+	tuning_text = _text(screen,Vector2.ZERO,"",14,soft)
+	tuning_text.custom_minimum_size.x = 188
+	tuning_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if touch_enabled:
+		_pin(tuning_text,Control.PRESET_TOP_RIGHT,Vector2(-28,207))
+	else:
+		_pin(tuning_text,Control.PRESET_BOTTOM_LEFT,Vector2(22,-25))
+	var dial := Control.new()
+	screen.add_child(dial)
+	dial.size = Vector2(168,97)
+	dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin(dial,Control.PRESET_BOTTOM_RIGHT,Vector2(-30,-23 if not touch_enabled else -106))
+	speed_line = _text(dial,Vector2(0,0),"000",42,white)
+	speed_line.size.x = 165
+	speed_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	charge_line = _text(dial,Vector2(0,49),"KM/H",13,soft)
+	charge_line.size.x = 165
+	charge_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	nitro_bar = ProgressBar.new()
+	nitro_bar.position = Vector2(66,70)
+	nitro_bar.size = Vector2(98,6)
+	nitro_bar.max_value = 1.0
+	nitro_bar.step = 0.0
+	nitro_bar.show_percentage = false
+	nitro_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nitro_bar.add_theme_stylebox_override("background",_style(Color(0.06,0.10,0.13,0.80),Color.TRANSPARENT,2))
+	nitro_bar.add_theme_stylebox_override("fill",_style(aqua,Color.TRANSPARENT,2))
+	dial.add_child(nitro_bar)
+	action_line = _text(dial,Vector2(0,78),"",14,soft)
+	action_line.size.x = 164
+	action_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	nav_line = _text(screen,Vector2.ZERO,"",25,white)
+	nav_line.custom_minimum_size.x = 145
 	nav_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_line = _text(screen,Vector2.ZERO,"",21,white)
-	toast_line.add_theme_color_override("font_shadow_color",Color("#101629"))
-	toast_line.add_theme_constant_override("shadow_offset_x",2)
-	toast_line.add_theme_constant_override("shadow_offset_y",2)
-	toast_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	toast_line.position += Vector2(-310,-107)
-	toast_line.custom_minimum_size.x = 620
+	_pin(nav_line,Control.PRESET_CENTER_TOP,Vector2(0,22))
+
+	toast_line = _text(screen,Vector2.ZERO,"",18,white)
+	toast_line.custom_minimum_size.x = 560
 	toast_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var help := _text(screen,Vector2.ZERO,"WASD  Drive/Walk    SPACE  Drift    SHIFT  Nitro/Run    E  Job    F  Enter/Exit    R  Restart    M  Audio    C  Credits",14,soft)
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	help.position += Vector2(25,-33)
+	_pin(toast_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-90))
+	var help := _text(screen,Vector2.ZERO,"WASD  Drive   ·   SPACE  Drift   ·   SHIFT  Boost   ·   E  Job   ·   F  Exit   ·   V  Camera   ·   C  Credits",12,soft)
+	help.custom_minimum_size.x = 635
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pin(help,Control.PRESET_CENTER_BOTTOM,Vector2(0,-19))
+	help.visible = not touch_enabled
 	touch_ui = Control.new()
 	screen.add_child(touch_ui)
 	touch_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	touch_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for entry in [
-		["LEFT","◀",Vector2(22,-113),false],["RIGHT","▶",Vector2(108,-113),false],
-		["GO","▲",Vector2(-101,-213),true],["BRAKE","▼",Vector2(-189,-213),true],
-		["DRIFT","DRIFT",Vector2(22,-196),false],["BOOST","NITRO",Vector2(108,-196),false],
-		["USE","JOB",Vector2(-105,-296),true],["EXIT","CAR",Vector2(-192,-296),true],
-		["RETRY","ESC",Vector2(-279,-296),true],
-		["INFO","INFO",Vector2(-107,-376),true],
+		["LEFT","◀",Vector2(22,-20),false],["RIGHT","▶",Vector2(105,-20),false],
+		["GO","▲",Vector2(-22,-19),true],["BRAKE","▼",Vector2(-105,-19),true],
+		["DRIFT","DRIFT",Vector2(22,-93),false],["BOOST","BOOST",Vector2(105,-93),false],
+		["USE","JOB",Vector2(22,-166),false],["EXIT","CAR",Vector2(105,-166),false],
+		["RETRY","ESC",Vector2(-22,-250),true],["INFO","INFO",Vector2(-22,-323),true],["CAM","CAM",Vector2(-105,-250),true],
 	]:
-		var key := _panel(touch_ui,Vector2.ZERO,Vector2(78,65),Color(0.06,0.13,0.22,0.75),border)
-		key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if entry[3] else Control.PRESET_BOTTOM_LEFT,Control.PRESET_MODE_KEEP_SIZE)
-		key.position = Vector2(1280 if entry[3] else 0,720)+entry[2]
-		var name_tag := _text(key,Vector2(0,0),entry[1],18,white)
+		var key := _panel(touch_ui,Vector2.ZERO,Vector2(72,61),Color(0.03,0.07,0.10,0.56),Color(0.67,0.79,0.77,0.64))
+		_pin(key,Control.PRESET_BOTTOM_RIGHT if entry[3] else Control.PRESET_BOTTOM_LEFT,entry[2])
+		var name_tag := _text(key,Vector2(0,0),entry[1],15,white)
 		name_tag.size = key.size
 		name_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		touch_buttons[entry[0]] = key
-	if DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args():
-		help.hide()
 	_make_credits()
 
 func _make_credits() -> void:
