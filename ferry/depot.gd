@@ -5,6 +5,8 @@ const SPAWN := Vector2i(9,14)
 const TAPES := [Vector2i(3,11),Vector2i(14,10),Vector2i(4,3)]
 const RADIO := Vector2i(13,3)
 const EXIT := Vector2i(9,1)
+const BEACON := Vector2i(10,2)
+const EVIDENCE := [Vector2i(16,12), Vector2i(3,2), Vector2i(3,8)]
 const GHOST := Vector2i(9,5)
 const HIDES := [Vector2i(5,12),Vector2i(6,5),Vector2i(12,5),Vector2i(13,12)]
 const BATTERIES := [Vector2i(11,13),Vector2i(14,4)]
@@ -21,6 +23,10 @@ var gate: Node3D
 var ghost: Node3D
 var ghost_player: AnimationPlayer
 var switch_light: OmniLight3D
+var beacon_light: OmniLight3D
+var beacon_spill: OmniLight3D
+var beacon_indicator: MeshInstance3D
+var evidence_nodes: Array[Node3D] = []
 var cube: BoxMesh
 var seat_shell: ArrayMesh
 var seat_rail: CylinderMesh
@@ -113,6 +119,7 @@ func init_depot() -> void:
 			box(p+Vector3.UP*.43,Vector3(.84,.86,.81),"pipe")
 	model_at("container",pos(Vector2i(2,10))+Vector3(0,0,.78),1.97,PI*.5)
 	_dress_terminal()
+	_dress_evidence()
 	_gate()
 	_ghost()
 	_flush()
@@ -216,7 +223,7 @@ func _materials() -> void:
 		s.set_shader_parameter("worn",p[3])
 		s.set_shader_parameter("tiled",p[0]=="floor" or p[0]=="wall")
 		materials[p[0]] = s
-	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0],["hazard","#ab8348",0.0],["window","#233c40",.17],["stone","#54534b",0.0],["brass","#7d694c",0.0],["rubber","#1d2324",0.0],["socket","#1d3433",0.0],["seat","#405354",0.0],["steel","#546261",0.0]]:
+	for row in [["trim","#293238",0.0],["cool","#84d2d0",1.49],["amber","#ffc080",1.64],["red","#ea5149",1.69],["band","#76534b",0.0],["ink","#11191c",0.0],["bone","#738585",0.0],["hazard","#ab8348",0.0],["window","#233c40",.17],["stone","#54534b",0.0],["brass","#7d694c",0.0],["rubber","#1d2324",0.0],["socket","#1d3433",0.0],["seat","#405354",0.0],["steel","#546261",0.0],["paper","#cabf9b",0.0],["paper_dark","#81765a",0.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(row[1])
 		m.roughness = .68
@@ -524,6 +531,44 @@ func _dress_terminal() -> void:
 	var e := pos(EXIT)
 	for sx in [-.75,-.45,-.15,.15,.45,.75]:
 		box(e+Vector3(sx,.014,.83),Vector3(.14,.028,.37),"band")
+
+func _dress_evidence() -> void:
+	for i in EVIDENCE.size():
+		var p := pos(EVIDENCE[i])
+		# Put the desktop at the edge of the tile; the player can reach the papers from the aisle.
+		var place := p+Vector3(.73,0,-.64) if i!=0 else p+Vector3(.79,0,-.53)
+		box(place+Vector3.UP*.84,Vector3(.75,.105,.53),"pipe")
+		for side in [-.31,.31]:
+			for z in [-.19,.19]:
+				box(place+Vector3(side,.397,z),Vector3(.064,.794,.06),"trim")
+		var item:=Node3D.new()
+		item.position=place+Vector3(-.08,.915,.035)
+		item.rotation.y=.12*(i-1)
+		add_child(item)
+		mesh(_part(Vector3(.294,.014,.224)),Vector3.ZERO,"paper_dark",Vector3.ZERO,item)
+		mesh(_part(Vector3(.278,.009,.205)),Vector3(0,.012,0),"paper",Vector3.ZERO,item)
+		for row in 5:
+			mesh(_part(Vector3(.11+.018*(row%3),.002,.008)),Vector3(-.031,.018,-.060+row*.030),"paper_dark",Vector3.ZERO,item)
+		mesh(_part(Vector3(.023,.003,.022)),Vector3(.091,.018,-.051),"band",Vector3.ZERO,item)
+		light(place+Vector3(-.18,1.52,.29),Color("#e2b381"),.35,2.8)
+		evidence_nodes.append(item)
+	var b := pos(BEACON)+Vector3(1.04,0,-.18)
+	box(b+Vector3(0,.96,0),Vector3(.27,1.92,.36),"pipe")
+	box(b+Vector3(-.18,1.20,.015),Vector3(.21,.47,.28),"trim")
+	plate(12,b+Vector3(-.277,1.36,-.012),.23,-PI*.5)
+	beacon_indicator=mesh(_part(Vector3(.056,.043,.121)),b+Vector3(-.284,1.27,-.018),"red")
+	box(b+Vector3(-.27,1.13,-.018),Vector3(.07,.075,.061),"bone")
+	beacon_light=light(b+Vector3(-.38,1.39,-.018),Color("#d86b4e"),.31,2.8)
+	var head := pos(EXIT)+Vector3(-.82,2.56,.54)
+	box(head,Vector3(.25,.20,.29),"pipe")
+	box(head+Vector3(0,-.07,.13),Vector3(.15,.075,.030),"bone")
+	beacon_spill=light(head+Vector3(0,-.20,.24),Color("#86e1cd"),0.0,7.6)
+
+func set_beacon(on: bool) -> void:
+	beacon_indicator.material_override=materials["cool" if on else "red"]
+	beacon_light.light_color=Color("#8ce6cc") if on else Color("#d86b4e")
+	beacon_light.light_energy=1.65 if on else .31
+	beacon_spill.light_energy=2.0 if on else 0.0
 
 func _cassette(at: Vector3,i: int) -> Node3D:
 	var obj := Node3D.new()

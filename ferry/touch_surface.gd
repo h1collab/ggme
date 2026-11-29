@@ -49,7 +49,7 @@ func _draw() -> void:
 	var icon := c if kind=="PAUSE" else c+Vector2.UP*7
 	_icon(icon,line)
 	if kind=="PAUSE": return
-	var font := ThemeDB.fallback_font
+	var font := preload("res://ferry/fonts/SourceSans3-Regular.otf")
 	var tag := "STAND" if kind=="CROUCH" and lit else kind
 	var width := font.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
 	draw_string(font,c+Vector2(-width*.5,22 if kind=="USE" else 20),tag,HORIZONTAL_ALIGNMENT_LEFT,-1,11,line)

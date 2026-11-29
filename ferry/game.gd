@@ -1,15 +1,18 @@
 extends Node3D
 
 const Depot = preload("res://ferry/depot.gd")
+const CaseFile = preload("res://ferry/case_file.gd")
+const TITLE_FACE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
+const TEXT_FACE = preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const TouchSurface = preload("res://ferry/touch_surface.gd")
 const CODE := "0317"
 const TAPE_NAMES := ["Freight: 03","Tickets: 1","Pump: 7"]
 const TAPE_NOTES := [
-	"LOG A // 03. I heard the horn after the ferry had already left.",
-	"LOG B // 1. The board kept changing, but only after I looked away.",
-	"LOG C // 7. Three pieces, in alphabetical order. The gate will open.",
+	"LOG A / 03. The last ferry cleared the quay. Thirty seconds later I heard its horn from inside the terminal.",
+	"LOG B / 1. The departure board kept showing yesterday. The same woman came back to ask whether we had counted everyone.",
+	"LOG C / 7. Set the radio to the recall channel. Read A, B, C in order; Pier 04 should answer.",
 ]
-enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN }
+enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE }
 var depot: Node3D
 var camera: Camera3D
 var torch: SpotLight3D
@@ -26,6 +29,12 @@ var fuel := 1.0
 var tapes := [false,false,false]
 var batteries := [false,false]
 var broadcast := false
+var evidence := [false,false,false]
+var archive_synced := false
+var beacon_on := false
+var outcome := ""
+var case_page := -1
+var case_return := Mode.PAUSE
 var hidden := false
 var hide_pos := Vector3.ZERO
 var grace := 0.0
@@ -54,6 +63,7 @@ var grade: ColorRect
 var prompt: Label
 var objective: Label
 var log_line: Label
+var subtitle_panel: PanelContainer
 var meters: Label
 var danger_text: Label
 var joystick: TouchSurface
@@ -109,6 +119,13 @@ func _capture() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/ferry-controls.png")
 		joystick.state(Vector2.ZERO,false)
+	# Open the first optional document through the same interaction used in gameplay.
+	player_pos=depot.pos(Depot.EVIDENCE[0])
+	_interact()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-case-file.png")
+	_mode(Mode.PLAY)
 	player_pos=depot.pos(Vector2i(7,14))+Vector3(.73,0,-.28)
 	yaw=1.04
 	pitch=-.37
@@ -149,6 +166,14 @@ func _reset_round() -> void:
 	stride=0
 	tapes=[false,false,false]
 	batteries=[false,false]
+	evidence=[false,false,false]
+	archive_synced=false
+	beacon_on=false
+	outcome=""
+	case_page=-1
+	case_return=Mode.PAUSE
+	depot.set_beacon(false)
+	for item in depot.evidence_nodes: item.show()
 	broadcast=false
 	hidden=false
 	battery=100
@@ -197,19 +222,19 @@ func _mode(value: Mode) -> void:
 		child.queue_free()
 	match mode:
 		Mode.PAUSE:
-			_line(modal,"TERMINAL 04 // PAUSED",39,Color("#f3e9d2"))
-			var notes := PackedStringArray()
-			for i in tapes.size():
-				if tapes[i]: notes.append(TAPE_NAMES[i])
-			_line(modal,"LOGBOOK  /  "+("No logs recovered yet" if notes.is_empty() else "  •  ".join(notes)),15,Color("#a9d0ce"))
+			_headline(modal,"TERMINAL 04  /  PAUSED",47,Color("#f3e9d2"))
+			_line(modal,"%d/3 tapes recovered    •    %d/3 documents in evidence" % [tapes.count(true),evidence.count(true)],19,Color("#a9d0ce"))
 			_button(modal,"RESUME",func():_mode(Mode.PLAY))
+			_button(modal,"OPEN CASE FILE",func():_open_case(-1,Mode.PAUSE))
 			_button(modal,"AUDIO: "+("OFF" if sound_off else "ON"),_toggle_audio)
 			_button(modal,"RESTART",_start)
 			_button(modal,"ASSET CREDITS",func(): OS.shell_open("https://github.com/h1collab/ggme/blob/last-ferry-0317/ferry/CREDITS.md"))
+		Mode.CASEFILE:
+			_draw_case()
 		Mode.KEYPAD:
-			_line(modal,"PIER 04 // GATE OVERRIDE",33,Color("#eac292"))
+			_headline(modal,"PIER 04  /  GATE OVERRIDE",46,Color("#eac292"))
 			clue_read=_line(modal,"FREIGHT  →  TICKETS  →  PUMP",17,Color("#a9d0ce"))
-			keypad_read=_line(modal,"_ _ _ _",37,Color("#f5e7cb"))
+			keypad_read=_headline(modal,"_ _ _ _",45,Color("#f5e7cb"))
 			var row := HBoxContainer.new()
 			row.alignment=BoxContainer.ALIGNMENT_CENTER
 			modal.add_child(row)
@@ -222,14 +247,62 @@ func _mode(value: Mode) -> void:
 			_button(actions,"OPEN",_keypad_submit,Vector2(120,45))
 			_button(actions,"BACK",func():_mode(Mode.PLAY),Vector2(120,45))
 		Mode.WIN:
-			_line(modal,"THE CLOCK MOVED",43,Color("#f3e9d2"))
-			_line(modal,"03:18. The lights on the water were finally moving away.",17,Color("#c0d1cf"))
-			_line(modal,"ESCAPED  /  %02d:%02d  /  RESET BY THE WATCHMAN: %d" % [int(attempt_time)/60,int(attempt_time)%60,catches],14,Color("#e8af77"))
+			var resolved := outcome=="home"
+			_line(modal,"ENDING 02 / BEACON HOME" if resolved else "ENDING 01 / OUTBOUND",19,Color("#d4ad7e"))
+			_headline(modal,"THE HARBOR ANSWERED" if resolved else "THE CLOCK MOVED",57,Color("#f3e9d2"))
+			var epilogue := "03:18. Two lights answered from the fog. Mara read forty-one names aloud. When the last passenger stepped ashore, the Watchman's footsteps stopped." if resolved else "03:18. The terminal slipped away behind the boat. From across the water, you heard the departure bell ring at 03:17 one more time."
+			_prose(modal,epilogue,24,Color("#d5e1d7"),640)
+			_line(modal,"TIME  /  %02d:%02d     CAUGHT  /  %d" % [int(attempt_time)/60,int(attempt_time)%60,catches],17,Color("#e8af77"))
 			_button(modal,"PLAY AGAIN",_start)
+
+func _open_case(page: int,back_to: Mode) -> void:
+	case_page=page
+	case_return=back_to
+	_mode(Mode.CASEFILE)
+
+func _draw_case() -> void:
+	_line(modal,"PORT AUTHORITY  /  NIGHT LOG 04",15,Color("#c9a679"))
+	_headline(modal,"THE 03:17 CASE FILE",56,Color("#efe6d3"))
+	var tabs:=HBoxContainer.new()
+	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation",8)
+	modal.add_child(tabs)
+	_button(tabs,("•  " if case_page==-1 else "")+"INDEX",func():_open_case(-1,case_return),Vector2(143,43))
+	for i in CaseFile.TABS.size():
+		var tag: String=CaseFile.TABS[i]
+		var mark := "•  " if i==case_page else ""
+		_button(tabs,mark+tag,func():_open_case(i,case_return),Vector2(143,43))
+	var frame:=PanelContainer.new()
+	frame.custom_minimum_size=Vector2(660,258)
+	var sheet:=_style(Color("#122729"),Color("#527069"))
+	sheet.content_margin_left=25
+	sheet.content_margin_right=25
+	sheet.content_margin_top=20
+	sheet.content_margin_bottom=16
+	frame.add_theme_stylebox_override("panel",sheet)
+	modal.add_child(frame)
+	var page:=VBoxContainer.new()
+	page.add_theme_constant_override("separation",11)
+	frame.add_child(page)
+	if case_page<0:
+		_headline(page,"EVIDENCE INDEX",35,Color("#e9d5ac"))
+		var notes:=PackedStringArray()
+		for i in tapes.size():
+			if tapes[i]: notes.append(TAPE_NAMES[i])
+		_prose(page,"Recordings: "+("none recovered" if notes.is_empty() else "   /   ".join(notes))+".",21,Color("#d7e2d9"),610)
+		var detail := "Three documents are still in the terminal. The tabs show where to look. You can leave at Pier 04 without solving the case."
+		if evidence.count(true)==3:
+			detail="The beacon is lit. Board at Pier 04 when you're ready." if beacon_on else ("The side circuit is ready. Open the pier gate and use the red switch on the right wall before boarding." if archive_synced else "The documents point to a side circuit. Bring them to the radio after recovering the tapes.")
+		_prose(page,detail,21,Color("#b8d0c4"),610)
+	else:
+		_headline(page,CaseFile.TITLES[case_page] if evidence[case_page] else "UNRECOVERED DOCUMENT",35,Color("#e9d5ac"))
+		_prose(page,CaseFile.TEXT[case_page] if evidence[case_page] else CaseFile.LOCATIONS[case_page],22,Color("#d7e2d9"),610)
+	_line(modal,"%d / 3 DOCUMENTS RECOVERED" % evidence.count(true),16,Color("#b0cbbf"))
+	_button(modal,"BACK TO THE TERMINAL" if case_return==Mode.PLAY else "BACK TO PAUSE",func():_mode(case_return),Vector2(260,48))
 
 func _start() -> void:
 	_reset_round()
-	_note("Three log tapes are still in the building.",5)
+	_note("03:17 / The tannoy calls yesterday's departure. Find the three night-shift recordings.",8)
 	_mode(Mode.PLAY)
 
 func _toggle_audio() -> void:
@@ -243,6 +316,11 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode==KEY_ESCAPE:
 			if mode==Mode.PLAY:_mode(Mode.PAUSE)
 			elif mode==Mode.PAUSE or mode==Mode.KEYPAD:_mode(Mode.PLAY)
+			elif mode==Mode.CASEFILE:_mode(case_return)
+			return
+		if event.physical_keycode==KEY_J:
+			if mode==Mode.PLAY or mode==Mode.PAUSE: _open_case(-1,mode)
+			elif mode==Mode.CASEFILE: _mode(case_return)
 			return
 		if mode==Mode.MENU and event.physical_keycode==KEY_ENTER:
 			_start()
@@ -397,7 +475,11 @@ func _find_target() -> void:
 		if not batteries[i]:best=_near("battery",i,depot.pos(Depot.BATTERIES[i]),best)
 	for i in Depot.HIDES.size():
 		best=_near("hide",i,depot.pos(Depot.HIDES[i]),best)
+	for i in Depot.EVIDENCE.size():
+		if not evidence[i]: best=_near("document",i,depot.pos(Depot.EVIDENCE[i]),best)
 	best=_near("radio",0,depot.pos(Depot.RADIO),best)
+	if archive_synced and not beacon_on and depot.gate.position.y>2.35:
+		best=_near("beacon",0,depot.pos(Depot.BEACON),best)
 	_near("gate",0,depot.pos(Depot.EXIT),best)
 
 func _near(key: String,id: int,at: Vector3,best: float) -> float:
@@ -417,6 +499,18 @@ func _interact() -> void:
 			depot.tapes[target_index].hide()
 			_note(TAPE_NOTES[target_index],8)
 			_cue(1.18,-16)
+		"document":
+			var id:=target_index
+			evidence[id]=true
+			depot.evidence_nodes[id].hide()
+			_cue(1.02,-21)
+			_open_case(id,Mode.PLAY)
+			_note(CaseFile.DISCOVERY[id],5)
+		"beacon":
+			beacon_on=true
+			depot.set_beacon(true)
+			_note("MARA, ON THE RADIO / I see it. Keep the lamp steady. We're coming in.",7)
+			_cue(1.23,-11)
 		"battery":
 			batteries[target_index]=true
 			depot.battery_nodes[target_index].hide()
@@ -437,13 +531,20 @@ func _interact() -> void:
 				_note("The radio needs all three logs to reconstruct the message.",5)
 			else:
 				broadcast=true
-				_note("RADIO // Read the log digits in order: A, B, C. Go to Pier 04.",8)
+				if evidence.count(true)==3 and not archive_synced:
+					archive_synced=true
+					_note("RADIO / The side circuit answers. At Pier 04, open the gate, then power the red switch on the right wall.",9)
+				elif archive_synced:
+					_note("RADIO / Follow the emergency order in your case file.",5)
+				else:
+					_note("RADIO / Read the log digits in order, A, B, C. Pier 04 will open. A second voice says: don't leave us in the fog.",9)
 				_cue(.90,-12)
 		"gate":
 			if not broadcast:
 				_note("The pier is sealed. Restore the radio message first.",5)
 			elif code_entry==CODE:
 				if depot.gate.position.y>2.35:
+					outcome="home" if beacon_on else "outbound"
 					_mode(Mode.WIN)
 					_cue(1.48,-12)
 				else:
@@ -526,19 +627,21 @@ func _caught() -> void:
 
 func _set_hud() -> void:
 	text_timer=maxf(0,text_timer-get_physics_process_delta_time())
-	log_line.visible=text_timer>0
+	subtitle_panel.visible=text_timer>0
 	objective.text="COLLECT LOGS  /  %s of 3" % tapes.count(true) if not _all_tapes() else ("RECONSTRUCT THE RADIO MESSAGE" if not broadcast else ("BOARD AT PIER 04" if code_entry==CODE else "UNLOCK THE GATE AT PIER 04"))
 	meters.text="FLASHLIGHT %02d%%   /   %s" % [roundi(battery),"HIDDEN" if hidden else ("CROUCH" if crouch else "STANDING")]
+	if broadcast and archive_synced and not beacon_on and code_entry==CODE:
+		objective.text="RELIGHT THE BEACON  /  OR BOARD AT PIER 04"
 	danger_text.text="HEARD" if chase>.55 else ""
 	_find_target()
-	var labels:={"tape":"TAKE LOG","battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
+	var labels:={"tape":"TAKE LOG","document":"READ DOCUMENT","beacon":"RESTORE BEACON","battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
 	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
 	_touch_feedback()
 
 func _note(msg: String,duration:float) -> void:
 	text_timer=duration
 	log_line.text=msg
-	log_line.show()
+	subtitle_panel.show()
 
 func _audio_setup() -> void:
 	room_tone=AudioStreamPlayer.new()
@@ -603,11 +706,20 @@ func _build_ui() -> void:
 	prompt.custom_minimum_size.x=420
 	prompt.size.x=420
 	_pin(prompt,Control.PRESET_CENTER_BOTTOM,Vector2(0,-106))
-	log_line=_line(hud,"",16,Color("#e6cfb5"))
-	log_line.custom_minimum_size.x=760
-	log_line.size.x=760
+	subtitle_panel=PanelContainer.new()
+	subtitle_panel.size=Vector2(620,53)
+	subtitle_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var backing:=_style(Color(.026,.047,.051,.82),Color(.40,.51,.475,.45))
+	backing.content_margin_left=16
+	backing.content_margin_right=16
+	backing.content_margin_top=9
+	backing.content_margin_bottom=9
+	subtitle_panel.add_theme_stylebox_override("panel",backing)
+	hud.add_child(subtitle_panel)
+	_pin(subtitle_panel,Control.PRESET_CENTER_BOTTOM,Vector2(0,-21))
+	log_line=_line(subtitle_panel,"",20,Color("#f0e1c7"))
 	log_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_pin(log_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-77))
+	subtitle_panel.hide()
 	if touch_mode:
 		joystick=TouchSurface.new()
 		joystick.configure("MOVE",146)
@@ -656,12 +768,12 @@ func _build_title() -> void:
 	menu.add_child(keyline)
 	keyline.size=Vector2(48,3)
 	_pin(keyline,Control.PRESET_CENTER_LEFT,Vector2(79,-248))
-	var last := _line(menu,"LAST",91,Color("#ece5d4"))
-	_pin(last,Control.PRESET_CENTER_LEFT,Vector2(72,-189))
-	var ferry := _line(menu,"FERRY",101,Color("#ece5d4"))
-	_pin(ferry,Control.PRESET_CENTER_LEFT,Vector2(67,-114))
-	var stamp := _line(menu,"0 3 : 1 7",30,Color("#e9a46e"))
-	_pin(stamp,Control.PRESET_CENTER_LEFT,Vector2(81,4))
+	var last := _headline(menu,"LAST",112,Color("#ece5d4"))
+	_pin(last,Control.PRESET_CENTER_LEFT,Vector2(77,-182))
+	var ferry := _headline(menu,"FERRY",139,Color("#ece5d4"))
+	_pin(ferry,Control.PRESET_CENTER_LEFT,Vector2(77,-86))
+	var stamp := _headline(menu,"0 3 : 1 7",42,Color("#e9a46e"))
+	_pin(stamp,Control.PRESET_CENTER_LEFT,Vector2(79,6))
 	var intro := _line(menu,"The ferry left yesterday.\nThe radio says it is still waiting.",20,Color("#bacac3"))
 	intro.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	_pin(intro,Control.PRESET_CENTER_LEFT,Vector2(80,63))
@@ -687,11 +799,25 @@ func _line(node: Control,value: String,font: int,col: Color) -> Label:
 	label.text=value
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font",TEXT_FACE)
 	label.add_theme_font_size_override("font_size",font)
 	label.add_theme_color_override("font_color",col)
 	label.add_theme_color_override("font_shadow_color",Color("#172325"))
 	label.add_theme_constant_override("shadow_offset_y",2)
 	node.add_child(label)
+	return label
+
+func _headline(node: Control,value: String,font: int,col: Color) -> Label:
+	var label:=_line(node,value,font,col)
+	label.add_theme_font_override("font",TITLE_FACE)
+	return label
+
+func _prose(node: Control,value: String,font: int,col: Color,span: float) -> Label:
+	var label:=_line(node,value,font,col)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	label.custom_minimum_size.x=span
+	label.add_theme_constant_override("line_spacing",4)
 	return label
 
 func _style(col: Color,border: Color) -> StyleBoxFlat:
@@ -706,7 +832,8 @@ func _button(node: Control,title:String,action:Callable,extent:=Vector2(298,49))
 	var b:=Button.new()
 	b.text=title
 	b.custom_minimum_size=extent
-	b.add_theme_font_size_override("font_size",16)
+	b.add_theme_font_override("font",TEXT_FACE)
+	b.add_theme_font_size_override("font_size",17)
 	b.add_theme_stylebox_override("normal",_style(Color("#15282a"),Color("#81968a")))
 	b.add_theme_stylebox_override("hover",_style(Color("#304845"),Color("#d0ddc4")))
 	b.add_theme_stylebox_override("pressed",_style(Color("#52655d"),Color("#d9e8c8")))

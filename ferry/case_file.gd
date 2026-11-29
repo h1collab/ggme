@@ -1,0 +1,11 @@
+extends RefCounted
+
+const TITLES := ["THE PASSENGER MANIFEST", "THE PUMP ROOM CARBON COPY", "THE WATCHMAN'S LETTER"]
+const TABS := ["MANIFEST", "PUMP ORDER", "LETTER"]
+const LOCATIONS := ["Ticket hall / the desk beyond the forms window.", "Pump room / the low workbench beside the north wall.", "Freight / a small desk behind the west loading lane."]
+const TEXT := [
+	"41 passengers on the return crossing. No one was logged disembarking. Someone pencilled in a forty-second name, then erased it. Under the graphite you can still make out: \"Mara Venn, relief watch.\" In the margin: \"Don't close the list until she calls in.\"",
+	"03:16, emergency order. The pier beacon failed in fog. The recall circuit began replaying the last minute, keeping the crossing from leaving harbor. The main switch won't break the cycle. Rebuild the radio call and return power to the auxiliary beacon at Pier 04.",
+	"If you see me walking the terminal, don't come looking for me. The circuit keeps copying my last inspection. I'm out on the launch with the passengers, listening. Take the ferry if you have to. If you can, give us one clean light to follow home. — Mara"
+]
+const DISCOVERY := ["A passenger list was left open at 03:17.", "The carbon copy describes an emergency recall circuit.", "The Watchman leaves a note signed Mara Venn."]

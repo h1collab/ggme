@@ -9,4 +9,6 @@
 - [Worn Tile Floor](https://polyhaven.com/a/worn_tile_floor), Dimitrios Savva, CC0. Original-size 2K diffuse and OpenGL normal, 1K roughness. Used for the ceramic flooring and low concourse wall tile.
 - [Concrete Wall 003](https://polyhaven.com/a/concrete_wall_003), Dimitrios Savva (photography) and Rico Cilliers (processing), CC0. Original-size 2K diffuse and OpenGL normal, 1K roughness. Used for weathered upper walls.
 
+- [Bebas Neue](https://github.com/dharmatype/Bebas-Neue) for titles and [Source Sans 3](https://github.com/adobe-fonts/source-sans) for the UI and story text. Both are bundled unmodified under SIL OFL 1.1. License files are in `ferry/fonts/`.
+
 [CC BY 4.0 terms](https://creativecommons.org/licenses/by/4.0/). Story, gameplay, layout, signage and synthesized audio are original to Last Ferry.
