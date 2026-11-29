@@ -83,3 +83,5 @@ Version 1.7.7 updates all seven Level 94 homes. Photographic siding and roof nor
 Version 1.7.8 replaces the distant placeholder with a modeled castle on a ridge beyond Level 94: gatehouse, curtain wall, four towers, and warm-lit slits emerging at dusk. The castle is a scenery landmark, not a new destination. Playable boundaries, the numbered houses, and the campaign route are unchanged.
 
 Version 1.7.9 moves the castle farther beyond the town, extends the background hill mesh and the Level 94-only camera range, and preserves the fog and natural distance scale. It remains scenery, outside the playable boundaries.
+
+Version 1.8.0 refines the Level 94 landscape at ground level: the scanned turf varies across the hillside, asphalt has wheel wear and subtle repairs, faded paint and irregular dirt replace the artificial verge stripe, and stones use actual batched geometry. Distance haze keeps the foreground clearer and the castle in its distant position. The broadcast station now has photographed cladding, a concrete footing, and a modeled metal double door. Story and collision targets are unchanged. The Level 94 loading still was recaptured from the updated scene.

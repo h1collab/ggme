@@ -214,7 +214,11 @@ func run() -> void:
 		check(not game.world.field.grass_mat.shader.code.contains("sampler2D"),"No grass image sampler")
 		var day: Texture2D=game.world.field.sky_mat.get_shader_parameter("day_photo")
 		check(day!=null and day.get_width()==4096,"Photographic 4K sky panorama is packaged at full width")
-	var castle:=game.world.field.distant_castle
+	var setting:=game.world.field
+	check(setting.scene_env.fog_mode==Environment.FOG_MODE_DEPTH and setting.scene_env.fog_depth_begin>=15.,"Clear foreground and depth-based horizon haze")
+	var gravel:=setting.get_node_or_null("ShoulderGravel94") as MeshInstance3D
+	check(gravel!=null and gravel.mesh.surface_get_array_len(0)>3000,"The shoulder has a batched scattering of individual stones")
+	var castle:=setting.distant_castle
 	check(castle.tower_count==4 and castle.count>150 and castle.get_child_count()==2,"A geometric castle replaces the old distant stand-in")
 	check(castle.mesh.get_surface_count()<=12 and castle.mesh.get_aabb().size.y>14.,"Castle remains a batched, full 3D skyline silhouette")
 	check(not game.world.walkable(Vector2(castle.position.x,castle.position.z)),"Castle is outside the existing level boundary")

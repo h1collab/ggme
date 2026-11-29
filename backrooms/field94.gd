@@ -35,7 +35,6 @@ func _ready() -> void:
 	_light()
 	_meadow()
 	_grass()
-	_verge()
 	_roadside()
 	_elevator()
 	for i in 3:
@@ -56,6 +55,8 @@ static func road_center(z: float) -> float:
 func elevation(p: Vector2) -> float:
 	var h:=2.22*sin(p.x*.077+p.y*.050)*cos(p.y*.049)+1.44*sin(p.x*.153-p.y*.045)+1.27*cos(p.x*.068+p.y*.093)-.62
 	h+=2.75*exp(-p.distance_squared_to(Vector2(-13.,-22.))/128.)
+	h+=.38*sin(p.x*.346+p.y*.191+.58*sin(p.y*.137))*.56*cos(p.y*.258-p.x*.114)
+	h+=.15*sin(p.x*.93+p.y*.29)*cos(p.y*.71-p.x*.36)
 	h=lerpf(h,h*.47-.08,smoothstep(2.8,6.5,p.x)*smoothstep(-23.,-8.,p.y))
 	var road_z: float=.22*sin(p.y*.055)+.17*sin(p.y*.155)
 	h=lerpf(h,road_z,1.-smoothstep(2.86,5.8,absf(p.x-road_center(p.y))))
@@ -77,8 +78,16 @@ func _light() -> void:
 	scene_env.background_mode=Environment.BG_SKY
 	scene_env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	scene_env.ambient_light_color=Color("b9d4e7");scene_env.ambient_light_energy=.48
-	scene_env.fog_enabled=true;scene_env.fog_density=.016;scene_env.fog_sky_affect=0.
-	scene_env.fog_light_color=Color("b6d3dc")
+	scene_env.fog_enabled=true
+	scene_env.fog_mode=Environment.FOG_MODE_DEPTH
+	scene_env.fog_density=.78
+	scene_env.fog_depth_begin=17.
+	scene_env.fog_depth_end=162.
+	scene_env.fog_depth_curve=1.32
+	scene_env.fog_height=1.7
+	scene_env.fog_height_density=.008
+	scene_env.fog_sky_affect=0.
+	scene_env.fog_light_color=Color("949f9d")
 	sky_mat=Photo.sky_material(SKY,photos)
 	var sky:=Sky.new()
 	sky.process_mode=Sky.PROCESS_MODE_REALTIME
@@ -88,9 +97,9 @@ func _light() -> void:
 	sun=DirectionalLight3D.new()
 	sun.light_color=Color("eee9df")
 	sun.light_energy=.72
-	sun.shadow_blur=2.3
+	sun.shadow_blur=2.6
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=54
+	sun.directional_shadow_max_distance=63
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-48,-37,0)
 
@@ -161,21 +170,6 @@ func _grass() -> void:
 	clearings.append_array([Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)])
 	geometry_grass.generate(elevation,road_center,clearings,STATION)
 	grass_mat=geometry_grass.material
-
-func _verge() -> void:
-	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.,1.]:
-		for z in range(-95,3):
-			var p:=Vector2(road_center(float(z))+2.68*side,z)
-			var q:=Vector2(road_center(float(z+1))+2.68*side,z+1)
-			for k in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
-				var w:=p.lerp(q,k.y)+Vector2(side*.12*k.x,0)
-				var col:=Color("777264") if k.x<.5 else Color("4c4a3d")
-				st.set_color(col)
-				st.set_normal(Vector3.UP)
-				st.add_vertex(Vector3(w.x,elevation(w)+.047,w.y))
-	var m:=StandardMaterial3D.new();m.vertex_color_use_as_albedo=true;m.roughness=.97;m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	_geom(st,m,false)
 
 func _box(at: Vector3,s: Vector3,c: Color,hit: bool=false,lit: bool=false) -> MeshInstance3D:
 	var mesh:=MeshInstance3D.new()
@@ -270,10 +264,19 @@ func _station() -> void:
 	var p:=STATION
 	items.append({"kind":"field_exit","i":0,"at":p+Vector2(0,3.35)})
 	var y:=elevation(p)
-	_box(Vector3(p.x,y+1.48,p.y),Vector3(8.3,2.95,5.71),Color("665c4a"),true)
-	_box(Vector3(p.x,y+3.09,p.y),Vector3(8.75,.23,6.15),Color("474740"))
-	_box(Vector3(p.x,y+1.33,p.y+2.93),Vector3(2.22,2.58,.11),Color("a39b7d"))
-	_box(Vector3(p.x,y+1.29,p.y+3.01),Vector3(2.01,2.44,.10),Color("344140"))
+	var wall:=_box(Vector3(p.x,y+1.48,p.y),Vector3(8.3,2.95,5.71),Color("695f4d"),true)
+	wall.material_override=_photo_material("siding",Color("cfc4ab"))
+	_box(Vector3(p.x,y+.164,p.y),Vector3(8.39,.31,5.78),Color("68665d")).material_override=Facade.material("68665d",1)
+	_box(Vector3(p.x,y+3.09,p.y),Vector3(8.75,.23,6.15),Color("474740")).material_override=_photo_material("roof",Color("7b807a"))
+	_box(Vector3(p.x,y+3.013,p.y+3.092),Vector3(8.79,.119,.095),Color("625f54")).material_override=Facade.material("625f54",4)
+	_box(Vector3(p.x,y+1.33,p.y+2.93),Vector3(2.22,2.58,.11),Color("a39b7d")).material_override=Facade.material("a39b7d",0)
+	_box(Vector3(p.x,y+1.29,p.y+3.01),Vector3(2.01,2.44,.10),Color("344140")).material_override=Facade.material("454b47",4)
+	_box(Vector3(p.x,y+1.36,p.y+3.067),Vector3(.031,2.34,.025),Color("292d29"))
+	_box(Vector3(p.x,y+.074,p.y+3.124),Vector3(2.34,.15,.403),Color("8c887a")).material_override=Facade.material("8c887a",1)
+	for side in [-1.,1.]:
+		_box(Vector3(p.x+side*.13,y+1.31,p.y+3.104),Vector3(.053,.25,.066),Color("ada18b")).material_override=Facade.material("ada18b",4)
+		_box(Vector3(p.x+side*.52,y+.47,p.y+3.078),Vector3(.85,.14,.027),Color("555b50")).material_override=Facade.material("555b50",4)
+		_box(Vector3(p.x+side*4.16,y+1.50,p.y+2.90),Vector3(.093,2.71,.084),Color("625f54")).material_override=Facade.material("625f54",4)
 	_sign(Vector3(p.x,y+2.79,p.y+3.05),"BROADCAST STATION 94",2.44,.005)
 	_window(Vector3(p.x-2.55,y+1.76,p.y+2.96),Color("b1a07e"))
 	_window(Vector3(p.x+2.55,y+1.76,p.y+2.96),Color("b1a07e"))
@@ -289,12 +292,50 @@ func _strut(a: Vector3,b: Vector3,width: float,color: Color) -> void:
 
 func _roadside() -> void:
 	_turn_sign(-8.1)
+	_road_gravel()
 	for z in [-18.,-27.,-37.,-48.,-59.,-71.,-82.]:
 		for side in [-1.,1.]:
 			var p:=Vector2(road_center(z)+side*3.46,z)
 			var h:=elevation(p)
 			_box(Vector3(p.x,h+.31,p.y),Vector3(.115,.62,.115),Color("b6aa93"))
 			_box(Vector3(p.x,h+.51,p.y+.062),Vector3(.092,.105,.021),Color("796c52"))
+
+func _road_gravel() -> void:
+	var src:=RandomNumberGenerator.new()
+	src.seed=599429
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tips:=[Vector3(-1.,0.,-.37),Vector3(-.35,-.06,-.81),Vector3(.75,.07,-.66),Vector3(1.,0.,.29),Vector3(.28,.06,.82),Vector3(-.72,0.,.69)]
+	for i in 410:
+		var z:=src.randf_range(-91.,.8)
+		var side:float=-1. if i%2==0 else 1.
+		var d:=src.randf_range(2.72,3.45) if i%4!=0 else src.randf_range(3.45,4.82)
+		var p:=Vector2(road_center(z)+side*d,z)
+		if p.distance_to(STATION)<5. or (sin(z*.49+side*3.2)<-.62 and i%5!=0): continue
+		var y:=elevation(p)+.014
+		var origin:=Vector3(p.x,y,p.y)
+		var size:=src.randf_range(.016,.073)*(1.47 if i%13==0 else 1.)
+		var angle:=src.randf()*TAU
+		var corners:PackedVector3Array=[]
+		for tip:Vector3 in tips:
+			corners.append(origin+tip.rotated(Vector3.UP,angle)*size*src.randf_range(.70,1.24))
+		var apex:=origin+Vector3(size*.13,size*src.randf_range(.36,.78),size*.23)
+		var shade:=Color("5a564c").lerp(Color("928773"),src.randf()*.81)
+		for k in 6:
+			var a:=corners[k]
+			var b:=corners[(k+1)%6]
+			var normal:Vector3=(a-apex).cross(b-apex).normalized()
+			if normal.y<0.:
+				var swap:=a;a=b;b=swap
+				normal=-normal
+			st.set_color(shade.darkened(src.randf_range(.04,.18)))
+			st.set_normal(normal)
+			for v in [apex,b,a]: st.add_vertex(v)
+	var mat:=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.roughness=.95
+	var gravel:=_geom(st,mat,false)
+	gravel.name="ShoulderGravel94"
 
 func _turn_sign(z: float) -> void:
 	var at:=Vector2(road_center(z)+4.26,z)
@@ -363,9 +404,10 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	geometry_grass.update_for(p,dusk,clock)
 	sun.light_energy=lerpf(.72,.43,dusk)
 	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
-	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)
-	scene_env.ambient_light_energy=lerpf(.67,.46,dusk)
-	scene_env.fog_light_color=Color("b7b09a").lerp(Color("8f806e"),dusk)
+	scene_env.ambient_light_color=Color("d1dae0").lerp(Color("a6b6ca"),dusk)
+	scene_env.ambient_light_energy=lerpf(.59,.43,dusk)
+	scene_env.fog_light_color=Color("929d9c").lerp(Color("73777e"),dusk)
+	scene_env.fog_density=lerpf(.74,.88,dusk)
 	if is_instance_valid(bedroom): bedroom.animate(dt,dusk)
 	if is_instance_valid(distant_castle): distant_castle.update_dusk(dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
