@@ -12,6 +12,7 @@ func _run()->void:
 	await scene_changed
 	var g:=current_scene as Node3D
 	g.set_physics_process(false)
+	g.set_process(false)
 	check(g.mode==g.Mode.MENU and g.menu.visible,"starts on the cinematic horror title screen")
 	check(g.depot.signs>=15 and g.depot.find_children("*","Label3D",true,false).is_empty(),"signage uses opaque printed mesh faces, not floating Label3D text")
 	var enter: Button = g.menu.find_children("*","Button",true,false)[0]
@@ -39,7 +40,23 @@ func _run()->void:
 	for c in g.Depot.TAPES+[g.Depot.RADIO,g.Depot.EXIT]+g.Depot.HIDES:
 		check(not g.depot.route(g.Depot.SPAWN,c).is_empty(),"terminal tile is reachable: "+str(c))
 	enter.pressed.emit()
-	check(g.mode==g.Mode.PLAY and not g.menu.visible,"main menu button starts the playable terminal")
+	check(g.mode==g.Mode.INTRO and g.opening_ui.visible and not g.hud.visible,"main menu starts the cinematic before enabling player controls")
+	g._physics_process(.6)
+	check(g.attempt_time==0.0 and g.active_since==0.0,"cinematic cannot run down gameplay time or start the Watchman")
+	g._sample_opening(1.8)
+	var first_view: Vector3=g.camera.position
+	g._sample_opening(2.78)
+	check(g.opening.shot==0 and first_view.distance_to(g.camera.position)>.1 and g.camera.fov<48,"first shot pushes in toward the physical register")
+	g._sample_opening(4.77)
+	check(g.opening.figure.visible and g.opening.fog.visible and g.opening.shot==1,"black mist crosses the visible silhouette")
+	g._sample_opening(6.12)
+	check(not g.opening.figure.visible and g.opening.fog.visible,"silhouette disappears during the mist pass")
+	g._sample_opening(7.2)
+	check(g.opening.shot==2 and g.opening.ledger.erased<.20,"register close-up shows the intact name before it fades")
+	g._sample_opening(9.54)
+	check(g.opening.ledger.erased>=.999,"the name vanishes from the register")
+	g._process(11.9)
+	check(g.mode==g.Mode.PLAY and not g.opening.visible and g.camera.fov==71 and g.player_pos==g.depot.pos(g.Depot.SPAWN),"natural completion hands the camera back to gameplay")
 	await process_frame
 	var controls_view: Rect2=g.get_viewport().get_visible_rect()
 	var center: Vector2=g.joystick.center_in_view()
@@ -153,6 +170,17 @@ func _run()->void:
 	g._interact()
 	check(g.mode==g.Mode.WIN and g.outcome=="outbound","original ending stays playable without optional evidence")
 	g._start()
+	await process_frame
+	check(g.mode==g.Mode.INTRO and g.opening.ledger.erased==0.0,"replay restarts the cinematic with the name intact")
+	var skip_rect: Rect2=g.opening_skip.get_global_rect()
+	var skip_click:=InputEventMouseButton.new()
+	skip_click.button_index=MOUSE_BUTTON_LEFT
+	skip_click.position=skip_rect.get_center()
+	skip_click.pressed=true
+	root.push_input(skip_click,true)
+	skip_click.pressed=false
+	root.push_input(skip_click,true)
+	check(g.mode==g.Mode.PLAY and not g.opening_ui.visible,"pressing the skip control enters gameplay immediately")
 	check(not g.broadcast and g.code_entry.is_empty() and not g.tapes.has(true),"replay resets progress")
 	check(g.get_script().TITLE_FACE!=g.get_script().TEXT_FACE and g.log_line.get_theme_font("font")==g.TEXT_FACE,"headline and subtitle font families are active")
 	for i in g.Depot.EVIDENCE.size():
@@ -191,5 +219,10 @@ func _run()->void:
 	g._interact()
 	check(g.mode==g.Mode.WIN and g.outcome=="home","beacon route unlocks the alternate epilogue")
 	g._start()
+	var skip_key:=InputEventKey.new()
+	skip_key.physical_keycode=KEY_ESCAPE
+	skip_key.pressed=true
+	root.push_input(skip_key,true)
+	check(g.mode==g.Mode.PLAY,"keyboard can skip the intro without opening pause")
 	check(g.evidence.count(true)==0 and not g.beacon_on and not g.archive_synced and g.outcome.is_empty(),"new run resets the case and both endings")
 	quit(1 if fails else 0)

@@ -1,0 +1,235 @@
+extends Node3D
+
+const Page = preload("res://ferry/intro_page.gd")
+const DURATION := 11.8
+const BOOK := Vector3(-.78,.950,.22)
+var ledger: Page
+var paper_view: SubViewport
+var figure: Node3D
+var figure_anim: AnimationPlayer
+var fog: MeshInstance3D
+var fog_mat: ShaderMaterial
+var actor_mark := Vector3(1.57,0,-1.98)
+var mat := {}
+var elapsed := 0.0
+var shot := 0
+
+func build(depot: Node3D) -> void:
+	position=Vector3(176,0,0)
+	mat=depot.materials.duplicate()
+	for row in [["cover","#9d9888",.71,.12],["paper_low","#e0d4af",.85,0.0],["spine","#534b3c",.65,0.0],["desk","#2d2723",.45,.10],
+			["coat","#182624",.79,.0],["coat_edge","#35413d",.64,.05],["leather","#171c1a",.83,.0],["skin","#49423a",.76,0.0]]:
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=Color(row[1])
+		m.roughness=row[2]
+		m.metallic=row[3]
+		mat[row[0]]=m
+	_block(Vector3(0,-.115,0),Vector3(10.5,.23,11.5),"floor")
+	_block(Vector3(0,1.64,-4.30),Vector3(10.4,3.28,.29),"wall")
+	for x in [-4.89,4.89]:
+		_block(Vector3(x,1.64,0),Vector3(.24,3.28,8.50),"wall")
+		_block(Vector3(x*.977,.18,0),Vector3(.09,.36,8.50),"trim")
+	_block(Vector3(0,3.23,0),Vector3(10.4,.18,9.60),"ceiling")
+	_block(Vector3(0,.82,-4.10),Vector3(10.1,1.32,.14),"dado")
+	_block(Vector3(0,1.50,-4.04),Vector3(10.1,.045,.16),"pipe")
+	var shutter:=Vector3(1.59,1.10,-4.02)
+	_block(shutter,Vector3(2.72,2.18,.18),"trim")
+	for i in 16:
+		_block(shutter+Vector3(0,-1.0+i*.126,.115),Vector3(2.54,.103,.050),"pipe")
+	_block(shutter+Vector3(0,1.21,.11),Vector3(2.87,.17,.28),"pipe")
+	for side in [-1,1]:
+		_block(shutter+Vector3(side*1.39,.06,.20),Vector3(.14,2.25,.15),"pipe")
+	_block(Vector3(-.76,.86,.21),Vector3(1.97,.146,1.05),"desk")
+	_block(Vector3(-.76,.766,.65),Vector3(1.89,.066,.088),"pipe")
+	for x in [-1.63,.10]:
+		for z in [-.17,.61]:
+			_block(Vector3(x,.421,z),Vector3(.084,.84,.089),"trim")
+	for x in [-1.30,-1.12,-.94]:
+		_block(Vector3(x,.938,-.122),Vector3(.114,.008,.036),"paper_dark")
+	_block(BOOK+Vector3(0,-.013,0),Vector3(1.19,.031,.737),"cover")
+	_block(BOOK+Vector3(-.288,.004,0),Vector3(.560,.027,.699),"paper_low")
+	_block(BOOK+Vector3(.288,.004,0),Vector3(.560,.027,.699),"paper_low")
+	for y in [.944,.951,.957]:
+		_block(Vector3(BOOK.x,y,BOOK.z+.351),Vector3(1.133,.003,.002),"spine")
+	_create_ledger()
+	# A compact brass lamp physically lights the desk and open pages.
+	var base:=CylinderMesh.new()
+	base.top_radius=.086
+	base.bottom_radius=.111
+	base.height=.042
+	_mesh(base,Vector3(-1.59,.945,-.04),"brass")
+	_block(Vector3(-1.595,1.179,-.110),Vector3(.023,.465,.025),"brass")
+	_block(Vector3(-1.451,1.426,-.110),Vector3(.31,.023,.027),"brass")
+	var shade:=CylinderMesh.new()
+	shade.top_radius=.068
+	shade.bottom_radius=.165
+	shade.height=.151
+	_mesh(shade,Vector3(-1.31,1.385,-.110),"brass")
+	_block(Vector3(-1.31,1.307,-.110),Vector3(.161,.012,.132),"amber")
+	_light(Vector3(-1.22,1.25,-.04),Color("#ffd6a6"),1.04,3.1)
+	_light(Vector3(-.52,1.83,1.22),Color("#c5e2d9"),.66,3.8)
+	_light(Vector3(1.47,2.42,-2.51),Color("#9cafaf"),.98,5.4)
+	_light(Vector3(2.85,1.25,-.49),Color("#bbb09d"),.46,4.3)
+	_block(Vector3(1.47,2.42,-3.12),Vector3(.45,.081,.16),"cool")
+	_create_figure(depot)
+	_create_fog()
+	hide()
+	paper_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _create_ledger() -> void:
+	paper_view=SubViewport.new()
+	paper_view.size=Vector2i(1280,768)
+	paper_view.disable_3d=true
+	paper_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	add_child(paper_view)
+	ledger=Page.new()
+	ledger.size=Vector2(paper_view.size)
+	paper_view.add_child(ledger)
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(1.133,.680)
+	var page:=MeshInstance3D.new()
+	page.mesh=quad
+	page.position=BOOK+Vector3.UP*.019
+	page.rotation.x=-PI*.5
+	var surface:=StandardMaterial3D.new()
+	surface.albedo_texture=paper_view.get_texture()
+	surface.roughness=.86
+	surface.emission_enabled=true
+	surface.emission=Color(.41,.36,.26)
+	surface.emission_energy_multiplier=.18
+	page.material_override=surface
+	add_child(page)
+
+func _create_figure(depot: Node3D) -> void:
+	figure=Node3D.new()
+	figure.position=actor_mark
+	add_child(figure)
+	if depot.assets.has("walker"):
+		var model:Node3D=depot.assets["walker"].instantiate()
+		var b:AABB=depot._bounds(model,Transform3D.IDENTITY)
+		if b.has_volume():
+			figure.add_child(model)
+			var fit:=1.77/b.size.y
+			var mid:=b.get_center()
+			model.scale*=fit
+			model.position=-Vector3(mid.x,b.position.y,mid.z)*fit
+			for part in model.find_children("*","MeshInstance3D",true,false):
+				part.material_override=mat["coat"]
+			for animation in model.find_children("*","AnimationPlayer",true,false):
+				if animation.has_animation("Walk"):
+					figure_anim=animation
+					break
+			return
+		model.free()
+	var torso:=CylinderMesh.new()
+	torso.top_radius=.241
+	torso.bottom_radius=.176
+	torso.height=.582
+	torso.radial_segments=16
+	var body:=_mesh(torso,Vector3(0,1.145,0),"coat",figure)
+	body.scale.z=.69
+	_capsule(Vector3(0,.889,0),.199,.43,"coat",figure).scale.z=.72
+	_capsule(Vector3(0,1.479,0),.083,.211,"coat_edge",figure)
+	_capsule(Vector3(0,1.608,.028),.129,.279,"skin",figure).scale=Vector3(.92,1,.93)
+	_capsule(Vector3(0,1.696,-.009),.138,.226,"coat",figure)
+	_block(Vector3(0,1.662,.080),Vector3(.238,.024,.156),"coat_edge",figure)
+	for x: float in [-1.0,1.0]:
+		_capsule(Vector3(x*.107,.482,0),.083,.790,"coat",figure).rotation.z=x*.047
+		_block(Vector3(x*.111,.081,.061),Vector3(.146,.159,.256),"leather",figure)
+		_capsule(Vector3(x*.242,1.128,.008),.077,.552,"coat",figure).rotation.z=x*.14
+		_capsule(Vector3(x*.273,.852,.037),.052,.142,"skin",figure)
+		_block(Vector3(x*.109,1.263,.129),Vector3(.077,.044,.016),"coat_edge",figure)
+	_block(Vector3(0,1.109,.137),Vector3(.017,.478,.020),"coat_edge",figure)
+
+func _create_fog() -> void:
+	fog=MeshInstance3D.new()
+	var sheet:=QuadMesh.new()
+	sheet.size=Vector2(4.40,2.80)
+	fog.mesh=sheet
+	fog.position=actor_mark+Vector3(0,1.04,.48)
+	fog_mat=ShaderMaterial.new()
+	fog_mat.shader=preload("res://ferry/intro_mist.gdshader")
+	fog.material_override=fog_mat
+	add_child(fog)
+	fog.hide()
+
+func start(camera: Camera3D) -> void:
+	show()
+	paper_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	ledger.set_erase(0.0)
+	if figure_anim:
+		figure_anim.play("Walk",0.0,.51)
+		figure_anim.advance(.45)
+		figure_anim.pause()
+	sample(0,camera)
+
+func sample(at: float,camera:Camera3D) -> void:
+	elapsed=at
+	fog.hide()
+	figure.visible=at<5.84
+	figure.position=actor_mark+Vector3(-.20+smoothstep(3.32,4.73,at)*.20,0,0)
+	figure.rotation.y=.16-smoothstep(3.32,4.73,at)*.28
+	if figure_anim and at>=3.32 and at<5.84:
+		figure_anim.seek(.45+clampf(at-3.32,0.0,1.4)*.54,true)
+	var erase:=floorf(smoothstep(6.87,9.37,at)*55.0)/55.0
+	if not is_equal_approx(ledger.erased,erase):
+		ledger.set_erase(erase)
+		paper_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	if at<3.32:
+		shot=0
+		var k:=smoothstep(.0,3.32,at)
+		_aim(camera,Vector3(.13,1.99,2.58).lerp(Vector3(-.64,1.67,1.19),k),Vector3(-.26,1.08,.15).lerp(BOOK+Vector3.UP*.03,k),49.0-k*7.0)
+	elif at<6.42:
+		shot=1
+		var k:=smoothstep(3.32,6.42,at)
+		_aim(camera,Vector3(2.08,1.39,1.62).lerp(Vector3(1.81,1.47,.91),k),actor_mark+Vector3(0,.94,0),43.0)
+		if at>=4.00:
+			fog.show()
+			fog_mat.set_shader_parameter("phase",clampf((at-4.00)/2.32,0.0,1.0))
+			fog_mat.set_shader_parameter("strength",1.23)
+	else:
+		shot=2
+		var k:=smoothstep(6.42,10.0,at)
+		var pos_:Vector3=Vector3(-.78,2.08,.62).lerp(Vector3(-.46,1.67,.55),k)
+		var focus:=BOOK+Vector3(.12+(.24*k),.032,.073+k*.062)
+		_aim(camera,pos_,focus,37.5-k*3.8)
+
+func stop() -> void:
+	hide()
+	if figure_anim: figure_anim.stop()
+	paper_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _aim(camera:Camera3D,at:Vector3,focus:Vector3,fov:float) -> void:
+	camera.global_position=to_global(at)
+	camera.look_at(to_global(focus))
+	camera.fov=fov
+
+func _block(at: Vector3,size: Vector3,key: String,parent: Node3D=null) -> MeshInstance3D:
+	var box:=BoxMesh.new()
+	box.size=size
+	return _mesh(box,at,key,parent)
+
+func _capsule(at:Vector3,r:float,h:float,key:String,parent:Node3D) -> MeshInstance3D:
+	var cap:=CapsuleMesh.new()
+	cap.radius=r
+	cap.height=h
+	cap.radial_segments=12
+	cap.rings=5
+	return _mesh(cap,at,key,parent)
+
+func _mesh(resource:Mesh,at: Vector3,key: String,parent:Node3D=null) -> MeshInstance3D:
+	var n:=MeshInstance3D.new()
+	n.mesh=resource
+	n.position=at
+	n.material_override=mat[key]
+	(self if parent==null else parent).add_child(n)
+	return n
+
+func _light(at:Vector3,tint:Color,energy:float,radius:float) -> void:
+	var lamp:=OmniLight3D.new()
+	lamp.position=at
+	lamp.light_color=tint
+	lamp.light_energy=energy
+	lamp.omni_range=radius
+	lamp.omni_attenuation=1.2
+	add_child(lamp)

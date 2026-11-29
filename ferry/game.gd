@@ -2,6 +2,7 @@ extends Node3D
 
 const Depot = preload("res://ferry/depot.gd")
 const CaseFile = preload("res://ferry/case_file.gd")
+const OpeningStage = preload("res://ferry/intro_stage.gd")
 const TITLE_FACE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const TEXT_FACE = preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const TouchSurface = preload("res://ferry/touch_surface.gd")
@@ -12,7 +13,7 @@ const TAPE_NOTES := [
 	"LOG B / 1. The departure board kept showing yesterday. The same woman came back to ask whether we had counted everyone.",
 	"LOG C / 7. Set the radio to the recall channel. Read A, B, C in order; Pier 04 should answer.",
 ]
-enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE }
+enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN, CASEFILE, INTRO }
 var depot: Node3D
 var camera: Camera3D
 var torch: SpotLight3D
@@ -75,6 +76,13 @@ var sound_off := false
 var text_timer := 0.0
 var footbeat := 0.0
 var attempt_time := 0.0
+var opening: OpeningStage
+var opening_ui: Control
+var opening_fade: ColorRect
+var opening_caption: Label
+var opening_meter: ProgressBar
+var opening_skip: Button
+var opening_elapsed := 0.0
 
 func _ready() -> void:
 	touch_mode = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
@@ -106,6 +114,14 @@ func _capture() -> void:
 	await get_tree().create_timer(.6).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-title.png")
+	set_process(false)
+	_start()
+	for frame in [[2.78,"book"],[4.77,"mist"],[7.21,"name"],[9.54,"erased"]]:
+		_sample_opening(float(frame[0]))
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/ferry-intro-%s.png" % frame[1])
+	_finish_opening()
 	_mode(Mode.PLAY)
 	player_pos=depot.pos(Depot.SPAWN)
 	_camera(1.0)
@@ -202,7 +218,8 @@ func _reset_round() -> void:
 func _mode(value: Mode) -> void:
 	mode=value
 	_clear_touches()
-	overlay.visible=mode!=Mode.PLAY
+	overlay.visible=mode!=Mode.PLAY and mode!=Mode.INTRO
+	opening_ui.visible=mode==Mode.INTRO
 	menu.visible=mode==Mode.MENU
 	grade.visible=mode==Mode.MENU
 	overlay.color=Color(0,0,0,0) if mode==Mode.MENU else Color(.026,.048,.055,.89)
@@ -216,6 +233,7 @@ func _mode(value: Mode) -> void:
 	if mode==Mode.PLAY:
 		if depot.ghost_player: depot.ghost_player.active=depot.ghost.visible
 		return
+	if mode==Mode.INTRO: return
 	if depot.ghost_player: depot.ghost_player.active=false
 	for child in modal.get_children():
 		modal.remove_child(child)
@@ -302,6 +320,60 @@ func _draw_case() -> void:
 
 func _start() -> void:
 	_reset_round()
+	if not opening:
+		opening=OpeningStage.new()
+		add_child(opening)
+		opening.build(depot)
+	opening_elapsed=0
+	_mode(Mode.INTRO)
+	torch.hide()
+	opening.start(camera)
+	_sample_opening(0)
+
+func _process(dt: float) -> void:
+	if mode!=Mode.INTRO: return
+	var previous:=opening_elapsed
+	opening_elapsed=minf(OpeningStage.DURATION,opening_elapsed+dt)
+	if previous<3.32 and opening_elapsed>=3.32: _cue(.48,-17)
+	if previous<4.21 and opening_elapsed>=4.21: _cue(.34,-10)
+	if previous<6.42 and opening_elapsed>=6.42: _cue(.83,-20)
+	if previous<8.22 and opening_elapsed>=8.22: _cue(1.21,-26)
+	if opening_elapsed>=OpeningStage.DURATION:
+		_finish_opening()
+	else:
+		_sample_opening(opening_elapsed)
+
+func _sample_opening(at: float) -> void:
+	if at<10.73:
+		opening.sample(at,camera)
+	else:
+		camera.fov=71
+		_camera(1.0)
+		torch.hide()
+	var darkness:=1.0-smoothstep(0.0,.70,at)
+	if at>=3.10 and at<3.68:
+		darkness=maxf(darkness,1.0-absf(at-3.32)/(.22 if at<3.32 else .36))
+	if at>=6.19 and at<6.74:
+		darkness=maxf(darkness,1.0-absf(at-6.42)/(.23 if at<6.42 else .32))
+	darkness=maxf(darkness,smoothstep(9.96,10.66,at)*(1.0-smoothstep(10.76,11.80,at)))
+	opening_fade.color=Color(.009,.014,.017,clampf(darkness,0.0,1.0))
+	opening_meter.value=at
+	if at<3.32:
+		opening_caption.text="PROLOGUE  /  PIER 04"
+	elif at<6.42:
+		opening_caption.text="ONE MINUTE BEFORE DEPARTURE"
+	elif at<9.52:
+		opening_caption.text="ITEM 42  /  PASSENGER REGISTER"
+	elif at<10.71:
+		opening_caption.text="THERE WAS ONE MORE NAME."
+	else:
+		opening_caption.text=""
+
+func _finish_opening() -> void:
+	if mode!=Mode.INTRO: return
+	opening.stop()
+	camera.fov=71
+	_camera(1.0)
 	_note("03:17 / The tannoy calls yesterday's departure. Find the three night-shift recordings.",8)
 	_mode(Mode.PLAY)
 
@@ -312,6 +384,11 @@ func _toggle_audio() -> void:
 	_mode(Mode.PAUSE)
 
 func _input(event: InputEvent) -> void:
+	if mode==Mode.INTRO:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_SPACE]:
+			_finish_opening()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode==KEY_ESCAPE:
 			if mode==Mode.PLAY:_mode(Mode.PAUSE)
@@ -758,6 +835,46 @@ func _build_ui() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_build_title()
+	_build_opening_ui()
+
+func _build_opening_ui() -> void:
+	opening_ui=Control.new()
+	screen.add_child(opening_ui)
+	opening_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	opening_ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	opening_fade=ColorRect.new()
+	opening_ui.add_child(opening_fade)
+	opening_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	opening_fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for down in [false,true]:
+		var bar:=ColorRect.new()
+		bar.color=Color("#080f12")
+		bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		opening_ui.add_child(bar)
+		bar.anchor_top=1.0 if down else 0.0
+		bar.anchor_bottom=bar.anchor_top
+		bar.anchor_right=1.0
+		bar.offset_top=-68.0 if down else 0.0
+		bar.offset_bottom=0.0 if down else 42.0
+	opening_caption=_line(opening_ui,"",19,Color("#d3c6a9"))
+	opening_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	opening_caption.size=Vector2(438,28)
+	_pin(opening_caption,Control.PRESET_BOTTOM_LEFT,Vector2(42,-16))
+	opening_meter=ProgressBar.new()
+	opening_meter.show_percentage=false
+	opening_meter.max_value=OpeningStage.DURATION
+	opening_meter.step=0
+	opening_meter.size=Vector2(148,3)
+	opening_meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	opening_meter.add_theme_stylebox_override("background",_style(Color("#273633"),Color("#273633")))
+	opening_meter.add_theme_stylebox_override("fill",_style(Color("#bc9365"),Color("#bc9365")))
+	opening_ui.add_child(opening_meter)
+	_pin(opening_meter,Control.PRESET_TOP_LEFT,Vector2(42,20))
+	_button(opening_ui,"SKIP INTRO",_finish_opening,Vector2(154,44))
+	opening_skip=opening_ui.get_child(opening_ui.get_child_count()-1)
+	opening_skip.size=Vector2(154,44)
+	_pin(opening_skip,Control.PRESET_BOTTOM_RIGHT,Vector2(-43,-12))
+	opening_ui.hide()
 
 func _build_title() -> void:
 	var identity := _line(menu,"P O R T   A U T H O R I T Y     /     0 4",15,Color("#aec3ba"))
