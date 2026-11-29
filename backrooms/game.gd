@@ -95,6 +95,9 @@ var dim: ColorRect
 var controls: Control
 var use_button: Button
 var light_button: Button
+var room_stamp: Label
+var in_bedroom:=false
+var room_time:=0.
 var run_button: Button
 var skip: Label
 var joy_center: Control
@@ -172,6 +175,7 @@ func _build(level: int, reset: bool) -> void:
 	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
 	stride=0.0;pace=0.0
 	sprint_touch=zone==1
+	in_bedroom=false;room_time=0.
 	stamina=1.0
 	if reset:
 		collected=[false,false,false]
@@ -237,6 +241,7 @@ func _mode(m: int) -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
 	controls.visible=playable and display_touch
+	room_stamp.visible=playable and in_bedroom
 	objective_plate.visible=playable
 	progress.visible=playable and zone==1
 	progress_label.visible=playable and zone==1
@@ -389,6 +394,9 @@ func _interface() -> void:
 	objective_plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	objective_plate.add_theme_stylebox_override("panel",_panel(Color(.055,.075,.047,.91),Color("9c8150")))
 	hud.add_child(objective_plate)
+	room_stamp=_label_at(hud,Vector2(0,1),Rect2(34,-278,330,66),24,Color("e3e8db"))
+	room_stamp.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	room_stamp.visible=false
 	chapter=_label_at(objective_plate,Vector2.ZERO,Rect2(14,8,330,35),20,GOLD)
 	chapter.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	objective=_label_at(objective_plate,Vector2.ZERO,Rect2(14,47,330,43),25,PAPER)
@@ -543,7 +551,17 @@ func _process(dt: float) -> void:
 			note_timer=maxf(0,note_timer-dt)
 			if note_timer<=0: subtitle.text=""
 			stage_card=maxf(0,stage_card-dt)
-			if zone==FIELD_ZONE: world.field._atmosphere(dt,position2,collected.count(true),age)
+			if zone==FIELD_ZONE:
+				world.field._atmosphere(dt,position2,collected.count(true),age)
+				var now:=world.field.inside_house(position2)
+				if now!=in_bedroom:
+					in_bedroom=now
+					if now: room_time=0.
+					sound.indoor_mix(now)
+				room_stamp.visible=now
+				if now:
+					room_time+=dt
+					room_stamp.text="REC   23:47:%02d\nMAR. 07 1991"%posmod(int(room_time),60)
 	var speaking:=not subtitle.text.is_empty()
 	subtitle_box.bg_color=Color(.035,.046,.030,.86 if speaking else 0.)
 	subtitle_box.border_color=Color(.63,.55,.35,.43 if speaking else 0.)
@@ -682,6 +700,7 @@ func _near() -> Dictionary:
 	for item in world.items:
 		var delta: Vector2=item.at-position2
 		var size:=delta.length()
+		if item.kind=="field_house" and world.field.bedroom.opened: continue
 		if size<best and (size<.66 or facing.dot(delta.normalized())>.2):
 			var approach: Vector2=item.at-delta.normalized()*minf(.55,size)
 			if world.clear_line(position2,approach):
@@ -692,7 +711,14 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
-	if item.kind=="field_task":
+	if item.kind=="field_house":
+		world.field.bedroom.open_door()
+		sound.cue(12)
+		_note("HOUSE 01  /  The latch gives way.",3.7)
+	elif item.kind=="field_bedside":
+		sound.cue(4)
+		_note("NORA'S TAPE  /  If the windows look like home, check the date first.",5.7)
+	elif item.kind=="field_task":
 		var n: int=item.i
 		if not collected[n]:
 			collected[n]=true
@@ -766,6 +792,8 @@ func _refresh() -> void:
 	if not item.is_empty():
 		if item.kind=="exit": prompt="OPEN EXIT" if zone==0 else "CALL LIFT"
 		elif item.kind=="field_exit": prompt="OPEN STATION 94"
+		elif item.kind=="field_house": prompt="OPEN HOUSE 01"
+		elif item.kind=="field_bedside": prompt="PLAY BEDSIDE TAPE"
 		elif item.kind=="field_task" and not collected[item.i]: prompt="TUNE RELAY %02d"%(item.i+1)
 		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)

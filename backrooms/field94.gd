@@ -1,5 +1,6 @@
 extends Node3D
 
+const House = preload("res://backrooms/house94.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const Grass = preload("res://backrooms/grass_geometry94.gd")
@@ -16,6 +17,7 @@ var sky_mat: ShaderMaterial
 var scene_env: Environment
 var sun: DirectionalLight3D
 var shadow_actor: Node3D
+var bedroom: House
 var dusk:=0.0
 var photos:=false
 var meadow_material: ShaderMaterial
@@ -183,9 +185,18 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 	var frame:=Color("e9e0c3")
 	var roof:=Color(["795244","617169","8e584c"][i])
 	_box(Vector3(p.x,base+.17,p.y),Vector3(6.50,.44,5.42),Color("807967"))
-	var walls:=_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true)
-	if photos: walls.material_override=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
-	for row in (0 if photos else 15):
+	var is_bedroom:=active and i==0
+	if is_bedroom:
+		bedroom=House.new()
+		bedroom.position=Vector3(p.x,base,p.y)
+		add_child(bedroom)
+		bedroom.make(_photo_material("siding",Color("9d8058")),_photo_material("siding",Color("f3d790")))
+		items.append({"kind":"field_house","i":0,"at":p+House.ENTRY})
+		items.append({"kind":"field_bedside","i":0,"at":p+House.TAPE})
+	else:
+		var walls:=_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true)
+		if photos: walls.material_override=_photo_material("siding",Color(["f3d790","d7cc9f","e4c996"][i]))
+	for row in (0 if photos or is_bedroom else 15):
 		var y:=base+.29+row*.188
 		_box(Vector3(p.x,y,p.y+2.568),Vector3(6.24,.042,.042),siding.darkened(.17))
 		for side in [-1,1]:
@@ -213,9 +224,10 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 		for side in [-1,1]:
 			_box(Vector3(p.x+side*3.21,base+5.19,p.y),Vector3(.095,.095,5.69),Color("716657"))
 			_box(Vector3(p.x+side*3.17,base+1.78,p.y+2.58),Vector3(.058,2.66,.059),Color("807564"))
-	_box(Vector3(p.x,base+1.34,p.y+2.59),Vector3(1.22,2.19,.12),frame)
-	_box(Vector3(p.x,base+1.33,p.y+2.66),Vector3(.99,2.02,.07),Color("55634c"))
-	_box(Vector3(p.x+.35,base+1.30,p.y+2.71),Vector3(.085,.09,.07),Color("bea16a"))
+	if not is_bedroom:
+		_box(Vector3(p.x,base+1.34,p.y+2.59),Vector3(1.22,2.19,.12),frame)
+		_box(Vector3(p.x,base+1.33,p.y+2.66),Vector3(.99,2.02,.07),Color("55634c"))
+		_box(Vector3(p.x+.35,base+1.30,p.y+2.71),Vector3(.085,.09,.07),Color("bea16a"))
 	_box(Vector3(p.x,base+.16,p.y+3.04),Vector3(2.32,.30,.86),Color("ac9573"))
 	_box(Vector3(p.x,base+.06,p.y+3.56),Vector3(2.22,.11,.34),Color("ad9b7d"))
 	_box(Vector3(p.x+2.02,base+6.38,p.y-.48),Vector3(.50,1.18,.52),Color("7e5747"))
@@ -334,6 +346,21 @@ func _landmarks() -> void:
 	var leg2:=_box(Vector3(.14,.43,0),Vector3(.14,.81,.16),Color("3e372b"))
 	for m in [head,torso,arm,arm2,leg,leg2]: m.reparent(shadow_actor)
 
+func inside_house(p: Vector2) -> bool:
+	return is_instance_valid(bedroom) and bedroom.contains(p)
+
+func house_blocked(p: Vector2,r: float) -> bool:
+	return is_instance_valid(bedroom) and bedroom.blocked(p,r)
+
+func eye_ground(p: Vector2) -> float:
+	var y:=elevation(p)
+	if not is_instance_valid(bedroom): return y
+	var q:=bedroom.local(p)
+	if absf(q.x)<2.89 and q.y>=-2.42 and q.y<3.60:
+		var ramp:=1.-smoothstep(2.53,3.57,q.y)
+		return lerpf(y,bedroom.position.y+.25,ramp)
+	return y
+
 func mark(i: int) -> void:
 	bulbs[i].material_override=_material(Color("acd283"),true)
 
@@ -347,6 +374,7 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)
 	scene_env.ambient_light_energy=lerpf(.67,.46,dusk)
 	scene_env.fog_light_color=Color("b7b09a").lerp(Color("8f806e"),dusk)
+	if is_instance_valid(bedroom): bedroom.animate(dt,dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
 	var tempo:=floorf(clock*4.)*.25
 	var q:=Vector2(12.0+sin(tempo*.8)*3.2,-70+cos(tempo*.69)*1.3)

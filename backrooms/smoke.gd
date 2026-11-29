@@ -174,11 +174,44 @@ func run() -> void:
 		check(not game.world.field.grass_mat.shader.code.contains("sampler2D"),"No grass image sampler")
 		var day: Texture2D=game.world.field.sky_mat.get_shader_parameter("day_photo")
 		check(day!=null and day.get_width()==4096,"Photographic 4K sky panorama is packaged at full width")
+	var bedroom:=game.world.field.bedroom
+	var house:=Vector2(bedroom.position.x,bedroom.position.z)
+	check(bedroom.glass_count==3 and bedroom.quilt.mesh.surface_get_array_len(0)>600,"Bedroom has three real openings and draped cloth geometry")
+	check(not game.world.walkable(house+Vector2(0.,2.51)),"Closed door blocks movement")
+	check(not game.world.walkable(house+Vector2(2.96,0.)),"Bedroom has solid walls")
+	check(not game.world.walkable(house+Vector2(0.,-1.34)),"The 3D bed blocks the player")
+	walk(Vector2(0,-17.1),false)
+	walk(house+Vector2(0.,4.9),false)
+	walk(house+Vector2(0.,3.08),false)
+	game.yaw=0.
+	game._refresh()
+	check(game._near().get("kind","")=="field_house","Door can be selected from the front step")
+	press_use()
+	check(bedroom.opened and bedroom.swing<.72,"Door starts its hinge animation")
+	game.world.field._atmosphere(.65,game.position2,0,0.)
+	check(game.world.walkable(house+Vector2(0.,2.51)) and bedroom.door.rotation.y>1.1,"Opened door swings clear of the threshold")
+	walk(house+Vector2(0.,.90),false)
+	game._process(.1)
+	check(game.in_bedroom and game.room_stamp.visible and "1991" in game.room_stamp.text,"VHS timestamp appears only inside")
+	check(is_equal_approx(game.world.ground(game.position2),bedroom.position.y+.25),"Player stands on actual interior floor")
+	walk(house+Vector2(-1.3,.6),false)
+	var tape_goal:=house+Vector2(-1.5,-.22)
+	walk(tape_goal,false)
+	game.yaw=.72
+	game._refresh()
+	check(game._near().get("kind","")=="field_bedside","Bedside tape can be selected inside")
+	press_use()
+	check("NORA'S TAPE" in game.subtitle.text,"Bedside tape gives a new optional line")
+	walk(house+Vector2(0.,.9),false)
+	walk(house+Vector2(0.,4.95),false)
+	game._process(.1)
+	check(not game.in_bedroom and not game.room_stamp.visible,"Walk out and HUD returns to normal")
+	walk(Vector2(0,-17.05),false)
 	var relays: Array[Dictionary]=[]
 	var station: Dictionary={}
 	for item in game.world.items:
 		if item.kind=="field_task": relays.append(item)
-		else: station=item
+		elif item.kind=="field_exit": station=item
 	check(relays.size()==3 and not station.is_empty(),"Three separate relays and an interactive station")
 	field_approach(station)
 	press_use()

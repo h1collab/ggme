@@ -14,7 +14,7 @@ func _ready() -> void:
 	fx=AudioStreamPlayer.new();add_child(fx)
 	foot=AudioStreamPlayer.new();add_child(foot)
 	for i in 7: loops.append(_clip(i,4.0,true))
-	for i in 12: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82][i],false))
+	for i in 13: hits.append(_clip(i,[.23,.20,.78,.30,1.35,.96,1.65,.61,.26,.385,.94,.82,.69][i],false))
 
 func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 	var size:=int(sec*RATE)
@@ -50,6 +50,7 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				9: x=(.49*smooth+.12*white+.80*sin(TAU*(64*t-21*t*t)))*envelope
 				10: x=(.27*smooth+.39*sin(TAU*(44*t+7*t*t))+.15*sin(TAU*133*t))*envelope
 				11: x=(.56*smooth+.095*white+.17*sin(TAU*(161*t-31*t*t)))*envelope
+				12: x=(.54*smooth+.06*white+.27*sin(TAU*(80*t-19*t*t)))*envelope
 		pcm.encode_s16(i*2,int(clampf(x,-1,1)*27700))
 	var out:=AudioStreamWAV.new();out.format=AudioStreamWAV.FORMAT_16_BITS
 	out.mix_rate=RATE;out.data=pcm
@@ -79,3 +80,6 @@ func mute(value: bool) -> void:
 	quiet=value
 	bed.volume_db=-80 if quiet else -14
 	if quiet: fx.stop();foot.stop()
+
+func indoor_mix(indoors: bool) -> void:
+	bed.volume_db=-80 if quiet else (-24 if indoors else -14)

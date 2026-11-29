@@ -444,7 +444,7 @@ func move_lift(f: float, signal_on: bool) -> void:
 	lift_button.material_override=materials[11 if signal_on else 8]
 
 func ground(p: Vector2) -> float:
-	return field.elevation(p) if zone==94 else 0.
+	return field.eye_ground(p) if zone==94 else 0.
 
 func activate(i: int) -> void:
 	if zone==94:
@@ -569,6 +569,7 @@ func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 func walkable(p: Vector2, r: float=.27) -> bool:
 	if zone==94:
 		if p.x < -46. or p.x > 46. or p.y > 10. or p.y < -100.: return false
+		if field.house_blocked(p,r): return false
 		for b in field.blocks:
 			if b.grow(r).has_point(p): return false
 		return true

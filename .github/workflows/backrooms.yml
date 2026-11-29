@@ -71,7 +71,7 @@ jobs:
           unzip -tq "build/$APK_NAME.apk"
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "build/$APK_NAME.apk" | tee /tmp/backrooms-apk.txt
-          grep 'com.h1collab.backrooms.belowzero.blackout' /tmp/backrooms-apk.txt
+          grep 'com.h1collab.backrooms.belowzero.house01' /tmp/backrooms-apk.txt
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - name: Replay both chapters from the APK's exported resources
         shell: bash
@@ -88,6 +88,8 @@ jobs:
               assert "assets/backrooms/archive.gdc" in paths
               assert "assets/backrooms/archive_ui.gdc" in paths
               assert "assets/backrooms/field94.gdc" in paths
+              assert "assets/backrooms/house94.gdc" in paths
+              assert "assets/backrooms/linen94.gdshader" in paths
               assert "assets/backrooms/grass94.gdshader" in paths
               assert "assets/backrooms/grass_geometry94.gdc" in paths
               assert not any("blades.png" in path for path in paths)

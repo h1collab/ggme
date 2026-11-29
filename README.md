@@ -14,7 +14,7 @@ required to play.
 
 ## Play
 
-- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Blackout installs separately from earlier sideloads and does not inherit their device saves.
+- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. House 01 installs separately from earlier sideloads and does not inherit their device saves.
 - Touch: left stick moves, drag the right side to look, tap **USE** on an item,
   and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
 - Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
@@ -51,3 +51,5 @@ The environment uses original 3D terrain, structures and animation with the foll
 Version 1.3.2 removes grass cards entirely. Grass blades have closed tapered 3D cross-sections, folded profiles and physically shaded surfaces. Visible patches use more or fewer mesh segments by distance; no grass atlas is downloaded or shipped. Terrain materials remain photographic.
 
 Version 1.4.0 adds a Level 0 encounter in the first east corridor. Five banks of lights fail in order without strobe flashes. Toggle the handheld flashlight (LIGHT / F) and hold its beam on the eyes and grin until they fade. Looking away stops the fade. The original illustrated face is an in-world texture, and the completed encounter is saved.
+
+Version 1.4.1 opens House 01 in Level 94. It has a working hinged front door, walkable bedroom, three clear mullioned windows onto the playable hillside, a folded linen bed and a visible railing above. The interior displays an in-game camcorder timestamp and an optional bedside tape. The reference image was not copied into the game.
