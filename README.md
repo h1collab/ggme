@@ -96,4 +96,6 @@ Version 1.8.4 adds a short first-person Level 0 to Level ! transition: open the 
 
 Version 1.8.5 replaces the Level ! pursuer with an original modeled Skinstealer with a textured coat, molded fingers, a face map and a jointed chase pose. An original Smiler silhouette briefly emerges by a ward door as players approach; it is atmospheric and adds no hitbox. The original Level 0 flashlight encounter and Level 1 patrol are unchanged.
 
-Version 1.8.6 replaces the handmade Skinstealer with a downloaded, skinned and textured GLB. See [third-party asset credits](THIRD_PARTY_ASSETS.txt). The hall Smiler uses the user’s RGB-fringed reference image, with its black background masked in-engine. Pursuit timings and the Level 0 encounter are unchanged.
+Version 1.8.6 replaces the handmade Skinstealer with a downloaded, skinned and textured GLB. The historical model is credited in the 1.8.6 source. The hall Smiler uses the user’s RGB-fringed reference image, with its black background masked in-engine. Pursuit timings and the Level 0 encounter are unchanged.
+
+Version 1.8.7 removes Skinstealer and uses the reference Smiler as the sole Level ! pursuer. The emergency ward now has modeled ceiling grids and vents, varied door faces and handles, revised wall rails, open medical carts, and scanned [Terrazzo Tiles](https://polyhaven.com/a/terrazzo_tiles) by Amal Kumar / Poly Haven (CC0). Cart footprints and the chase course are unchanged.

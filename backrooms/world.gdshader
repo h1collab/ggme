@@ -213,10 +213,27 @@ if(zone==1){
         shade*=1.-groove*.39+wet*.13;
         normal_bump=-groove*.0018+chip*.0017;
         sheen=mix(.63,.35,wet);
+        if(use_wall_scan){
+            vec2 uv=vec2(p.x,-p.z)*.49+vec2(.19,.33);
+            vec3 scan=texture(wall_scan,uv).rgb;
+            float gray=dot(scan,vec3(.28,.59,.13));
+            float deposit=smoothstep(.53,.77,noise2(q*vec2(.58,.81)))*.26;
+            float worn_path=(1.-smoothstep(.71,1.99,abs(p.x)))*.13;
+            vec2 tile=uv*4.;
+            vec2 joints=min(fract(tile),1.-fract(tile));
+            float seam=mask(min(joints.x,joints.y),.009,.016+min(aaf*.12,.01));
+            shade=mix(scan*1.30,vec3(gray)*1.19,.66)*(.94+.15*mottles(q)+chip*.13-deposit+worn_path)*(1.-seam*.17);
+            scanned_normal=(texture(wall_bump,uv).xy*2.-1.)*.40;
+            normal_bump=chip*.0014-seam*.00075;
+            sheen=clamp(.70-.32*wet+deposit-worn_path,.30,.81);
+        }
     } else if(surface==2){
-        vec2 d=min(fract(q/.60),1.-fract(q/.60))*.60;
-        float grid=mask(min(d.x,d.y),.005,max(.005,aaf*.40));
-        shade=tint*(.72+.31*noise2(floor(q/.60)*.63))*(1.-grid*.41+fleck*.07);
+        vec2 tile=(q+vec2(0.,4.))/vec2(.80,1.28);
+        vec2 d=min(fract(tile),1.-fract(tile))*vec2(.80,1.28);
+        float grid=mask(min(d.x,d.y),.008,max(.005,aaf*.40));
+        float grain=hash21(floor(q*239.))*micro;
+        float stains=smoothstep(.61,.87,mottles(q*.57));
+        shade=tint*(.79+.20*noise2(floor(tile)*.63))*(1.-grid*.41+grain*.06-stains*.20);
         sheen=.86;
     } else if(surface==5){
         shade=tint*(.70+.16*noise2(q*vec2(35.,5.2))+.20*noise2(q*.9));
@@ -246,6 +263,10 @@ if(zone==0 || zone==1){
         vec3 bump=tangent*scanned_normal.x+vec3(0.,scanned_normal.y,0.);
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
     }
+    if(zone==1 && surface==4 && use_wall_scan && n.y>.55){
+        vec3 bump=vec3(scanned_normal.x,0.,-scanned_normal.y);
+        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
+    }
 }
 EMISSION=shade*lamp*pool*(zone==2?.26:.32);
 if(zone==0){
@@ -267,9 +288,9 @@ if(zone==0){
     float second=min(124.,first+6.);
     float direct=hall_lamp(p,normalize(n),first);
     if(second>first){direct+=hall_lamp(p,normalize(n),second)*.82;}
-    vec3 red=vec3(1.,.22,.125);
+    vec3 red=vec3(1.,.36,.25);
     EMISSION=shade*(red*(.056+direct*1.11)+vec3(.022,.014,.012));
-    if(surface==4 && n.y>.65){EMISSION+=vec3(.42,.096,.057)*hall_reflection(p,sheen,CAMERA_POSITION_WORLD);}
+    if(surface==4 && n.y>.65){EMISSION+=vec3(.36,.12,.08)*hall_reflection(p,sheen,CAMERA_POSITION_WORLD);}
 }
 
 if(surface==9 && zone==1){

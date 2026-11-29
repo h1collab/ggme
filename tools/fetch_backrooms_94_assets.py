@@ -39,8 +39,7 @@ def fetch(record, staging):
 
 def prepare(staging):
     OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(staging / "skinstealer_office.glb", OUT / "skinstealer_office.glb")
-    for name in ("meadow", "meadow_n", "track", "track_n", "siding", "siding_n", "roof", "roof_n"):
+    for name in ("meadow", "meadow_n", "track", "track_n", "siding", "siding_n", "roof", "roof_n", "hall_terrazzo", "hall_terrazzo_n"):
         shutil.copyfile(staging / f"{name}.jpg", OUT / f"{name}.jpg")
     for name in ("lobby_cover", "lobby_cover_n", "hall_plaster", "hall_plaster_n"):
         with Image.open(staging / f"{name}.jpg") as im:

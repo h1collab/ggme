@@ -71,8 +71,7 @@ jobs:
           unzip -tq "build/$APK_NAME.apk"
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "build/$APK_NAME.apk" | tee /tmp/backrooms-apk.txt
-          grep 'com.h1collab.backrooms.belowzero.visitor' /tmp/backrooms-apk.txt
-          cp THIRD_PARTY_ASSETS.txt build/THIRD_PARTY_ASSETS.txt
+          grep 'com.h1collab.backrooms.belowzero.ward' /tmp/backrooms-apk.txt
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - name: Replay both chapters from the APK's exported resources
         shell: bash
@@ -93,8 +92,9 @@ jobs:
               assert "assets/backrooms/smiler0.svg.import" in paths
               assert "assets/backrooms/smiler_hall_reference.jpg.import" in paths
               assert "assets/backrooms/smiler_hall_reference.gdshader" in paths
-              assert "assets/backrooms/skinstealer.gdc" in paths
-              assert "assets/backrooms/field94_art/skinstealer_office.glb.import" in paths
+              assert "assets/backrooms/field94_art/hall_terrazzo.jpg.import" in paths
+              assert "assets/backrooms/field94_art/hall_terrazzo_n.jpg.import" in paths
+              assert not any("skinstealer" in path for path in paths)
               assert "assets/backrooms/smiler0.gdshader" in paths
               assert "assets/backrooms/sound.gdc" in paths
               assert "assets/backrooms/archive.gdc" in paths
@@ -133,5 +133,4 @@ jobs:
           path: |
             build/backrooms-below-zero.apk
             build/SHA256SUMS.txt
-            build/THIRD_PARTY_ASSETS.txt
           if-no-files-found: error

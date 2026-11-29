@@ -151,15 +151,7 @@ func run() -> void:
 	game._transit(1.5)
 	verify_loading()
 	check(game.zone==1 and game.state==Game.State.CHASE_INTRO and game.saved_stage==0,"Opening the exit shows the chase intro before writing a checkpoint")
-	var mimic:=game.world.skinstealer
-	if "--require-photo94" in OS.get_cmdline_user_args() or mimic!=null:
-		check(mimic!=null and game.world.hunter==mimic and mimic.mesh_parts>=1 and mimic.textured_surfaces>=4 and mimic.skeleton!=null,"The cutscene uses the downloaded, textured, skinned model")
-		if mimic!=null and mimic.animation!=null:
-			check(mimic.animation.has_animation("Idle") and mimic.animation.has_animation("Walk") and mimic.animation.has_animation("Run"),"All required animation clips are present")
-			mimic.pose(.24,.95)
-			check(mimic.active_clip=="Run" and mimic.animation.current_animation=="Run","The original skeletal run plays during pursuit")
-		else:
-			check(false,"The imported GLB supplies an animation player")
+	check(game.world.hunter.name=="HallSmilerPursuer" and game.world.hall_smiler.get_parent()==game.world.hunter and game.world.pieces.is_empty(),"The entrance uses the Smiler alone instead of a humanoid pursuer")
 	check(not game.transfer_bands[1].visible and game.sound.last_mode==2,"The transfer tear disappears and the chase music waits")
 	var height_before:=game.cam.position.y
 	game._chase_intro_tick(.97)
@@ -191,15 +183,22 @@ func run() -> void:
 	var doors:=0
 	for child in game.world.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh.material==game.world.materials[16]: doors+=child.multimesh.instance_count
-	check(doors>150,"Door frames, cart rails and conduits have actual batched geometry")
+	check(doors>120,"Door frames, cart rails and conduits have actual batched geometry")
 	var smile:=game.world.hall_smiler
-	check(smile!=null and smile.mesh is QuadMesh and not smile.visible,"Level ! Smiler is a separate, initially hidden face mesh")
+	check(smile!=null and smile.mesh is QuadMesh and smile.visible,"Level ! uses an independent 3D face plane parented to the chaser")
 	var face:=game.world.hall_smiler_material.get_shader_parameter("face") as Texture2D
 	check(face!=null and face.get_size()==Vector2(1280.,1018.),"Level ! uses the supplied Smiler photograph as the source texture")
-	game.world.glimpse_hall_smiler(29.)
-	check(smile.visible and game.world.hall_smiler_material.get_shader_parameter("opacity")>.7,"Smiler appears on approach to its ward door")
-	game.world.glimpse_hall_smiler(39.)
-	check(not smile.visible and game.world.walkable(Vector2(smile.position.x,smile.position.z)),"The face fades after the player passes and adds no collision")
+	if "--require-photo94" in OS.get_cmdline_user_args():
+		var floor_map:=game.world.materials[4].get_shader_parameter("wall_scan") as Texture2D
+		check(floor_map!=null and floor_map.get_size()==Vector2(1024.,1024.) and floor_map.get_image().has_mipmaps(),"Hall floor has the shipped terrazzo photo and mipmaps")
+	var trims:=0
+	var carts:=0
+	for child in game.world.get_children():
+		if child is MultiMeshInstance3D and child.multimesh.mesh.material==game.world.materials[20]:
+			trims+=child.multimesh.instance_count
+		elif child is MeshInstance3D and child.mesh is CylinderMesh:
+			carts+=1
+	check(trims>110 and carts==World.COURSE.size()*4,"Clinical ceiling rails, door trim and all 32 cart wheels are modeled")
 	for cart in World.COURSE:
 		check(not game.world.walkable(cart),"Medical cart must block movement")
 		check(game.world.walkable(Vector2(-signf(cart.x)*1.40,cart.y)),"Medical cart needs running gap")
@@ -218,7 +217,7 @@ func run() -> void:
 	game._transit(1.5)
 	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
-	check(game.world.skinstealer==null and game.world.hall_smiler==null and game.world.pieces.size()==4,"Level 1 keeps its existing separate patrol")
+	check(game.world.hall_smiler==null and game.world.pieces.size()==4,"Level 1 keeps its existing separate patrol")
 	game.torch_on=false
 	var elevator: Dictionary={}
 	var report: Dictionary={}

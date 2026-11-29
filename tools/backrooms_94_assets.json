@@ -80,8 +80,13 @@
     "sha256": "2d601a46ed5ce2af866741c53cafa3cba472620c272e633b6484d4de16a80eb1"
   },
   {
-    "file": "skinstealer_office.glb",
-    "url": "https://vinish-models.pages.dev/zombies/zombie-office-worker.glb",
-    "sha256": "101a54a6673e983445f882f236992e74d06bda41f822ffba1a4e1bb4cdb69efc"
+    "file": "hall_terrazzo.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_diff_1k.jpg",
+    "sha256": "462e3e719cda0472a33152523cf5ca2fc660e1c5869348be1609ba3dca12a2ef"
+  },
+  {
+    "file": "hall_terrazzo_n.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terrazzo_tiles/terrazzo_tiles_nor_gl_1k.jpg",
+    "sha256": "56bbe2d960b47ddb2dc538be2953a1ad07083b017cdada1cdc7958421a6cfcd9"
   }
 ]

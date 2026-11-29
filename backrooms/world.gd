@@ -5,7 +5,6 @@ const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Field = preload("res://backrooms/field94.gd")
-const Skinstealer=preload("res://backrooms/skinstealer.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
@@ -49,11 +48,8 @@ var map: Array=[]
 var zone := -1
 var pieces: Array[Node3D]=[]
 var hunter: Node3D
-var skinstealer:Skinstealer
-var mimic_contact:MeshInstance3D
 var hall_smiler:MeshInstance3D
 var hall_smiler_material:ShaderMaterial
-const HALL_SMILER_Z:=38.0
 var door: Node3D
 var lift_floor: Label3D
 var lift_panels: Array[Node3D]=[]
@@ -112,8 +108,8 @@ func _palette() -> void:
 		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
 		m.set_shader_parameter("zone",zone)
-		if (zone==0 and i==0) or (zone==1 and i==3):
-			_wall_maps(m,"lobby_cover" if zone==0 else "hall_plaster")
+		if (zone==0 and i==0) or (zone==1 and i in [3,4]):
+			_wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
@@ -138,6 +134,17 @@ func _palette() -> void:
 			mat.set_shader_parameter("zone",1)
 			mat.set_shader_parameter("surface",definition[2])
 			materials[definition[0]]=mat
+		materials[19]=_flat(Color("8f9490"))
+		materials[19].metallic=.31
+		materials[19].roughness=.54
+		materials[20]=_flat(Color("a0a296"))
+		materials[21]=_flat(Color("252923"))
+		materials[22]=_flat(Color("a18450"))
+		materials[23]=_flat(Color("674c42"))
+		materials[24]=_flat(Color("7b8882"))
+		materials[24].metallic=.21
+		materials[24].roughness=.59
+		materials[25]=_flat(Color("747b6f"))
 
 func _wall_maps(mat:ShaderMaterial,id:String)->void:
 	if not ResourceLoader.exists(Photo.ROOT+id+".jpg") or not ResourceLoader.exists(Photo.ROOT+id+"_n.jpg"): return
@@ -588,112 +595,122 @@ func _hall() -> void:
 	spawn=Vector2(0,0);spawn_yaw=PI
 	_box(Vector3(0,-.11,61),Vector3(5.1,.2,133),4)
 	_box(Vector3(0,3.15,61),Vector3(5.1,.25,133),2)
-	for s in [-1,1]:
-		_box(Vector3(s*2.60,1.56,61),Vector3(.22,3.15,133),3,true)
-		_box(Vector3(s*2.45,.11,61),Vector3(.11,.22,133),5)
-		_box(Vector3(s*2.45,.93,61),Vector3(.15,.12,133),8)
-		_box(Vector3(s*2.41,2.75,61),Vector3(.084,.079,133),16)
-		_box(Vector3(s*2.43,2.86,61),Vector3(.043,.038,133),17)
+	# Installed ceiling grid, shadowed perimeter, and service conduit.
+	for x in [-2.385,-1.6,-.8,0.,.8,1.6,2.385]:
+		_box(Vector3(x,3.018,61),Vector3(.027,.024,132.5),20)
+	for zz in range(104):
+		var z:float=-4.+float(zz)*1.28
+		_box(Vector3(0,3.020,z),Vector3(4.83,.022,.025),20)
+	for side in [-1.,1.]:
+		_box(Vector3(side*2.60,1.56,61),Vector3(.22,3.15,133),3,true)
+		_box(Vector3(side*2.464,.084,61),Vector3(.082,.17,133),21)
+		_box(Vector3(side*2.445,.161,61),Vector3(.08,.024,133),19)
+		_box(Vector3(side*2.452,.91,61),Vector3(.125,.146,133),25)
+		_box(Vector3(side*2.382,.929,61),Vector3(.029,.057,133),19)
+		_box(Vector3(side*2.413,2.76,61),Vector3(.071,.069,133),16)
+		_box(Vector3(side*2.423,2.871,61),Vector3(.043,.037,133),17)
 		for x in range(1,126,4):
-			_box(Vector3(s*2.41,2.75,float(x)),Vector3(.12,.128,.064),14)
-		for z in range(8,123,16):
-			_box(Vector3(s*2.337,2.47,z),Vector3(.098,.29,.27),17)
-			_box(Vector3(s*2.280,2.445,z+.045),Vector3(.035,.059,.038),6)
-		for iz in range(3,127,7):
-			var z:=float(iz)
-			_box(Vector3(s*2.424,1.123,z),Vector3(.145,2.25,1.28),17)
-			for edge in [-1.,1.]:
-				_box(Vector3(s*2.374,1.15,z+edge*.677),Vector3(.105,2.31,.095),16)
-			_box(Vector3(s*2.374,2.274,z),Vector3(.104,.102,1.43),16)
-			_box(Vector3(s*2.343,1.63,z+.07),Vector3(.038,.41,.66),16)
-			_box(Vector3(s*2.315,1.63,z+.07),Vector3(.029,.30,.56),15)
-			_box(Vector3(s*2.297,1.701,z+.07),Vector3(.008,.018,.51),17)
-			_box(Vector3(s*2.320,.29,z),Vector3(.038,.29,1.10),16)
-			_box(Vector3(s*2.312,1.01,z+.45),Vector3(.039,.18,.088),16)
-			_box(Vector3(s*2.271,1.036,z+.402),Vector3(.098,.036,.148),14)
-			for h in [.32,1.49,2.05]: _box(Vector3(s*2.330,h,z-.595),Vector3(.055,.112,.054),16)
-			if iz%3==1: _label(Vector3(s*2.36,2.36,z),"WARD %02d"%iz,.96,.20,-s*PI/2,"dfb8ad","2a1b1c")
+			_box(Vector3(side*2.415,2.756,float(x)),Vector3(.106,.117,.049),14)
+		for zz in range(8,123,16):
+			var z:=float(zz)
+			_box(Vector3(side*2.337,2.47,z),Vector3(.098,.29,.27),17)
+			_box(Vector3(side*2.280,2.445,z+.045),Vector3(.035,.059,.038),6)
+		for k in 18:
+			var z:float=3.+float(k)*7. + (0.35 if side<0. and k%3==1 else 0.)
+			_ward_door(side,z,k)
 	_box(Vector3(0,1.53,-5.42),Vector3(5.3,3.06,.25),3,true)
 	_box(Vector3(0,1.53,127.4),Vector3(5.3,3.06,.25),3,true)
 	for i in range(4,126,6):
 		var z:=float(i)
 		_tube(0,z,2.96,true,true)
-		_light(Vector3(0,2.62,z),Color("ff5941"),.84 if i%4==0 else .55,6.7)
-		for s in [-1,1]:
-			_box(Vector3(s*.24,.003,z+2.45),Vector3(.10,.013,1.42),6)
+		_light(Vector3(0,2.62,z),Color("ff6550"),.80 if i%4==0 else .52,6.7)
+		if i%12==4:
+			_hall_service_vent(Vector3(1.44,2.995,z+1.75))
+		if i%12==10:
+			for side in [-1.,1.]:
+				_box(Vector3(side*.24,-.008,z+2.45),Vector3(.053,.004,.77),22)
 	for spot in COURSE:
-		_box(Vector3(spot.x,.68,spot.y),Vector3(2.24,1.28,.92),5,true)
-		_box(Vector3(spot.x,1.31,spot.y),Vector3(2.27,.10,.97),16)
-		for side in [-1.,1.]:
-			_box(Vector3(spot.x,.68,spot.y+side*.468),Vector3(2.18,.08,.034),17)
-			_box(Vector3(spot.x,.43,spot.y+side*.468),Vector3(2.18,.056,.034),17)
-			_box(Vector3(spot.x,.96,spot.y+side*.484),Vector3(.43,.055,.043),14)
-		for xo in [-.87,.87]:
-			for zo in [-.36,.36]: _box(Vector3(spot.x+xo,.19,spot.y+zo),Vector3(.22,.26,.22),10)
-		for j in 5:
-			_box(Vector3(spot.x-.84+.42*j,.93,spot.y-.476),Vector3(.20,.11,.025),6)
+		_hall_cart(spot)
 	_label(Vector3(0,2.86,8.6),"RUN",1.2,.31,PI,"ffbead","491511")
-	_light(Vector3(0,2.67,14.0),Color("ee5740"),.53,6.1)
+	_light(Vector3(0,2.67,14.0),Color("ef715c"),.43,5.7)
 	_label(Vector3(0,2.65,119.0),"EXIT  /  01",1.56,.30,PI,"e2edcc","395e47")
 	_frame(Vector2(0,126.85),PI,"EXIT",true)
-	if Skinstealer.available():
-		skinstealer=Skinstealer.new()
-		skinstealer.name="Skinstealer"
-		add_child(skinstealer)
-		skinstealer.build()
-		hunter=skinstealer
-		_mimic_grounding()
-	else:
-		_entity()
 	_place_hall_smiler()
 
-func _mimic_grounding()->void:
-	var g:=Gradient.new()
-	g.colors=PackedColorArray([Color(.052,.028,.024,.55),Color(.052,.028,.024,0.)])
-	var soft:=GradientTexture2D.new();soft.gradient=g;soft.width=48;soft.height=48
-	soft.fill=GradientTexture2D.FILL_RADIAL
-	soft.fill_from=Vector2(.5,.5);soft.fill_to=Vector2(.5,0.)
-	var shadow:=StandardMaterial3D.new()
-	shadow.albedo_texture=soft
-	shadow.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	shadow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	var footprint:=QuadMesh.new();footprint.size=Vector2(.91,.74);footprint.material=shadow
-	mimic_contact=MeshInstance3D.new()
-	mimic_contact.mesh=footprint
-	mimic_contact.rotation.x=-PI*.5
-	mimic_contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mimic_contact)
-	var key:=OmniLight3D.new()
-	key.light_cull_mask=2
-	key.position=Vector3(-1.02,2.53,-3.02)
-	key.light_color=Color("e0ceaf")
-	key.light_energy=.85
-	key.omni_range=4.0
-	key.omni_attenuation=1.32
-	add_child(key)
+func _ward_door(side:float,z:float,k:int)->void:
+	var door_finish:=17 if k%4==1 else (24 if k%4==2 else 23)
+	_box(Vector3(side*2.432,1.124,z),Vector3(.103,2.23,1.28),door_finish)
+	for edge in [-1.,1.]:
+		_box(Vector3(side*2.398,1.139,z+edge*.679),Vector3(.090,2.282,.103),21)
+		_box(Vector3(side*2.350,1.139,z+edge*.680),Vector3(.038,2.284,.070),19)
+	_box(Vector3(side*2.371,2.283,z),Vector3(.104,.100,1.43),19)
+	if k%4!=1:
+		_box(Vector3(side*2.365,1.624,z-.03),Vector3(.047,.414,.69),16)
+		_box(Vector3(side*2.339,1.624,z-.03),Vector3(.031,.294,.565),15)
+		_box(Vector3(side*2.318,1.704,z-.03),Vector3(.011,.014,.492),24)
+	_box(Vector3(side*2.367,.311,z),Vector3(.039,.262,1.14),16)
+	_box(Vector3(side*2.365,1.01,z+.45),Vector3(.043,.173,.096),16)
+	_box(Vector3(side*2.318,1.036,z+.391),Vector3(.126,.041,.145),20)
+	for h in [.32,1.49,2.05]:
+		_box(Vector3(side*2.347,h,z-.597),Vector3(.059,.107,.050),16)
+	_box(Vector3(side*2.310,1.111,z+.464),Vector3(.025,.042,.032),21)
+	if k%3==0:
+		_label(Vector3(side*2.397,2.453,z),"WARD %02d"%(k+1),.74,.142,-side*PI/2.,"ccc8ad","2d2b26")
+	if k%5==2:
+		for y in [1.14,1.27]:
+			_box(Vector3(side*2.462,y,z-.97),Vector3(.041,.095,.087),20)
+			_box(Vector3(side*2.435,y,z-.97),Vector3(.024,.034,.028),21)
+
+func _hall_service_vent(pos:Vector3)->void:
+	_box(pos,Vector3(.83,.045,.53),19)
+	_box(pos+Vector3(0,-.028,0),Vector3(.72,.018,.407),21)
+	for i in 9:
+		_box(pos+Vector3(0,-.044,-.164+float(i)*.040),Vector3(.720,.012,.014),24)
+
+func _hall_cart(spot:Vector2)->void:
+	blocks.append(Rect2(spot-Vector2(1.12,.46),Vector2(2.24,.92)))
+	# The dimensions of the gameplay obstacle are exactly the old cart's.
+	var p:=Vector3(spot.x,0,spot.y)
+	for y in [.244,.684,1.258]:
+		_box(p+Vector3(0,y,0),Vector3(2.21,.061,.88),24)
+		for side in [-1.,1.]:
+			_box(p+Vector3(0,y+.044,side*.422),Vector3(2.19,.060,.053),19)
+	for x in [-1.,1.]:
+		for z in [-.387,.387]:
+			_box(p+Vector3(x,.69,z),Vector3(.059,1.16,.062),19)
+			var tire:=CylinderMesh.new()
+			tire.top_radius=.094;tire.bottom_radius=.094;tire.height=.069;tire.radial_segments=12
+			tire.material=materials[21]
+			var wheel:=MeshInstance3D.new();wheel.mesh=tire
+			wheel.rotation.z=PI*.5
+			wheel.position=p+Vector3(x,.09,z)
+			wheel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(wheel)
+		_box(p+Vector3(x,1.334,0),Vector3(.058,.065,.92),16)
+	_box(p+Vector3(-.39,.435,-.025),Vector3(.81,.29,.61),23)
+	_box(p+Vector3(-.36,.909,.014),Vector3(.86,.31,.68),25)
+	_box(p+Vector3(.65,.829,-.08),Vector3(.43,.23,.52),23)
+	_box(p+Vector3(.41,1.326,.12),Vector3(.65,.087,.43),19)
+	_box(p+Vector3(-.36,.968,-.336),Vector3(.21,.067,.014),20)
 
 func _place_hall_smiler()->void:
+	hunter=Node3D.new()
+	hunter.name="HallSmilerPursuer"
+	add_child(hunter)
 	hall_smiler_material=ShaderMaterial.new()
 	hall_smiler_material.shader=HALL_FACE_SHADER
 	hall_smiler_material.set_shader_parameter("face",HALL_FACE)
+	hall_smiler_material.set_shader_parameter("opacity",.87)
 	var surface:=QuadMesh.new()
-	surface.size=Vector2(1.45,.93)
+	surface.size=Vector2(1.64,1.02)
 	surface.material=hall_smiler_material
 	hall_smiler=MeshInstance3D.new()
-	hall_smiler.name="SmilerAtWardDoor"
+	hall_smiler.name="SmilerFace"
 	hall_smiler.mesh=surface
-	hall_smiler.position=Vector3(-2.04,1.68,HALL_SMILER_Z)
-	hall_smiler.rotation.y=PI-.76
+	hall_smiler.position=Vector3(0,1.71,-.11)
+	hall_smiler.rotation.y=PI
 	hall_smiler.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(hall_smiler)
-	hall_smiler.hide()
-
-func glimpse_hall_smiler(player_z:float)->void:
-	if not is_instance_valid(hall_smiler): return
-	var offset:=HALL_SMILER_Z-player_z
-	var visibility:=smoothstep(0.,4.2,offset)*(1.-smoothstep(13.,22.,offset))
-	hall_smiler_material.set_shader_parameter("opacity",visibility*.89)
-	hall_smiler.visible=visibility>.012
+	hunter.add_child(hall_smiler)
 
 func _entity() -> void:
 	hunter=Node3D.new()
@@ -731,9 +748,9 @@ func pose_enemy(pos: Vector2,angle: float,t: float,pace: float) -> void:
 	if not is_instance_valid(hunter): return
 	hunter.position=Vector3(pos.x,maxf(0,sin(t*12.0)*.055*pace),pos.y)
 	hunter.rotation.y=angle
-	if is_instance_valid(skinstealer):
-		skinstealer.pose(t,pace)
-		mimic_contact.position=Vector3(pos.x,.003,pos.y)
+	if zone==1 and is_instance_valid(hall_smiler):
+		hall_smiler.position.y=1.70+sin(t*3.1)*(.029+.037*pace)
+		hall_smiler.rotation.z=sin(t*1.4)*.055
 		return
 	for i in pieces.size():
 		pieces[i].rotation.x=sin(t*9.2+i*PI+(1.4 if i>=2 else 0.0))*.69*pace

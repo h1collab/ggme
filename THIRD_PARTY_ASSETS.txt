@@ -1,5 +1,0 @@
-Backrooms: Below Zero — third-party character asset
-Skinstealer base mesh, textures and animations: "Zombie Office Worker" by vinish.dev.
-Source: https://vinish.dev/free-3d-models/zombies
-Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
-Changes in this game: in-game scale and orientation, selected animation speeds, and material recolors.
