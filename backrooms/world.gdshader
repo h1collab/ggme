@@ -7,6 +7,7 @@ uniform sampler2D wall_scan : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D wall_bump : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int zone = 0;
 uniform float breaker_clock = -1.0;
+uniform float hall_clock = -1.0;
 uniform sampler2D lobby_fixtures : filter_nearest, repeat_disable;
 varying vec3 p;
 varying vec3 n;
@@ -52,6 +53,9 @@ vec2 lobby_irradiance(vec2 cell,vec3 position,vec3 normal,vec4 entry){
     float power=entry.r*circuit(round(entry.b*4.));
     return vec2((direct+spill)*power,spill*power);
 }
+float red_signal(float z){
+    return hall_clock<0.?1.:.79+.21*sin(6.283185307*.72*hall_clock-.17*z);
+}
 float hall_lamp(vec3 spot,vec3 norm,float z){
     // Closest point on a finite strip parallel to the corridor.
     vec3 d=vec3(-spot.x,2.86-spot.y,z+clamp(spot.z-z,-.64,.64)-spot.z);
@@ -59,7 +63,7 @@ float hall_lamp(vec3 spot,vec3 norm,float z){
     vec3 ray=normalize(d+vec3(.00001,.00001,0.));
     float front=max(dot(norm,ray),0.);
     float spill=.18*exp(-pow((spot.z-z)*.72,2.))*smoothstep(2.17,3.05,spot.y);
-    return (.30+.70*front)*(.23+.77*max(ray.y,0.))*7.3/(1.40+distance2)+spill;
+    return ((.30+.70*front)*(.23+.77*max(ray.y,0.))*7.3/(1.40+distance2)+spill)*red_signal(z);
 }
 float hall_reflection(vec3 pos,float rough,vec3 camera_world){
     vec3 view_dir=normalize(camera_world-pos);
@@ -74,7 +78,7 @@ float hall_reflection(vec3 pos,float rough,vec3 camera_world){
     vec2 distance_box=vec2(dx/broad,max(0.,z-.36)/(broad*2.0));
     float fall=exp(-dot(distance_box,distance_box)*14.);
     float fresnel=.28+.72*pow(1.-clamp(view_dir.y,0.,1.),3.);
-    return fall*fresnel*(1.-smoothstep(.28,.77,rough))*(1.-smoothstep(22.,45.,distance(pos,camera_world)));
+    return fall*fresnel*red_signal(fixture_z)*(1.-smoothstep(.28,.77,rough))*(1.-smoothstep(22.,45.,distance(pos,camera_world)));
 }
 void vertex(){p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;n=normalize(MODEL_NORMAL_MATRIX*NORMAL);}
 void fragment(){
@@ -270,7 +274,7 @@ if(zone==0){
 
 if(surface==9 && zone==1){
     ALBEDO=tint*.35;
-    EMISSION=tint*(1.08+.18*noise2(q*vec2(9.,4.)));
+    EMISSION=tint*(1.08+.18*noise2(q*vec2(9.,4.)))*red_signal(4.+6.*round((p.z-4.)/6.));
     ROUGHNESS=.28;
 }
 if(surface==6 && zone==0){

@@ -55,6 +55,8 @@ var field: Field
 var switches: Array[Node3D]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
+var red_lamps:Array[OmniLight3D]=[]
+var red_base:Array[float]=[]
 var lobby_lightmap: ImageTexture
 var zero_event: Blackout
 var depths: Depths
@@ -258,6 +260,22 @@ func _light(pos: Vector3,c: Color, energy: float, reach: float) -> void:
 	l.position=pos
 	if zone==0:
 		zero_lamps.append({"node":l,"energy":energy,"band":Blackout.band(Vector2(pos.x,pos.z))})
+	elif zone==1 and pos.z>=4. and (int(pos.z)-4)%6==0:
+		red_lamps.append(l)
+		red_base.append(energy)
+
+static func red_signal(z:float,clock:float)->float:
+	if clock<0.: return 1.
+	return .79+.21*sin(TAU*.72*clock-.17*z)
+
+func pulse_hall(clock:float,steady:bool)->void:
+	if zone!=1: return
+	var t:float=-1. if steady else fmod(clock,125./.72)
+	for id in materials:
+		var mat:=materials[id] as ShaderMaterial
+		if mat!=null: mat.set_shader_parameter("hall_clock",t)
+	for i in red_lamps.size():
+		red_lamps[i].light_energy=red_base[i]*red_signal(red_lamps[i].position.z,t)
 
 func blackout_lights(clock: float) -> void:
 	if zone!=0: return

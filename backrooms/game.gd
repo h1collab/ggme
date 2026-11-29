@@ -24,7 +24,7 @@ const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO }
 
 var state:=State.TITLE
 var zone:=0
@@ -86,6 +86,9 @@ var prompt_ready:=false
 var movement_origin:=Vector2.ZERO
 var movement:=Vector2.ZERO
 var transition_label:=""
+const CHASE_INTRO_LENGTH:=4.25
+var chase_cues:=0
+var transfer_bands:Array[ColorRect]=[]
 var next_stage:=0
 var intro_arms: Array[Node3D]=[]
 var intro_switched:=false
@@ -237,7 +240,7 @@ func _enter(level: int, checkpoint: bool=true) -> void:
 		world.depths.set_progress(depth_progress)
 		if depth_progress==3: world.depths.tick(1.)
 		if zone==Depths.POOL: world.depths.flow.use_audio(sound.loops[7])
-	sound.ambient(5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1)))
+	sound.ambient(9 if zone==1 else (5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1))))
 	stage_card=2.6
 	_mode(State.PLAY)
 	match level:
@@ -290,8 +293,8 @@ func _mode(m: int) -> void:
 	_reset_touch()
 	var playable:=state==State.PLAY
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
-	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
-	hints.apply_mode(4 if state==State.FUTURE else (3 if state in [State.LIFT,State.INTRO] else ((2 if display_touch else 1) if playable else 0)))
+	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO]
+	hints.apply_mode(4 if state==State.FUTURE else (3 if state in [State.LIFT,State.INTRO,State.CHASE_INTRO] else ((2 if display_touch else 1) if playable else 0)))
 	prompt_ready=false
 	room_stamp.visible=playable and in_bedroom
 	for element in [future_filter,future_stamp,future_rec,future_caption]:
@@ -301,8 +304,9 @@ func _mode(m: int) -> void:
 	progress_label.visible=playable and zone==1
 	energy.visible=playable and zone!=1 and stamina<.995
 	marker.visible=playable
-	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT]
-	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
+	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO]
+	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else ("LEVEL !   /   SIGNAL LOST" if state==State.CHASE_INTRO else "LIFT 01   /   SPEAKER CIRCUIT"))
+	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
 	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE]
@@ -325,7 +329,7 @@ func _mode(m: int) -> void:
 			if saved_stage<0 and not chapter_one_done: _button("PLAY LEVEL 94",func():_request_loading(FIELD_ZONE,_field_shortcut))
 			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
 			_text("DRAG LEFT TO MOVE    SWIPE RIGHT TO LOOK" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
-		State.INTRO,State.TRANSIT,State.LIFT:
+		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
 		State.PAUSE:
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
@@ -478,6 +482,13 @@ func _interface() -> void:
 	core=VBoxContainer.new();modal.add_child(core)
 	core.add_theme_constant_override("separation",7)
 	dim=ColorRect.new();_fill(dim,ui)
+	for spec in [Vector2(.23,.245),Vector2(.54,.55),Vector2(.76,.785)]:
+		var band:=ColorRect.new()
+		_fill(band,ui)
+		band.anchor_top=spec.x;band.anchor_bottom=spec.y
+		band.color=Color(.21,.045,.036,.34)
+		band.hide()
+		transfer_bands.append(band)
 	future_filter=ColorRect.new();_fill(future_filter,ui)
 	var filter_mat:=ShaderMaterial.new();filter_mat.shader=VHS;future_filter.material=filter_mat
 	future_stamp=_label_at(ui,Vector2(0,1),Rect2(46,-158,455,128),48,Color.WHITE)
@@ -535,6 +546,7 @@ func _film_action()->void:
 		State.INTRO: _request_loading(0,_finish_intro)
 		State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 		State.FUTURE: _stop_future()
+		State.CHASE_INTRO: _finish_chase_intro()
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: _reset_touch()
@@ -549,11 +561,12 @@ func _input(event: InputEvent) -> void:
 				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 				State.INTRO: _request_loading(0,_finish_intro)
 				State.FUTURE: _stop_future()
+				State.CHASE_INTRO: _finish_chase_intro()
 			return
 		if state==State.PLAY:
 			if event.physical_keycode==KEY_E and prompt_ready: _interact()
 			if event.physical_keycode==KEY_F and _light_available(): _toggle_light()
-	if state in [State.INTRO,State.LIFT,State.FUTURE]:
+	if state in [State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO]:
 		if ((event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)) and hints.corner_hit(event.position):
 			_film_action()
 			get_viewport().set_input_as_handled()
@@ -628,6 +641,8 @@ func _toggle_light() -> void:
 
 func _process(dt: float) -> void:
 	age+=dt;state_time+=dt
+	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
+		world.pulse_hall(age,reduced)
 	match state:
 		State.TITLE:
 			cam.position=Vector3(24.1,1.61,18.1)
@@ -635,6 +650,7 @@ func _process(dt: float) -> void:
 			torch.hide()
 			modal.offset_right=-ui.size.x*.39
 		State.INTRO: _intro(state_time)
+		State.CHASE_INTRO: _chase_intro_tick(state_time)
 		State.TRANSIT: _transit(state_time)
 		State.LOADING: _loading_tick(state_time)
 		State.LIFT: _lift_tick(state_time)
@@ -1003,10 +1019,85 @@ func _transit(t: float) -> void:
 			var child: Node3D=world.door.get_child(i)
 			child.position.x=[-.43,-.14,.43,.14][i]+(-1. if i<2 else 1.)*factor*.83
 	subtitle.text=transition_label if t>.42 else ""
+	if zone==0 and next_stage==1:
+		var shift:=smoothstep(.58,1.27,t)
+		cam.position.y=1.66-shift*.67
+		cam.rotation=Vector3(-shift*(.13 if reduced else .38),yaw,0. if reduced else shift*.16)
+		dim.color=Color(.009,.012,.011,smoothstep(.80,1.32,t))
+		for i in transfer_bands.size():
+			var start:=.71+float(i)*.115
+			transfer_bands[i].visible=not reduced and t>=start and t<start+.10
+		if t>=1.41: _request_loading(1,_start_chase_intro)
+		return
 	dim.color=Color(.015,.018,.015,factor*.78)
 	if t>=1.41:
 		var dest:=next_stage
 		_request_loading(dest,_start_lift if dest==3 else func():_enter(dest))
+
+func _start_chase_intro()->void:
+	_build(1,true)
+	if not reduced: _make_arms()
+	chase_cues=0
+	sound.ambient(2)
+	_mode(State.CHASE_INTRO)
+	_chase_intro_tick(0.)
+
+func _chase_intro_tick(t:float)->void:
+	if t>=CHASE_INTRO_LENGTH:
+		_finish_chase_intro()
+		return
+	var impact:=smoothstep(.13,.91,t)
+	var rise:=smoothstep(1.04,2.16,t)
+	var yaw_back:=smoothstep(1.41,2.32,t)-smoothstep(3.10,4.12,t)
+	if reduced: yaw_back=1. if t>=2.18 and t<3.62 else 0.
+	var shake:=0. if reduced else sin(t*31.)*(1.-smoothstep(.89,1.16,t))*.045*impact
+	var y:=1.68 if reduced else 2.73-2.22*impact+1.15*rise+shake
+	var roll:=0. if reduced else -.23*impact*(1.-rise)
+	var drop_pitch:=0. if reduced else -.38*(1.-rise)-.22*impact*(1.-rise)
+	cam.position=Vector3(position2.x,y,position2.y+(.11 if reduced else .29*(1.-impact)))
+	cam.rotation=Vector3(drop_pitch,PI+PI*yaw_back,roll)
+	for i in intro_arms.size():
+		var side:float=-1. if i==0 else 1.
+		var brace:=smoothstep(.16,.65,t)
+		var leave:=smoothstep(.94,1.52,t)
+		intro_arms[i].visible=not reduced and t<1.53
+		intro_arms[i].position=Vector3(side*(.37-.07*brace),-.55+.25*brace-.45*leave,-.39-.29*brace)
+		intro_arms[i].rotation=Vector3(-.32+.53*brace,side*.12,side*.15)
+	torch.hide()
+	world.pose_enemy(Vector2(-.14,lerpf(-4.75,-3.91,smoothstep(2.17,3.16,t))),PI,age,0.)
+	var fade:=1.-smoothstep(.02,.33,t)
+	if reduced:
+		fade=maxf(fade,.92*(1.-smoothstep(.03,.17,abs(t-2.18))))
+		fade=maxf(fade,.92*(1.-smoothstep(.03,.17,abs(t-3.62))))
+	dim.color=Color(.008,.008,.008,fade)
+	if t>=.86 and (chase_cues&1)==0:
+		chase_cues|=1
+		sound.cue(2)
+	if t>=2.26 and (chase_cues&2)==0:
+		chase_cues|=2
+		sound.ambient(9)
+		sound.cue(14)
+	if t>=2.63 and (chase_cues&4)==0:
+		chase_cues|=4
+		sound.cue(3)
+	subtitle.text="YOU  /  Nora? Did you hear that?" if t>=1.12 and t<2.22 else ("NORA  /  Run! Don't look back. Steel door, straight ahead!" if t>=2.63 else "")
+
+func _finish_chase_intro()->void:
+	if state!=State.CHASE_INTRO: return
+	_clear_arms()
+	saved_stage=1
+	stored_mask=0
+	_save()
+	grace=2.40
+	yaw=PI;pitch=0.
+	world.pose_enemy(enemy,PI,age,0.)
+	sound.ambient(9)
+	stage_card=2.6
+	_mode(State.PLAY)
+	_camera(0.)
+	_refresh()
+	_note("NORA  /  Run! Don't look back. Steel door, straight ahead!",4.2)
+
 
 func _request_loading(dest:int,job:Callable)->void:
 	if state==State.LOADING: return
