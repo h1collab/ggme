@@ -168,10 +168,10 @@ func _quilt(material: Material) -> void:
 				var z:=-2.047+v*1.47+.035*sin(u*18.6)*sin(v*PI)
 				var x:=-.75+u*1.79+.11*sin(v*8.2)*(1.-u)
 				var r:=sin(32.*v+u*4.0)*.026+sin(24.*u+v*10.0)*.020+sin(62.*u+v*3.)*.009
-				var hem:=pow(smoothstep(.66,1.,v),2.2)*(.244+.047*sin(u*11.7))
-				var fall:=pow(smoothstep(.86,1.,u),2.0)*.105
+				var hem:=pow(smoothstep(.921,1.,v),2.2)*(.244+.047*sin(u*11.7))
+				var fall:=pow(smoothstep(.967,1.,u),2.0)*.105
 				st.set_uv(Vector2(u,v))
-				st.add_vertex(Vector3(x,.720+r-hem-fall,z))
+				st.add_vertex(Vector3(x,.767+r-hem-fall,z))
 	st.index();st.generate_normals()
 	quilt=MeshInstance3D.new();quilt.mesh=st.commit();quilt.material_override=material;add_child(quilt)
 
