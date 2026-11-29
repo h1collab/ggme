@@ -1,6 +1,7 @@
 extends Node3D
 
 const Facade = preload("res://backrooms/facade94.gd")
+const Castle = preload("res://backrooms/castle94.gd")
 const House = preload("res://backrooms/house94.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -9,6 +10,7 @@ const MEADOW = preload("res://backrooms/meadow94.gdshader")
 const SKY = preload("res://backrooms/sky94.gdshader")
 const SITES := [Vector2(-13,-22),Vector2(17,-44),Vector2(-21,-64)]
 const STATION := Vector2(4,-85)
+const CASTLE_SITE := Vector2(-34,-116)
 var blocks: Array[Rect2]=[]
 var items: Array[Dictionary]=[]
 var bulbs: Array[MeshInstance3D]=[]
@@ -18,6 +20,7 @@ var sky_mat: ShaderMaterial
 var scene_env: Environment
 var sun: DirectionalLight3D
 var shadow_actor: Node3D
+var distant_castle: Castle
 var bedroom: House
 var facades:Array[Facade]=[]
 var dusk:=0.0
@@ -62,6 +65,11 @@ func elevation(p: Vector2) -> float:
 	for q in [Vector2(-27,-35),Vector2(27,-61),Vector2(-30,-82),Vector2(32,-81)]:
 		h=lerpf(h,.46,1.-smoothstep(4.1,7.65,p.distance_to(q)))
 	h=lerpf(h,.16,1.-smoothstep(6.0,12.0,p.distance_to(STATION)))
+	# Only shape the backdrop beyond the established southern walkable boundary.
+	if p.y<-100.:
+		var v:=(p-CASTLE_SITE)/Vector2(36.,20.)
+		var ridge:=exp(-pow(v.length(),2.6))
+		h+=11.2*ridge*(1.-smoothstep(-118.,-100.,p.y))
 	return h
 
 func _light() -> void:
@@ -315,18 +323,12 @@ func _turn_sign(z: float) -> void:
 	_geom(st,c)
 
 func _landmarks() -> void:
-	var far:=Vector2(43,-137)
-	var top:=elevation(far)+1.5
-	_box(Vector3(far.x,top+3.1,far.y),Vector3(12,6.2,6),Color("625f51"))
-	for side in [-1,1]:
-		_box(Vector3(far.x+side*5.6,top+5.2,far.y+.45),Vector3(3.0,10.4,3.5),Color("665f53"))
-		for row in [-1,0,1]:
-			_box(Vector3(far.x+side*5.6+row*.95,top+10.57,far.y+1.7),Vector3(.63,1.14,.79),Color("665f53"))
-	if photos:
-		for side in [-1,1]:
-			_box(Vector3(far.x+side*5.6,top+8.05,far.y+2.218),Vector3(.56,1.54,.065),Color("37392e"))
-		for slit in [-2.3,0,2.3]:
-			_box(Vector3(far.x+slit,top+3.8,far.y+3.043),Vector3(.54,1.12,.067),Color("49463a"))
+	distant_castle=Castle.new()
+	distant_castle.name="DistantCastle94"
+	distant_castle.position=Vector3(CASTLE_SITE.x,elevation(CASTLE_SITE)-.96,CASTLE_SITE.y)
+	distant_castle.rotation.y=.20
+	distant_castle.assemble(_photo_material("roof",Color("63736f")))
+	add_child(distant_castle)
 	shadow_actor=Node3D.new();add_child(shadow_actor)
 	var head:=_box(Vector3(0,1.66,0),Vector3(.35,.37,.33),Color("3d3328"))
 	var torso:=_box(Vector3(0,1.11,0),Vector3(.51,.62,.28),Color("473526"))
@@ -365,6 +367,7 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	scene_env.ambient_light_energy=lerpf(.67,.46,dusk)
 	scene_env.fog_light_color=Color("b7b09a").lerp(Color("8f806e"),dusk)
 	if is_instance_valid(bedroom): bedroom.animate(dt,dusk)
+	if is_instance_valid(distant_castle): distant_castle.update_dusk(dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
 	var tempo:=floorf(clock*4.)*.25
 	var q:=Vector2(12.0+sin(tempo*.8)*3.2,-70+cos(tempo*.69)*1.3)
