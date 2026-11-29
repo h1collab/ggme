@@ -1,0 +1,609 @@
+extends Node3D
+
+const Depot = preload("res://ferry/depot.gd")
+const CODE := "0317"
+const TAPE_NAMES := ["Freight: 03","Tickets: 1","Pump: 7"]
+const TAPE_NOTES := [
+	"LOG A // 03. I heard the horn after the ferry had already left.",
+	"LOG B // 1. The board kept changing, but only after I looked away.",
+	"LOG C // 7. Three pieces, in alphabetical order. The gate will open.",
+]
+enum Mode { MENU, PLAY, PAUSE, KEYPAD, WIN }
+var depot: Node3D
+var camera: Camera3D
+var torch: SpotLight3D
+var mode := Mode.MENU
+var player_pos := Vector3.ZERO
+var yaw := 0.0
+var pitch := 0.0
+var stride := 0.0
+var clock := 0.0
+var crouch := false
+var light_on := true
+var battery := 100.0
+var fuel := 1.0
+var tapes := [false,false,false]
+var batteries := [false,false]
+var broadcast := false
+var hidden := false
+var hide_pos := Vector3.ZERO
+var grace := 0.0
+var active_since := 0.0
+var enemy_path: Array[Vector2i] = []
+var enemy_refresh := 0.0
+var chase := 0.0
+var patrol := 0
+var catches := 0
+var target := ""
+var target_index := -1
+var code_entry := ""
+var keypad_read: Label
+var clue_read: Label
+var drag_left := -1
+var drag_right := -1
+var left_start := Vector2.ZERO
+var touch_axis := Vector2.ZERO
+var touch_mode := false
+var screen: Control
+var hud: Control
+var overlay: ColorRect
+var modal: VBoxContainer
+var prompt: Label
+var objective: Label
+var log_line: Label
+var meters: Label
+var danger_text: Label
+var joystick: Control
+var action_buttons := {}
+var vignette: ShaderMaterial
+var signal_fx: AudioStreamPlayer
+var room_tone: AudioStreamPlayer
+var sound_off := false
+var text_timer := 0.0
+var footbeat := 0.0
+var attempt_time := 0.0
+
+func _ready() -> void:
+	touch_mode = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	depot = Depot.new()
+	add_child(depot)
+	depot.init_depot()
+	camera = Camera3D.new()
+	camera.fov = 71
+	camera.near = .065
+	camera.far = 90
+	add_child(camera)
+	camera.current=true
+	torch=SpotLight3D.new()
+	torch.light_color=Color("#ecf5e5")
+	torch.light_energy=2.3
+	torch.spot_range=20
+	torch.spot_angle=27
+	torch.spot_angle_attenuation=1.0
+	torch.position=Vector3(.09,-.12,0)
+	camera.add_child(torch)
+	_build_ui()
+	_audio_setup()
+	_reset_round()
+	_mode(Mode.MENU)
+	if "--capture-ferry" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
+		call_deferred("_capture")
+
+func _capture() -> void:
+	await get_tree().create_timer(.6).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-title.png")
+	_mode(Mode.PLAY)
+	player_pos=depot.pos(Depot.SPAWN)
+	_camera(1.0)
+	_set_hud()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-terminal.png")
+	player_pos=depot.pos(Vector2i(13,4))+Vector3(-.55,0,.26)
+	yaw=-.22
+	pitch=-.08
+	_camera(1.0)
+	_set_hud()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/ferry-radio.png")
+	get_tree().quit()
+
+func _reset_round() -> void:
+	player_pos=depot.pos(Depot.SPAWN)
+	yaw=0
+	pitch=0
+	clock=0
+	stride=0
+	tapes=[false,false,false]
+	batteries=[false,false]
+	broadcast=false
+	hidden=false
+	battery=100
+	fuel=1
+	light_on=true
+	crouch=false
+	active_since=0
+	chase=0
+	catches=0
+	grace=0
+	attempt_time=0
+	code_entry=""
+	patrol=0
+	enemy_refresh=0
+	footbeat=0
+	enemy_path.clear()
+	depot.gate.position.y=0
+	depot.switch_light.light_color=Color("#ff6355")
+	depot.ghost.position=depot.pos(Depot.GHOST)
+	depot.ghost.hide()
+	if depot.ghost_player: depot.ghost_player.active=false
+	for n in depot.tapes: n.show()
+	for n in depot.battery_nodes: n.show()
+	_camera(1.0)
+
+func _mode(value: Mode) -> void:
+	mode=value
+	drag_left=-1
+	drag_right=-1
+	touch_axis=Vector2.ZERO
+	overlay.visible=mode!=Mode.PLAY
+	hud.visible=mode==Mode.PLAY
+	if not touch_mode and DisplayServer.get_name()!="headless":
+		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if mode==Mode.PLAY else Input.MOUSE_MODE_VISIBLE
+	if mode==Mode.PLAY:
+		if depot.ghost_player: depot.ghost_player.active=depot.ghost.visible
+		return
+	if depot.ghost_player: depot.ghost_player.active=false
+	for child in modal.get_children():
+		modal.remove_child(child)
+		child.queue_free()
+	match mode:
+		Mode.MENU:
+			_line(modal,"T E R M I N A L   0 4   /   A   N I G H T   H O R R O R",15,Color("#a9d0ce"))
+			_line(modal,"LAST FERRY",64,Color("#f3e9d2"))
+			_line(modal,"03 : 17",38,Color("#e8af77"))
+			_line(modal,"The ferry left yesterday. The radio says it is still waiting.",18,Color("#c0d1cf"))
+			_line(modal,"Left thumb to move   ·   Right swipe to look" if touch_mode else "WASD move   ·   Mouse look   ·   E interact   ·   F light   ·   C crouch",14,Color("#8eafb3"))
+			_button(modal,"ENTER THE TERMINAL",_start)
+		Mode.PAUSE:
+			_line(modal,"TERMINAL 04 // PAUSED",39,Color("#f3e9d2"))
+			var notes := PackedStringArray()
+			for i in tapes.size():
+				if tapes[i]: notes.append(TAPE_NAMES[i])
+			_line(modal,"LOGBOOK  /  "+("No logs recovered yet" if notes.is_empty() else "  •  ".join(notes)),15,Color("#a9d0ce"))
+			_button(modal,"RESUME",func():_mode(Mode.PLAY))
+			_button(modal,"AUDIO: "+("OFF" if sound_off else "ON"),_toggle_audio)
+			_button(modal,"RESTART",_start)
+			_button(modal,"ASSET CREDITS",func(): OS.shell_open("https://github.com/h1collab/ggme/blob/last-ferry-0317/ferry/CREDITS.md"))
+		Mode.KEYPAD:
+			_line(modal,"PIER 04 // GATE OVERRIDE",33,Color("#eac292"))
+			clue_read=_line(modal,"FREIGHT  →  TICKETS  →  PUMP",17,Color("#a9d0ce"))
+			keypad_read=_line(modal,"_ _ _ _",37,Color("#f5e7cb"))
+			var row := HBoxContainer.new()
+			row.alignment=BoxContainer.ALIGNMENT_CENTER
+			modal.add_child(row)
+			for i in range(10):
+				_button(row,str(i),func():_keypad_digit(str(i)),Vector2(47,43))
+			var actions:=HBoxContainer.new()
+			actions.alignment=BoxContainer.ALIGNMENT_CENTER
+			modal.add_child(actions)
+			_button(actions,"CLEAR",_keypad_clear,Vector2(120,45))
+			_button(actions,"OPEN",_keypad_submit,Vector2(120,45))
+			_button(actions,"BACK",func():_mode(Mode.PLAY),Vector2(120,45))
+		Mode.WIN:
+			_line(modal,"THE CLOCK MOVED",43,Color("#f3e9d2"))
+			_line(modal,"03:18. The lights on the water were finally moving away.",17,Color("#c0d1cf"))
+			_line(modal,"ESCAPED  /  %02d:%02d  /  RESET BY THE WATCHMAN: %d" % [int(attempt_time)/60,int(attempt_time)%60,catches],14,Color("#e8af77"))
+			_button(modal,"PLAY AGAIN",_start)
+
+func _start() -> void:
+	_reset_round()
+	_note("Three log tapes are still in the building.",5)
+	_mode(Mode.PLAY)
+
+func _toggle_audio() -> void:
+	sound_off=not sound_off
+	room_tone.stream_paused=sound_off
+	signal_fx.volume_db=-80 if sound_off else -16
+	_mode(Mode.PAUSE)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode==KEY_ESCAPE:
+			if mode==Mode.PLAY:_mode(Mode.PAUSE)
+			elif mode==Mode.PAUSE or mode==Mode.KEYPAD:_mode(Mode.PLAY)
+			return
+		if mode==Mode.MENU and event.physical_keycode==KEY_ENTER:
+			_start()
+			return
+		if mode==Mode.KEYPAD:
+			var code: int = event.physical_keycode
+			if code>=KEY_0 and code<=KEY_9:_keypad_digit(str(code-KEY_0))
+			elif code==KEY_ENTER:_keypad_submit()
+			elif code==KEY_BACKSPACE:_keypad_clear()
+			return
+		if mode==Mode.PLAY:
+			match event.physical_keycode:
+				KEY_E: _interact()
+				KEY_F: _toggle_light()
+				KEY_C: crouch=not crouch
+	if mode!=Mode.PLAY:return
+	if event is InputEventMouseMotion and not touch_mode:
+		_look(event.relative*.0026)
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var dest := _control_at(event.position)
+			if not dest.is_empty():
+				_touch_action(dest)
+			elif event.position.x<get_viewport().get_visible_rect().size.x*.43 and drag_left<0:
+				drag_left=event.index
+				left_start=event.position
+			elif drag_right<0:
+				drag_right=event.index
+		else:
+			if event.index==drag_left:
+				drag_left=-1
+				touch_axis=Vector2.ZERO
+			if event.index==drag_right:drag_right=-1
+	if event is InputEventScreenDrag:
+		if event.index==drag_left:
+			touch_axis=((event.position-left_start)/80.0).limit_length(1.0)
+		if event.index==drag_right:
+			_look(event.relative*.0041)
+
+func _look(delta: Vector2) -> void:
+	yaw -= delta.x
+	pitch=clampf(pitch-delta.y,-1.30,1.30)
+
+func _control_at(at: Vector2) -> String:
+	var q:=hud.get_global_transform_with_canvas().affine_inverse()*at
+	for k in action_buttons:
+		if action_buttons[k].get_global_rect().has_point(q): return k
+	return ""
+
+func _touch_action(k: String) -> void:
+	match k:
+		"USE":_interact()
+		"LIGHT":_toggle_light()
+		"CROUCH":crouch=not crouch
+		"PAUSE":_mode(Mode.PAUSE)
+
+func _toggle_light() -> void:
+	light_on=not light_on if battery>0 else false
+
+func _physics_process(dt: float) -> void:
+	if mode!=Mode.PLAY: return
+	clock+=dt
+	attempt_time+=dt
+	grace=maxf(0,grace-dt)
+	var v:=touch_axis
+	if not touch_mode:
+		v=Vector2(
+			float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
+			float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))
+		).limit_length(1)
+	var run:=not crouch and not touch_mode and Input.is_physical_key_pressed(KEY_SHIFT) and fuel>.07
+	fuel=clampf(fuel+dt*(-.26 if run and v.length_squared()>.01 else .24),0,1)
+	if not hidden:
+		var speed:=1.38 if crouch else (4.95 if run else 3.18)
+		var delta:=Vector3(v.x,0,v.y).rotated(Vector3.UP,yaw)*dt*speed
+		if _free_step(player_pos+Vector3(delta.x,0,0)): player_pos.x+=delta.x
+		if _free_step(player_pos+Vector3(0,0,delta.z)): player_pos.z+=delta.z
+		stride+=dt*v.length()*(7.3 if run else (2.6 if crouch else 4.4))
+		if v.length_squared()>.028:
+			footbeat+=dt*(1.55 if run else .83)
+			if footbeat>0.54:
+				footbeat=0
+				_cue(.61 if run else .74,-26 if crouch else -20)
+	else:
+		player_pos=hide_pos
+	if light_on and not hidden:
+		battery=maxf(0,battery-dt*.57)
+		if battery<=0: light_on=false
+	_camera(dt)
+	_stalker(dt,run and v.length_squared()>.05)
+	if broadcast and depot.gate.position.y<2.9 and code_entry==CODE:
+		depot.gate.position.y=minf(2.9,depot.gate.position.y+dt*2.06)
+	_set_hud()
+
+func _free_step(point: Vector3) -> bool:
+	var gate_z: float = depot.pos(Depot.EXIT).z
+	return depot.walkable(point) and (depot.gate.position.y>2.35 or point.z>=gate_z+.25)
+
+func _camera(dt: float) -> void:
+	var eyes:=1.04 if crouch or hidden else 1.65
+	var to:=player_pos+Vector3(0,eyes+sin(stride*2.0)*.026,0)
+	if dt>=1: camera.position=to
+	else: camera.position=camera.position.lerp(to,1.0-exp(-dt*15))
+	camera.rotation=Vector3(pitch,yaw,0)
+	torch.visible=light_on and not hidden and battery>0
+	torch.light_energy=1.9 + minf(.28,battery*.007)+sin(clock*11.7)*.06
+	vignette.set_shader_parameter("dread",chase if not hidden else .16)
+
+func _find_target() -> void:
+	target=""
+	target_index=-1
+	var best:=1.95
+	if hidden:
+		target="hide"
+		return
+	for i in Depot.TAPES.size():
+		if not tapes[i]: best=_near("tape",i,depot.pos(Depot.TAPES[i]),best)
+	for i in Depot.BATTERIES.size():
+		if not batteries[i]:best=_near("battery",i,depot.pos(Depot.BATTERIES[i]),best)
+	for i in Depot.HIDES.size():
+		best=_near("hide",i,depot.pos(Depot.HIDES[i]),best)
+	best=_near("radio",0,depot.pos(Depot.RADIO),best)
+	_near("gate",0,depot.pos(Depot.EXIT),best)
+
+func _near(key: String,id: int,at: Vector3,best: float) -> float:
+	var n:=player_pos.distance_to(at)
+	if n<best and depot.visible_from(player_pos,at):
+		target=key
+		target_index=id
+		return n
+	return best
+
+func _interact() -> void:
+	if mode!=Mode.PLAY:return
+	_find_target()
+	match target:
+		"tape":
+			tapes[target_index]=true
+			depot.tapes[target_index].hide()
+			_note(TAPE_NOTES[target_index],8)
+			_cue(1.18,-16)
+		"battery":
+			batteries[target_index]=true
+			depot.battery_nodes[target_index].hide()
+			battery=minf(100,battery+44)
+			_note("Battery recovered. Use it when you need the light.",4)
+			_cue(.92,-17)
+		"hide":
+			hidden=not hidden
+			if hidden:
+				hide_pos=player_pos
+				light_on=false
+				chase=0.0
+				_note("Stay still. USE to step out.",4)
+			else:
+				grace=maxf(.75,grace)
+		"radio":
+			if not _all_tapes():
+				_note("The radio needs all three logs to reconstruct the message.",5)
+			else:
+				broadcast=true
+				_note("RADIO // Read the log digits in order: A, B, C. Go to Pier 04.",8)
+				_cue(.90,-12)
+		"gate":
+			if not broadcast:
+				_note("The pier is sealed. Restore the radio message first.",5)
+			elif code_entry==CODE:
+				if depot.gate.position.y>2.35:
+					_mode(Mode.WIN)
+					_cue(1.48,-12)
+				else:
+					_note("The gate is lifting. Wait for it to clear.",2.4)
+			else:
+				code_entry=""
+				_mode(Mode.KEYPAD)
+		_: _note("Get closer to an object to interact.",2)
+
+func _all_tapes() -> bool:
+	return tapes[0] and tapes[1] and tapes[2]
+
+func _keypad_digit(d: String) -> void:
+	if code_entry.length()<4:
+		code_entry+=d
+		keypad_read.text=code_entry+"·".repeat(4-code_entry.length())
+		_cue(.85,-24)
+
+func _keypad_clear() -> void:
+	code_entry=""
+	keypad_read.text="_ _ _ _"
+
+func _keypad_submit() -> void:
+	if code_entry==CODE and broadcast:
+		depot.switch_light.light_color=Color("#92e6ab")
+		_mode(Mode.PLAY)
+		_note("Gate unlocked. USE at the gate to board.",4)
+		_cue(1.45,-14)
+	else:
+		_keypad_clear()
+		clue_read.text="INCORRECT  /  Check the A → B → C recording order."
+		_cue(.61,-18)
+
+func _stalker(dt: float,noisy: bool) -> void:
+	if not tapes.has(true):return
+	active_since+=dt
+	if active_since<6.5:return
+	if not depot.ghost.visible:
+		depot.ghost.show()
+		if depot.ghost_player: depot.ghost_player.active=true
+		_note("Footsteps on the tiles. Switch off the light and crouch.",5)
+	var e: Vector3=depot.ghost.position
+	var distance:=e.distance_to(player_pos)
+	var sight: bool=not hidden and grace<=0 and distance<(12.6 if light_on else (8.7 if noisy else (3.15 if crouch else 6.2))) and depot.visible_from(e,player_pos)
+	chase=clampf(chase+dt*(1.05 if sight else -.58),0,1)
+	enemy_refresh-=dt
+	var want:Vector2i
+	var points:=[Vector2i(9,5),Vector2i(13,5),Vector2i(12,10),Vector2i(9,11),Vector2i(6,10),Vector2i(6,5)]
+	if sight or chase>.55:
+		want=depot.cell(player_pos)
+	else:
+		want=points[patrol]
+		if e.distance_to(depot.pos(want))<.32: patrol=(patrol+1)%points.size()
+	if enemy_refresh<=0:
+		enemy_refresh=.24
+		enemy_path=depot.route(depot.cell(e),want)
+	var dest:Vector3=depot.pos(enemy_path[0]) if not enemy_path.is_empty() else (player_pos if sight and depot.visible_from(e,player_pos) else e)
+	var d:=dest-e
+	if d.length()>0.04:
+		depot.ghost.position=e.move_toward(dest,(2.78 if sight else 1.67)*dt)
+		depot.ghost.rotation.y=lerp_angle(depot.ghost.rotation.y,atan2(-d.x,-d.z),minf(1,dt*8))
+	if distance<.85 and sight and not hidden:
+		_caught()
+
+func _caught() -> void:
+	catches+=1
+	grace=7.0
+	chase=0.0
+	hidden=false
+	player_pos=depot.pos(Depot.SPAWN)
+	depot.ghost.position=depot.pos(Depot.GHOST)
+	enemy_path.clear()
+	yaw=0
+	pitch=0
+	light_on=false
+	battery=maxf(battery,29)
+	_camera(1.0)
+	_note("03:17 again. Your recordings are still in your pocket.",7)
+	_cue(.42,-9)
+
+func _set_hud() -> void:
+	text_timer=maxf(0,text_timer-get_physics_process_delta_time())
+	log_line.visible=text_timer>0
+	objective.text="COLLECT LOGS  /  %s of 3" % tapes.count(true) if not _all_tapes() else ("RECONSTRUCT THE RADIO MESSAGE" if not broadcast else ("BOARD AT PIER 04" if code_entry==CODE else "UNLOCK THE GATE AT PIER 04"))
+	meters.text="FLASHLIGHT %02d%%   /   %s" % [roundi(battery),"HIDDEN" if hidden else ("CROUCH" if crouch else "STANDING")]
+	danger_text.text="HEARD" if chase>.55 else ""
+	_find_target()
+	var labels:={"tape":"TAKE LOG","battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
+	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
+
+func _note(msg: String,duration:float) -> void:
+	text_timer=duration
+	log_line.text=msg
+	log_line.show()
+
+func _audio_setup() -> void:
+	room_tone=AudioStreamPlayer.new()
+	room_tone.stream=_wav(true)
+	room_tone.volume_db=-29
+	add_child(room_tone)
+	room_tone.play()
+	signal_fx=AudioStreamPlayer.new()
+	signal_fx.stream=_wav(false)
+	add_child(signal_fx)
+
+func _cue(rate:float,volume:float) -> void:
+	if not signal_fx or sound_off:return
+	signal_fx.pitch_scale=rate
+	signal_fx.volume_db=volume
+	signal_fx.play()
+
+func _wav(looped:bool) -> AudioStreamWAV:
+	var sample:=AudioStreamWAV.new()
+	sample.format=AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate=16000
+	var count:=32000 if looped else 5760
+	var bytes:=PackedByteArray()
+	bytes.resize(count*2)
+	for i in count:
+		var t:=float(i)/16000.0
+		var a:=sin(TAU*42*t)*.31+sin(TAU*55.5*t)*.22 if looped else sin(TAU*(113-t*155)*t)*.62*exp(-t*13)
+		bytes.encode_s16(i*2,int(a*29000))
+	sample.data=bytes
+	if looped:
+		sample.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		sample.loop_end=count
+	return sample
+
+func _build_ui() -> void:
+	var layer:=CanvasLayer.new()
+	add_child(layer)
+	screen=Control.new()
+	layer.add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var film:=ColorRect.new()
+	screen.add_child(film)
+	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	film.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	vignette=ShaderMaterial.new()
+	vignette.shader=preload("res://ferry/frame.gdshader")
+	film.material=vignette
+	hud=Control.new()
+	screen.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	objective=_line(hud,"",20,Color("#e8ede0"))
+	_pin(objective,Control.PRESET_TOP_LEFT,Vector2(32,29))
+	var title:=_line(hud,"LAST FERRY  /  03:17",17,Color("#beccc6"))
+	_pin(title,Control.PRESET_TOP_RIGHT,Vector2(-30,29))
+	meters=_line(hud,"",15,Color("#e4c79e"))
+	_pin(meters,Control.PRESET_BOTTOM_LEFT,Vector2(28,-20 if not touch_mode else -151))
+	danger_text=_line(hud,"",22,Color("#f89a82"))
+	_pin(danger_text,Control.PRESET_CENTER_TOP,Vector2(-54,64))
+	var sight_dot:=_line(hud,"·",26,Color("#e6ded1"))
+	_pin(sight_dot,Control.PRESET_CENTER,Vector2.ZERO)
+	prompt=_line(hud,"",18,Color("#dfeadd"))
+	prompt.custom_minimum_size.x=420
+	_pin(prompt,Control.PRESET_CENTER_BOTTOM,Vector2(0,-124))
+	log_line=_line(hud,"",16,Color("#e6cfb5"))
+	log_line.custom_minimum_size.x=970
+	log_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_pin(log_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-77))
+	if touch_mode:
+		for row in [["USE",Vector2(-22,-22)],["LIGHT",Vector2(-120,-22)],["CROUCH",Vector2(-218,-22)],["PAUSE",Vector2(-22,-91)]]:
+			var pad:=Panel.new()
+			pad.size=Vector2(89,58)
+			pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			pad.add_theme_stylebox_override("panel",_style(Color(0.05,.10,.11,.73),Color("#527274")))
+			hud.add_child(pad)
+			_pin(pad,Control.PRESET_BOTTOM_RIGHT,row[1])
+			var tag:=_line(pad,row[0],13,Color("#deebe0"))
+			tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			tag.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+			action_buttons[row[0]]=pad
+		var move:=_line(hud,"DRAG TO MOVE",13,Color("#92b3ad"))
+		_pin(move,Control.PRESET_BOTTOM_LEFT,Vector2(31,-67))
+	overlay=ColorRect.new()
+	overlay.color=Color(.026,.057,.066,.87)
+	screen.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center:=CenterContainer.new()
+	overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal=VBoxContainer.new()
+	modal.custom_minimum_size.x=635
+	modal.add_theme_constant_override("separation",12)
+	modal.alignment=BoxContainer.ALIGNMENT_CENTER
+	center.add_child(modal)
+
+func _pin(a:Control,b:int,c:Vector2) -> void:
+	a.set_anchors_and_offsets_preset(b,Control.PRESET_MODE_KEEP_SIZE)
+	a.position+=c
+
+func _line(node: Control,value: String,font: int,col: Color) -> Label:
+	var label:=Label.new()
+	label.text=value
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size",font)
+	label.add_theme_color_override("font_color",col)
+	label.add_theme_color_override("font_shadow_color",Color("#172325"))
+	label.add_theme_constant_override("shadow_offset_y",2)
+	node.add_child(label)
+	return label
+
+func _style(col: Color,border: Color) -> StyleBoxFlat:
+	var box:=StyleBoxFlat.new()
+	box.bg_color=col
+	box.border_color=border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(7)
+	return box
+
+func _button(node: Control,title:String,action:Callable,extent:=Vector2(298,49)) -> void:
+	var b:=Button.new()
+	b.text=title
+	b.custom_minimum_size=extent
+	b.add_theme_font_size_override("font_size",16)
+	b.add_theme_stylebox_override("normal",_style(Color("#264143"),Color("#668b83")))
+	b.add_theme_stylebox_override("hover",_style(Color("#3a5958"),Color("#add4c2")))
+	b.add_theme_stylebox_override("pressed",_style(Color("#526f68"),Color("#d9e8c8")))
+	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(action)
+	node.add_child(b)

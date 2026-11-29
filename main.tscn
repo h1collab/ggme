@@ -1,6 +1,4 @@
 [gd_scene load_steps=2 format=3]
-
-[ext_resource type="Script" path="res://harbor/game.gd" id="1"]
-
-[node name="NeonHarbor" type="Node3D"]
+[ext_resource type="Script" path="res://ferry/game.gd" id="1"]
+[node name="LastFerry" type="Node3D"]
 script = ExtResource("1")

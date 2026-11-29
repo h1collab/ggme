@@ -1,40 +1,28 @@
-; NEON HARBOR: AFTERSHIFT - Godot 4.7.2
+; LAST FERRY: 03:17 — Godot 4.7
 config_version=5
 
 [application]
-config/name="NEON HARBOR: AFTERSHIFT"
-config/icon="res://harbor/icon.svg"
+config/name="LAST FERRY: 03:17"
+config/icon="res://ferry/icon.svg"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.7", "Mobile")
-boot_splash/bg_color=Color(0.004, 0.006, 0.009, 1)
+config/features=PackedStringArray("4.7","Mobile")
+boot_splash/bg_color=Color(0.035,0.062,0.08,1)
 boot_splash/show_image=false
 
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-window/handheld/orientation=1
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
 
 [rendering]
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.gl_compatibility="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.002, 0.003, 0.005, 1)
-anti_aliasing/quality/msaa_3d=2
-anti_aliasing/quality/use_debanding=true
+anti_aliasing/quality/msaa_3d=1
 textures/default_filters/anisotropic_filtering_level=3
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/positional_shadow/atlas_size=2048
-
-[physics]
-3d/default_gravity=18.0
-
-[input]
-move_forward={"deadzone":0.3,"events":[Object(InputEventKey,"physical_keycode":87),Object(InputEventKey,"physical_keycode":4194320)]}
-move_back={"deadzone":0.3,"events":[Object(InputEventKey,"physical_keycode":83),Object(InputEventKey,"physical_keycode":4194322)]}
-move_left={"deadzone":0.3,"events":[Object(InputEventKey,"physical_keycode":65),Object(InputEventKey,"physical_keycode":4194319)]}
-move_right={"deadzone":0.3,"events":[Object(InputEventKey,"physical_keycode":68),Object(InputEventKey,"physical_keycode":4194321)]}
-sprint={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":4194325)]}
-interact={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":69),Object(InputEventMouseButton,"button_index":1)]}
-flashlight={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":70)]}

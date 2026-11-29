@@ -1,0 +1,86 @@
+name: Last Ferry Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [last-ferry-0317]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: '4.7.2'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download four credited horror-game assets from the official Sketchfab API
+        env:
+          SKETCHFAB_TOKEN: ${{ secrets.SKETCHFAB_TOKEN }}
+          SKETCHFAB_OAUTH_ACCESS_TOKEN: ${{ secrets.SKETCHFAB_OAUTH_ACCESS_TOKEN }}
+        run: python3 tools/fetch_neon_sketchfab.py --last-ferry
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.1 platforms;android-35'
+      - name: Install Godot and Android debug template
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl --fail --location --retry 2 -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot* /usr/local/bin/godot
+          curl --fail --location --retry 2 -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          slot="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$slot"
+          unzip -p /tmp/templates.tpz templates/android_debug.apk > "$slot/android_debug.apk"
+          test -s "$slot/android_debug.apk"
+      - name: Test landscape controls, puzzle and ending
+        run: |
+          godot --headless --path . --import
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script ferry/smoke.gd -- --touch --require-real
+      - name: Configure signing and export
+        run: |
+          mkdir -p "$HOME/.config/godot" build
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/ferry-debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          keytool -genkeypair -keyalg RSA -keysize 2048 -alias androiddebugkey -keypass android -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+          godot --headless --path . --import
+          godot --headless --path . --export-debug Android build/last-ferry-0317.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify build/last-ferry-0317.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: last-ferry-android
+          path: build/last-ferry-0317.apk
+          if-no-files-found: error
+      - name: Render the title and terminal in landscape
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          set -o pipefail
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 150s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --resolution 1280x720 --rendering-method gl_compatibility --audio-driver Dummy -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
+          test -s /tmp/ferry-title.png
+          test -s /tmp/ferry-terminal.png
+          test -s /tmp/ferry-radio.png
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/ferry-render.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: last-ferry-preview
+          path: |
+            /tmp/ferry-title.png
+            /tmp/ferry-terminal.png
+            /tmp/ferry-radio.png
+          if-no-files-found: error

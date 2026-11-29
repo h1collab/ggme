@@ -14,7 +14,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "harbor" / "sketchfab.json"
+MANIFEST = ROOT / ("ferry/models.json" if "--last-ferry" in sys.argv else "harbor/sketchfab.json")
 OUTPUT = ROOT / "harbor" / "imported"
 API = "https://api.sketchfab.com/v3/models/"
 LICENSE = "https://creativecommons.org/licenses/by/4.0/"
@@ -184,7 +184,7 @@ def main():
     items=json.loads(MANIFEST.read_text())
     for index,item in enumerate(items):
         uid,slot=item["uid"],item["slot"]
-        if not re.fullmatch(r"[a-f0-9]{32}",uid) or slot not in {"coupe","lamp","container","signal","spruce","broadleaf","walker","sedan","compact"}:
+        if not re.fullmatch(r"[a-f0-9]{32}",uid) or slot not in {"coupe","lamp","container","signal","spruce","broadleaf","walker","sedan","compact","radio","crate"}:
             raise AssetError("unexpected asset manifest entry")
         tag=f"Sketchfab {slot}"
         meta=api_json(uid,tag+" metadata")
@@ -210,7 +210,7 @@ def main():
         except AssetError as e:
             raise AssetError(f"{tag}: {e}") from None
         print(f"{tag}: verified CC BY 4.0 model downloaded ({len(data):,} bytes)",flush=True)
-    print("Nine credited Sketchfab models are ready for Godot.",flush=True)
+    print(f"{len(items)} credited Sketchfab models are ready for Godot.",flush=True)
 
 
 if __name__=="__main__":
