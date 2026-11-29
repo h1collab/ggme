@@ -5,6 +5,9 @@ const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Field = preload("res://backrooms/field94.gd")
+const Skinstealer=preload("res://backrooms/skinstealer.gd")
+const HALL_FACE=preload("res://backrooms/smiler_hall.svg")
+const HALL_FACE_SHADER=preload("res://backrooms/smiler0.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const CELL = 6.0
@@ -46,6 +49,11 @@ var map: Array=[]
 var zone := -1
 var pieces: Array[Node3D]=[]
 var hunter: Node3D
+var skinstealer:Skinstealer
+var mimic_contact:MeshInstance3D
+var hall_smiler:MeshInstance3D
+var hall_smiler_material:ShaderMaterial
+const HALL_SMILER_Z:=38.0
 var door: Node3D
 var lift_floor: Label3D
 var lift_panels: Array[Node3D]=[]
@@ -628,7 +636,61 @@ func _hall() -> void:
 	_light(Vector3(0,2.67,14.0),Color("ee5740"),.53,6.1)
 	_label(Vector3(0,2.65,119.0),"EXIT  /  01",1.56,.30,PI,"e2edcc","395e47")
 	_frame(Vector2(0,126.85),PI,"EXIT",true)
-	_entity()
+	skinstealer=Skinstealer.new()
+	skinstealer.name="Skinstealer"
+	add_child(skinstealer)
+	skinstealer.build()
+	hunter=skinstealer
+	_mimic_grounding()
+	_place_hall_smiler()
+
+func _mimic_grounding()->void:
+	var g:=Gradient.new()
+	g.colors=PackedColorArray([Color(.052,.028,.024,.55),Color(.052,.028,.024,0.)])
+	var soft:=GradientTexture2D.new();soft.gradient=g;soft.width=48;soft.height=48
+	soft.fill=GradientTexture2D.FILL_RADIAL
+	soft.fill_from=Vector2(.5,.5);soft.fill_to=Vector2(.5,0.)
+	var shadow:=StandardMaterial3D.new()
+	shadow.albedo_texture=soft
+	shadow.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var footprint:=QuadMesh.new();footprint.size=Vector2(.91,.74);footprint.material=shadow
+	mimic_contact=MeshInstance3D.new()
+	mimic_contact.mesh=footprint
+	mimic_contact.rotation.x=-PI*.5
+	mimic_contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mimic_contact)
+	var key:=OmniLight3D.new()
+	key.light_cull_mask=2
+	key.position=Vector3(-1.02,2.53,-3.02)
+	key.light_color=Color("e0ceaf")
+	key.light_energy=.85
+	key.omni_range=4.0
+	key.omni_attenuation=1.32
+	add_child(key)
+
+func _place_hall_smiler()->void:
+	hall_smiler_material=ShaderMaterial.new()
+	hall_smiler_material.shader=HALL_FACE_SHADER
+	hall_smiler_material.set_shader_parameter("face",HALL_FACE)
+	var surface:=QuadMesh.new()
+	surface.size=Vector2(1.39,.695)
+	surface.material=hall_smiler_material
+	hall_smiler=MeshInstance3D.new()
+	hall_smiler.name="SmilerAtWardDoor"
+	hall_smiler.mesh=surface
+	hall_smiler.position=Vector3(-2.04,1.68,HALL_SMILER_Z)
+	hall_smiler.rotation.y=PI-.76
+	hall_smiler.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(hall_smiler)
+	hall_smiler.hide()
+
+func glimpse_hall_smiler(player_z:float)->void:
+	if not is_instance_valid(hall_smiler): return
+	var offset:=HALL_SMILER_Z-player_z
+	var visibility:=smoothstep(0.,4.2,offset)*(1.-smoothstep(13.,22.,offset))
+	hall_smiler_material.set_shader_parameter("opacity",visibility*.89)
+	hall_smiler.visible=visibility>.012
 
 func _entity() -> void:
 	hunter=Node3D.new()
@@ -666,6 +728,10 @@ func pose_enemy(pos: Vector2,angle: float,t: float,pace: float) -> void:
 	if not is_instance_valid(hunter): return
 	hunter.position=Vector3(pos.x,maxf(0,sin(t*12.0)*.055*pace),pos.y)
 	hunter.rotation.y=angle
+	if is_instance_valid(skinstealer):
+		skinstealer.pose(t,pace)
+		mimic_contact.position=Vector3(pos.x,.003,pos.y)
+		return
 	for i in pieces.size():
 		pieces[i].rotation.x=sin(t*9.2+i*PI+(1.4 if i>=2 else 0.0))*.69*pace
 

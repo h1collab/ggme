@@ -764,6 +764,7 @@ func _camera(run: float) -> void:
 	torch.spot_angle=19. if zone==0 else 31.
 
 func _chase(dt: float) -> void:
+	world.glimpse_hall_smiler(position2.y)
 	if grace<=0:
 		# The pursuer is fast enough to catch a walker but briefly slows at carts.
 		var speed:=6.22 if absf(enemy.y-position2.y)>3.5 else 5.60
@@ -1064,7 +1065,9 @@ func _chase_intro_tick(t:float)->void:
 		intro_arms[i].position=Vector3(side*(.37-.07*brace),-.55+.25*brace-.45*leave,-.39-.29*brace)
 		intro_arms[i].rotation=Vector3(-.32+.53*brace,side*.12,side*.15)
 	torch.hide()
-	world.pose_enemy(Vector2(-.14,lerpf(-4.75,-3.91,smoothstep(2.17,3.16,t))),PI,age,0.)
+	var approach:=smoothstep(2.17,3.16,t)
+	var creep:=smoothstep(2.2,2.47,t)*(1.-smoothstep(3.02,3.19,t))*.46
+	world.pose_enemy(Vector2(-.14,lerpf(-4.75,-3.91,approach)),PI,t,0. if reduced else creep)
 	var fade:=1.-smoothstep(.02,.33,t)
 	if reduced:
 		fade=maxf(fade,.92*(1.-smoothstep(.03,.17,abs(t-2.18))))

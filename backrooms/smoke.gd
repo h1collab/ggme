@@ -151,6 +151,11 @@ func run() -> void:
 	game._transit(1.5)
 	verify_loading()
 	check(game.zone==1 and game.state==Game.State.CHASE_INTRO and game.saved_stage==0,"Opening the exit shows the chase intro before writing a checkpoint")
+	var mimic:=game.world.skinstealer
+	check(mimic!=null and game.world.hunter==mimic and mimic.mesh_parts>=22 and mimic.shoulders.size()==2 and mimic.knees.size()==2,"The cutscene uses the new modeled and jointed Skinstealer")
+	var idle:=mimic.shoulders[0].rotation.x
+	mimic.pose(.24,.95)
+	check(absf(mimic.shoulders[0].rotation.x-idle)>.1,"The Skinstealer animates its chase limbs")
 	check(not game.transfer_bands[1].visible and game.sound.last_mode==2,"The transfer tear disappears and the chase music waits")
 	var height_before:=game.cam.position.y
 	game._chase_intro_tick(.97)
@@ -183,6 +188,12 @@ func run() -> void:
 	for child in game.world.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh.material==game.world.materials[16]: doors+=child.multimesh.instance_count
 	check(doors>150,"Door frames, cart rails and conduits have actual batched geometry")
+	var smile:=game.world.hall_smiler
+	check(smile!=null and smile.mesh is QuadMesh and not smile.visible,"Level ! Smiler is a separate, initially hidden face mesh")
+	game.world.glimpse_hall_smiler(29.)
+	check(smile.visible and game.world.hall_smiler_material.get_shader_parameter("opacity")>.7,"Smiler appears on approach to its ward door")
+	game.world.glimpse_hall_smiler(39.)
+	check(not smile.visible and game.world.walkable(Vector2(smile.position.x,smile.position.z)),"The face fades after the player passes and adds no collision")
 	for cart in World.COURSE:
 		check(not game.world.walkable(cart),"Medical cart must block movement")
 		check(game.world.walkable(Vector2(-signf(cart.x)*1.40,cart.y)),"Medical cart needs running gap")
@@ -201,6 +212,7 @@ func run() -> void:
 	game._transit(1.5)
 	verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
+	check(game.world.skinstealer==null and game.world.hall_smiler==null and game.world.pieces.size()==4,"Level 1 keeps its existing separate patrol")
 	game.torch_on=false
 	var elevator: Dictionary={}
 	var report: Dictionary={}
