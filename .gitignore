@@ -21,3 +21,7 @@ ferry/fonts/LXGWWenKaiLite-Regular.ttf.import
 
 # Pinned CC0 Poly Haven desk, downloaded at build time.
 ferry/desk_asset/
+
+# Locked photographic Level 94 sources are fetched for local builds and CI.
+backrooms/field94_art/*.jpg
+backrooms/field94_art/*.png

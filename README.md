@@ -14,7 +14,7 @@ required to play.
 
 ## Play
 
-- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Motion installs as a separate app from the earlier sideloads and does not inherit their device save.
+- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. Level 94 Realism installs separately from earlier sideloads and does not inherit their device saves.
 - Touch: left stick moves, drag the right side to look, tap **USE** on an item,
   and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
 - Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
@@ -25,8 +25,10 @@ required to play.
 ## Build and verify
 
 ```sh
+python -m pip install Pillow==11.3.0
+python tools/fetch_backrooms_94_assets.py
 godot --headless --path . --import
-XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script backrooms/smoke.gd -- --touch
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script backrooms/smoke.gd -- --touch --require-photo94
 ```
 
 This branch's project entry point is `backrooms/main.tscn`. The older game
@@ -41,3 +43,7 @@ To add a level, extend the chapter sequence and checkpoint routing in
 `backrooms/world.gd`. Existing chapters should retain their checkpoint indices.
 
 Level 94 uses original terrain, sky, houses and grass meshes. Wind and footsteps animate the grass blades in one instanced shader. The level was inspired by [Backrooms Wiki: Level 94 — Motion](https://backrooms-wiki.wikidot.com/level-94), without reusing its prose or images.
+
+### Level 94 photographic sources
+
+The environment uses original 3D terrain, structures and animation with the following [Poly Haven CC0](https://polyhaven.com/license) surfaces and photographs: [Grass Ground](https://polyhaven.com/a/grass_ground), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Weathered Plank Siding](https://polyhaven.com/a/weathered_plank_siding), [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), [Suburban Field 01](https://polyhaven.com/a/suburban_field_01) and [Kloppenheim 01](https://polyhaven.com/a/kloppenheim_01). The two photographic panoramas are prepared at 4096×2048; they do not require network when playing. The build script verifies the source checksums; the Android smoke test refuses flat-color fallbacks.

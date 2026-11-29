@@ -1,0 +1,74 @@
+[
+  {
+    "file": "meadow.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_diff_2k.jpg",
+    "sha256": "4272bddc71a7fa659d1deeb13a9df8c42e68a5ac8cde7523187e4a081e028258",
+    "asset": "grass_ground"
+  },
+  {
+    "file": "meadow_n.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_nor_gl_1k.jpg",
+    "sha256": "7000e2ccd479bb7b66dcdf4faef7b47554324566886314ca620cbf03e274e826",
+    "asset": "grass_ground"
+  },
+  {
+    "file": "track.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_path_2/grass_path_2_diff_2k.jpg",
+    "sha256": "e6b353085d0fc0062832e70cfdf1b77f8b886a1fbb303541479e4f99a3b3ee79",
+    "asset": "grass_path_2"
+  },
+  {
+    "file": "track_n.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_path_2/grass_path_2_nor_gl_1k.jpg",
+    "sha256": "4f6e911619d4c79a6bc340a64eac1e5fcbae8e54ea2674ed1892f6a9a1dfb5fa",
+    "asset": "grass_path_2"
+  },
+  {
+    "file": "siding.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/weathered_plank_siding/weathered_plank_siding_diff_2k.jpg",
+    "sha256": "e34b0bd8e5f7c5dafd62001074115be28edf8fa88043650dbafef8c7b34b13e7",
+    "asset": "weathered_plank_siding"
+  },
+  {
+    "file": "siding_n.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg",
+    "sha256": "229440bb21992d7f97bbbe03f6488e21cc061119ab3774ad0c30e352c9690a74",
+    "asset": "weathered_plank_siding"
+  },
+  {
+    "file": "roof.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grey_roof_01/grey_roof_01_diff_2k.jpg",
+    "sha256": "880583ff7508599b1dd6e83a6c70604120ad35f7ad187b1e98457c1a9d7b54ed",
+    "asset": "grey_roof_01"
+  },
+  {
+    "file": "roof_n.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_01/grey_roof_01_nor_gl_1k.jpg",
+    "sha256": "2d37930361e93495706b43b9406744c43c9c86eb1b813562e787f9ead2c429cd",
+    "asset": "grey_roof_01"
+  },
+  {
+    "file": "blades_rgb.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/grass_medium_01/grass_medium_01_diff_2k.jpg",
+    "sha256": "f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68",
+    "asset": "grass_medium_01"
+  },
+  {
+    "file": "blades_alpha.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/grass_medium_01/grass_medium_01_alpha_2k.png",
+    "sha256": "4af2c3d5ebf167764ad3746f8c925dc4fbe28f0df023656599123cb593b793dd",
+    "asset": "grass_medium_01"
+  },
+  {
+    "file": "day.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/suburban_field_01.jpg",
+    "sha256": "34495159bd99090ddaa0ae902ef50fbec34e0be4c9e0f7f483255fe9daa180f5",
+    "asset": "suburban_field_01"
+  },
+  {
+    "file": "dusk.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/kloppenheim_01.jpg",
+    "sha256": "e2116eed1b1242c4df294e9fecf6e212eb8a99082aa1f56491b9b95a84c5f3da",
+    "asset": "kloppenheim_01"
+  }
+]

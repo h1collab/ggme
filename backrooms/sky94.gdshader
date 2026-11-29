@@ -1,5 +1,8 @@
 shader_type sky;
 uniform float dusk = 0.0;
+uniform bool use_photo = false;
+uniform sampler2D day_photo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dusk_photo : source_color, filter_linear_mipmap, repeat_enable;
 float rnd(vec2 p){return fract(sin(dot(p,vec2(147.161,311.7)))*43758.5453);}
 float noise(vec2 p){
 	vec2 i=floor(p),f=fract(p);
@@ -8,6 +11,16 @@ float noise(vec2 p){
 }
 void sky(){
 	vec3 ray=EYEDIR;
+	if(use_photo){
+		float u=atan(ray.x, -ray.z)/(6.2831853)+.5;
+		float v=acos(clamp(ray.y,-.999,.999))/3.14159265;
+		float top=clamp(v,.01,.460);
+		vec3 day=texture(day_photo,vec2(u-.028,top)).rgb;
+		vec3 evening=texture(dusk_photo,vec2(u+.59,top)).rgb;
+		vec3 ground_haze=mix(vec3(.50,.53,.54),vec3(.32,.32,.31),dusk);
+		vec3 shot=mix(day*.90,evening*.74,dusk);
+		COLOR=mix(shot,ground_haze,smoothstep(.449,.482,v));
+	}else{
 	float y=clamp(ray.y,0.0,1.0);
 	vec3 horizon=mix(vec3(.62,.76,.88),vec3(.89,.58,.43),dusk);
 	vec3 zenith=mix(vec3(.16,.49,.78),vec3(.22,.33,.50),dusk);
@@ -19,4 +32,5 @@ void sky(){
 	result=mix(result,cloud,clouds*.86);
 	float sun=dot(ray,normalize(vec3(-.40,.34,-.85)));
 	COLOR=result+vec3(1.0,.75,.38)*(smoothstep(.951,1.0,sun)*.14+smoothstep(.997,.999,sun)*.64);
+	}
 }

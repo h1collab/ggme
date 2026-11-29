@@ -128,6 +128,12 @@ func run() -> void:
 	game._lift_tick(12.0)
 	check(game.state==Game.State.PLAY and game.zone==94 and game.saved_stage==94 and game.chapter_one_done,"Elevator flows into playable Level 94")
 	check(game.world.field.grass_mat.shader!=null,"Grass uses physical blade geometry and a wind shader")
+	if "--require-photo94" in OS.get_cmdline_user_args():
+		check(game.world.field.photos,"All Level 94 photographic materials are installed")
+		check(game.world.field.meadow_material.get_shader_parameter("use_photo"),"Photographic road/meadow and detail normals are active")
+		check(game.world.field.grass_mat.get_shader_parameter("use_photo"),"Grass uses the photographic blade atlas")
+		var day: Texture2D=game.world.field.sky_mat.get_shader_parameter("day_photo")
+		check(day!=null and day.get_width()==4096,"Photographic 4K sky panorama is packaged at full width")
 	var relays: Array[Dictionary]=[]
 	var station: Dictionary={}
 	for item in game.world.items:

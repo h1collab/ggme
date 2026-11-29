@@ -1,5 +1,6 @@
 extends Node3D
 
+const Photo = preload("res://backrooms/photo94.gd")
 const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Field = preload("res://backrooms/field94.gd")
 const SURFACE = preload("res://backrooms/world.gdshader")
@@ -116,7 +117,7 @@ func _env() -> void:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
 		var sky:=Sky.new()
-		var sky_mat:=ShaderMaterial.new();sky_mat.shader=FIELD_SKY
+		var sky_mat:=Photo.sky_material(FIELD_SKY,Photo.present())
 		sky.sky_material=sky_mat;sky.radiance_size=Sky.RADIANCE_SIZE_64
 		e.sky=sky
 	var w := WorldEnvironment.new()

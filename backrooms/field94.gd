@@ -1,5 +1,6 @@
 extends Node3D
 
+const Photo = preload("res://backrooms/photo94.gd")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const GRASS = preload("res://backrooms/grass94.gdshader")
 const MEADOW = preload("res://backrooms/meadow94.gdshader")
@@ -15,15 +16,19 @@ var scene_env: Environment
 var sun: DirectionalLight3D
 var shadow_actor: Node3D
 var dusk:=0.0
+var photos:=false
+var meadow_material: ShaderMaterial
 var rng:=RandomNumberGenerator.new()
 var palette: Dictionary={}
 
 func _ready() -> void:
 	rng.seed=947139
+	photos=Photo.present()
 	_light()
 	_meadow()
 	_grass()
-	_road(3,-96,2.45)
+	if not photos: _road(3,-96,2.45)
+	_roadside()
 	_elevator()
 	for i in 3:
 		_house(SITES[i],i,true)
@@ -52,21 +57,22 @@ func _light() -> void:
 	scene_env.background_mode=Environment.BG_SKY
 	scene_env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	scene_env.ambient_light_color=Color("b9d4e7");scene_env.ambient_light_energy=.48
-	scene_env.fog_enabled=true;scene_env.fog_density=.005;scene_env.fog_sky_affect=0.
+	scene_env.fog_enabled=true;scene_env.fog_density=.0042;scene_env.fog_sky_affect=0.
 	scene_env.fog_light_color=Color("b6d3dc")
-	sky_mat=ShaderMaterial.new();sky_mat.shader=SKY
+	sky_mat=Photo.sky_material(SKY,photos)
 	var sky:=Sky.new()
 	sky.process_mode=Sky.PROCESS_MODE_REALTIME
 	sky.radiance_size=Sky.RADIANCE_SIZE_64
 	sky.sky_material=sky_mat;scene_env.sky=sky
 	var e:=WorldEnvironment.new();e.environment=scene_env;add_child(e)
 	sun=DirectionalLight3D.new()
-	sun.light_color=Color("fff1c5")
-	sun.light_energy=.86
+	sun.light_color=Color("eee9df")
+	sun.light_energy=.72
+	sun.shadow_blur=2.3
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
-	sun.rotation_degrees=Vector3(-43,-29,0)
+	sun.rotation_degrees=Vector3(-48,-37,0)
 
 func _material(color: Color, lit: bool=false) -> StandardMaterial3D:
 	var k:=color.to_html()+str(lit)
@@ -76,6 +82,25 @@ func _material(color: Color, lit: bool=false) -> StandardMaterial3D:
 	m.roughness=.88
 	m.emission_enabled=lit;m.emission=color;m.emission_energy_multiplier=.74
 	palette[k]=m
+	return m
+
+func _photo_material(kind: String, c: Color) -> StandardMaterial3D:
+	if not photos: return _material(c)
+	var key:=kind+c.to_html()
+	if palette.has(key): return palette[key]
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=c
+	m.albedo_texture=Photo.get_map(kind+".jpg")
+	m.normal_enabled=true
+	m.normal_texture=Photo.get_map(kind+"_n.jpg")
+	m.normal_scale=.61 if kind=="siding" else .78
+	m.uv1_triplanar=true
+	m.uv1_world_triplanar=true
+	m.uv1_triplanar_sharpness=9.0
+	m.uv1_scale=Vector3(.52,.60,.52) if kind=="siding" else Vector3(.58,.62,.58)
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness=.84
+	palette[key]=m
 	return m
 
 func _geom(st: SurfaceTool, mat: Material, shadow: bool=true) -> MeshInstance3D:
@@ -96,16 +121,32 @@ func _meadow() -> void:
 				var t:=.50+.23*sin(p.x*.38+p.y*.17)+.19*cos(p.y*.73-p.x*.48)+.07*sin(p.x*2.4+p.y*3.5)
 				var color:=Color("49622e").lerp(Color("6a8545"),clampf(t,0.,1.))
 				st.set_color(color)
+				var d1:=elevation(p+Vector2(.16,0))-elevation(p-Vector2(.16,0))
+				var d2:=elevation(p+Vector2(0,.16))-elevation(p-Vector2(0,.16))
+				st.set_normal(Vector3(-d1,.32,-d2).normalized())
 				st.set_uv(p*.21);st.add_vertex(Vector3(p.x,y,p.y))
-	st.generate_normals()
-	var m:=ShaderMaterial.new();m.shader=MEADOW
-	_geom(st,m,false)
+	meadow_material=ShaderMaterial.new();meadow_material.shader=MEADOW
+	if photos:
+		meadow_material.set_shader_parameter("use_photo",true)
+		meadow_material.set_shader_parameter("turf",Photo.get_map("meadow.jpg"))
+		meadow_material.set_shader_parameter("turf_normal",Photo.get_map("meadow_n.jpg"))
+		meadow_material.set_shader_parameter("track",Photo.get_map("track.jpg"))
+		meadow_material.set_shader_parameter("track_normal",Photo.get_map("track_n.jpg"))
+	_geom(st,meadow_material,false)
 
 func _blade_mesh() -> ArrayMesh:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 3:
-		var ang:=float(i)*TAU/3.0
+	for i in (2 if photos else 3):
+		var ang:=float(i)*PI*.52
 		var right:=Vector3(cos(ang),0,sin(ang))
+		if photos:
+			for row in 2:
+				var lo:=float(row)*.5
+				var hi:=lo+.5
+				for uv in [Vector2(0,lo),Vector2(1,lo),Vector2(1,hi),Vector2(0,lo),Vector2(1,hi),Vector2(0,hi)]:
+					st.set_uv(uv)
+					st.add_vertex(right*(uv.x-.5)*.87+Vector3(0,uv.y*.44,0))
+			continue
 		var base:=right*(float(i)-1.)*.066
 		var mid:=base+Vector3(0,.20+.032*sin(i*2.1),0)+Vector3(-right.z,0,right.x)*.04
 		var tip:=base+Vector3(-right.z*.115,.36+.063*cos(i*2.1),right.x*.115)
@@ -115,24 +156,29 @@ func _blade_mesh() -> ArrayMesh:
 
 func _grass() -> void:
 	grass_mat=ShaderMaterial.new();grass_mat.shader=GRASS
+	if photos:
+		grass_mat.set_shader_parameter("use_photo",true)
+		grass_mat.set_shader_parameter("blade_atlas",Photo.get_map("blades.png"))
 	var blade:=_blade_mesh()
 	for cz in range(-107,14,15):
 		for cx in range(-52,53,13):
 			var samples: Array[Transform3D]=[]
-			for i in 258:
+			var across:=absf(cx+6.5)
+			for i in (520 if photos and across<16. else (318 if photos else 258)):
 				var p:=Vector2(cx+rng.randf()*13.0,cz+rng.randf()*15.0)
-				if absf(p.x)<1.46 or p.distance_to(STATION)<4.3: continue
+				if absf(p.x)<1.22+sin(p.y*.62)*.22 or p.distance_to(STATION)<4.3: continue
+				if photos and absf(p.x)>2.7 and sin(p.x*.66+p.y*.31)*cos(p.x*.17-p.y*.22)<-.61 and rng.randf()<.57: continue
 				var inside:=false
 				for q in SITES:
 					if absf(p.x-q.x)<3.55 and absf(p.y-q.y)<3.5: inside=true;break
 				if inside: continue
-				var sc:=rng.randf_range(.62,1.60)
+				var sc:=rng.randf_range(.53,1.40) if photos else rng.randf_range(.62,1.60)
 				var basis:=Basis.from_scale(Vector3(sc,sc,sc)).rotated(Vector3.UP,rng.randf()*TAU)
 				samples.append(Transform3D(basis,Vector3(p.x,elevation(p)-.045,p.y)))
 			if samples.is_empty(): continue
 			var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.mesh=blade;mm.instance_count=samples.size()
 			for k in samples.size():
-				mm.set_instance_transform(k,samples[k]);mm.set_instance_custom_data(k,Color(rng.randf(),0,0,1))
+				mm.set_instance_transform(k,samples[k]);mm.set_instance_custom_data(k,Color(rng.randf(),rng.randf(),0,1))
 			var batch:=MultiMeshInstance3D.new();batch.multimesh=mm;batch.material_override=grass_mat
 			batch.extra_cull_margin=1.5;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(batch)
@@ -169,8 +215,9 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 	var frame:=Color("e9e0c3")
 	var roof:=Color(["795244","617169","8e584c"][i])
 	_box(Vector3(p.x,base+.17,p.y),Vector3(6.50,.44,5.42),Color("807967"))
-	_box(Vector3(p.x,base+1.62,p.y),Vector3(6.22,2.98,5.08),siding,true)
-	for row in range(15):
+	var walls:=_box(Vector3(p.x,base+1.62,p.y),Vector3(6.22,2.98,5.08),siding,true)
+	if photos: walls.material_override=_photo_material("siding",Color(["ead2ad","cfddbf","e6cbb7"][i]))
+	for row in (0 if photos else 15):
 		var y:=base+.29+row*.188
 		_box(Vector3(p.x,y,p.y+2.568),Vector3(6.24,.042,.042),siding.darkened(.17))
 		for side in [-1,1]:
@@ -178,6 +225,7 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 	for side in [-1,1]:
 		var slant:=_box(Vector3(p.x+side*1.61,base+3.93,p.y),Vector3(3.80,.16,5.56),roof)
 		slant.rotate_z(-side*.46)
+		if photos: slant.material_override=_photo_material("roof",Color(["c9b0a1","b6c4bf","bfaaa0"][i]))
 		_box(Vector3(p.x+side*3.105,base+1.64,p.y+2.59),Vector3(.13,2.94,.102),frame)
 		for w in [-1,1]:
 			if w!=side: continue
@@ -187,7 +235,15 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 		var z: float=p.y+side*2.55
 		for p3 in [Vector3(p.x-3.08,base+3.07,z),Vector3(p.x,base+4.71,z),Vector3(p.x+3.08,base+3.07,z)]: g.add_vertex(p3)
 	g.generate_normals()
-	var gm:=StandardMaterial3D.new();gm.albedo_color=siding;gm.cull_mode=BaseMaterial3D.CULL_DISABLED;_geom(g,gm)
+	var gm:=StandardMaterial3D.new();gm.albedo_color=siding;gm.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var peak:=_geom(g,gm)
+	if photos:
+		var peak_mat:=_photo_material("siding",Color(["ead2ad","cfddbf","e6cbb7"][i])).duplicate() as StandardMaterial3D
+		peak_mat.cull_mode=BaseMaterial3D.CULL_DISABLED;peak.material_override=peak_mat
+		_box(Vector3(p.x,base+4.76,p.y),Vector3(.16,.097,5.62),Color("645a4e"))
+		for side in [-1,1]:
+			_box(Vector3(p.x+side*3.21,base+3.17,p.y),Vector3(.095,.095,5.69),Color("716657"))
+			_box(Vector3(p.x+side*3.17,base+1.78,p.y+2.58),Vector3(.058,2.66,.059),Color("807564"))
 	_box(Vector3(p.x,base+1.34,p.y+2.59),Vector3(1.22,2.19,.12),frame)
 	_box(Vector3(p.x,base+1.33,p.y+2.66),Vector3(.99,2.02,.07),Color("55634c"))
 	_box(Vector3(p.x+.35,base+1.30,p.y+2.71),Vector3(.085,.09,.07),Color("bea16a"))
@@ -199,7 +255,13 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 
 func _window(at: Vector3,frame: Color) -> void:
 	_box(at,Vector3(1.19,1.10,.085),frame)
-	_box(at+Vector3(0,0,.051),Vector3(1.00,.91,.045),Color("283b3d"))
+	var glass:=_box(at+Vector3(0,0,.051),Vector3(1.00,.91,.045),Color("283b3d"))
+	if photos:
+		var reflective:=_material(Color("35413c")).duplicate() as StandardMaterial3D
+		reflective.roughness=.17;reflective.metallic=.30
+		glass.material_override=reflective
+		for k in 3:
+			_box(at+Vector3(.11+k*.051,.024,.075),Vector3(.021,.79,.006),Color("53564a"))
 	_box(at+Vector3(0,-.53,.080),Vector3(1.27,.10,.17),frame)
 	_box(at+Vector3(0,0,.09),Vector3(.056,.92,.031),frame)
 	_box(at+Vector3(0,0,.09),Vector3(1.,.055,.031),frame)
@@ -239,6 +301,40 @@ func _station() -> void:
 		_box(Vector3(p.x,y+7.45+i*.72,p.y-1.5),Vector3(3.2-i*.38,.075,.07),Color("776f59"))
 	_box(Vector3(p.x,y+11.29,p.y-1.5),Vector3(.19,.16,.18),Color("d58756"),false,true)
 
+func _strut(a: Vector3,b: Vector3,width: float,color: Color) -> void:
+	var length:=a.distance_to(b)
+	var m:=_box((a+b)*.5,Vector3(width,width,length),color)
+	m.look_at(b,Vector3.UP)
+
+func _roadside() -> void:
+	var last:=Vector3.ZERO
+	for i in 7:
+		var p:=Vector2(3.7+(sin(i*.78)*.54),-7.5-i*12.45)
+		var h:=elevation(p)
+		var high:=Vector3(p.x,h+5.32,p.y)
+		var pole:=_box(Vector3(p.x,h+2.65,p.y),Vector3(.17,5.35,.17),Color("645745"))
+		if photos: pole.material_override=_photo_material("siding",Color("b6a599"))
+		_box(high+Vector3(0,-.22,0),Vector3(1.25,.105,.11),Color("6e6250"))
+		for j in [-1,1]:
+			_box(high+Vector3(j*.44,-.12,0),Vector3(.09,.14,.09),Color("a0a097"))
+		if i>0:
+			for wire in [-1,1]:
+				for step in 8:
+					var a:=float(step)/8.
+					var b:=float(step+1)/8.
+					var off:=Vector3(wire*.44,-.06,0)
+					_strut(last.lerp(high,a)+off-Vector3.UP*(sin(a*PI)*.51),last.lerp(high,b)+off-Vector3.UP*(sin(b*PI)*.51),.018,Color("4d4a43"))
+		last=high
+	for row in 12:
+		var p:=Vector2(-4.8-sin(row*.31)*.62,-10.-row*2.62)
+		var h:=elevation(p)
+		var post:=_box(Vector3(p.x,h+.46,p.y),Vector3(.108,.94,.109),Color("897863"))
+		if photos: post.material_override=_photo_material("siding",Color("c9bcaa"))
+		if row==11 or row==5: continue
+		var q:=Vector2(-4.8-sin((row+1)*.31)*.62,-10.-(row+1)*2.62)
+		for y in [.46,.75]:
+			_strut(Vector3(p.x,h+y,p.y),Vector3(q.x,elevation(q)+y,q.y),.016,Color("6b6254"))
+
 func _landmarks() -> void:
 	for index in 12:
 		var p:=Vector2(-3.6 if index%2==0 else 3.6,-6-index*7.6)
@@ -247,11 +343,16 @@ func _landmarks() -> void:
 		_box(Vector3(p.x,h+.64,p.y+.054),Vector3(.12,.16,.04),Color("d6b475"))
 	var far:=Vector2(24,-127)
 	var top:=elevation(far)+1.5
-	_box(Vector3(far.x,top+3.1,far.y),Vector3(12,6.2,6),Color("887c75"))
+	_box(Vector3(far.x,top+3.1,far.y),Vector3(12,6.2,6),Color("625f51"))
 	for side in [-1,1]:
-		_box(Vector3(far.x+side*5.6,top+5.2,far.y+.45),Vector3(3.0,10.4,3.5),Color("877e73"))
+		_box(Vector3(far.x+side*5.6,top+5.2,far.y+.45),Vector3(3.0,10.4,3.5),Color("665f53"))
 		for row in [-1,0,1]:
-			_box(Vector3(far.x+side*5.6+row*.95,top+10.57,far.y+1.7),Vector3(.63,1.14,.79),Color("877e73"))
+			_box(Vector3(far.x+side*5.6+row*.95,top+10.57,far.y+1.7),Vector3(.63,1.14,.79),Color("665f53"))
+	if photos:
+		for side in [-1,1]:
+			_box(Vector3(far.x+side*5.6,top+8.05,far.y+2.218),Vector3(.56,1.54,.065),Color("37392e"))
+		for slit in [-2.3,0,2.3]:
+			_box(Vector3(far.x+slit,top+3.8,far.y+3.043),Vector3(.54,1.12,.067),Color("49463a"))
 	shadow_actor=Node3D.new();add_child(shadow_actor)
 	var head:=_box(Vector3(0,1.66,0),Vector3(.35,.37,.33),Color("3d3328"))
 	var torso:=_box(Vector3(0,1.11,0),Vector3(.51,.62,.28),Color("473526"))
@@ -270,11 +371,11 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	sky_mat.set_shader_parameter("dusk",dusk)
 	grass_mat.set_shader_parameter("walker",p)
 	grass_mat.set_shader_parameter("dusk",dusk)
-	sun.light_energy=lerpf(.84,.61,dusk)
-	sun.light_color=Color("fff2cf").lerp(Color("ffb583"),dusk)
-	scene_env.ambient_light_color=Color("c4d9ed").lerp(Color("afb0ce"),dusk)
-	scene_env.ambient_light_energy=lerpf(.48,.39,dusk)
-	scene_env.fog_light_color=Color("bdced5").lerp(Color("b88782"),dusk)
+	sun.light_energy=lerpf(.72,.43,dusk)
+	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
+	scene_env.ambient_light_color=Color("d9e0dc").lerp(Color("bac0cb"),dusk)
+	scene_env.ambient_light_energy=lerpf(.67,.46,dusk)
+	scene_env.fog_light_color=Color("bbc1b5").lerp(Color("a79b8b"),dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
 	var tempo:=floorf(clock*4.)*.25
 	var q:=Vector2(12.0+sin(tempo*.8)*3.2,-70+cos(tempo*.69)*1.3)
