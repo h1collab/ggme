@@ -94,6 +94,14 @@ func _capture() -> void:
 	await get_tree().create_timer(0.8).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-preview.png")
+	set_physics_process(false)
+	screen.hide()
+	cam.position = Vector3(-3.4,2.72,23.25)
+	cam.look_at(Vector3(-10.3,3.05,18.1),Vector3.UP)
+	cam.fov = 58.0
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/neon-harbor-signs.png")
 	get_tree().quit()
 
 func _person() -> Node3D:

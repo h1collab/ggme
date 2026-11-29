@@ -26,6 +26,8 @@ func _test() -> void:
 	if "--require-sketchfab" in OS.get_cmdline_user_args():
 		for slot in ["coupe", "lamp", "container"]:
 			check(int(g.city.imported_counts[slot]) > 0, "real Sketchfab model rendered in slot " + slot)
+	check(g.city.mounted_signs >= 16 and g.city.sign_materials.size() >= 9,"wall-mounted signage uses imported textures across town")
+	check(g.city.sign_materials["vesper"].albedo_texture is Texture2D,"Vesper sign face is a real artwork texture")
 	check(g.city.obstacles.size() > 45 and g.traffic.size() == 8,"production entry point builds the city and moving traffic")
 	check(g.city.blocked(Vector3(19,0,-102),0.33),"building collision geometry")
 	check(not g.city.blocked(Vector3(-4,0,-30),1),"avenue is drivable")

@@ -46,4 +46,6 @@ godot --headless --path . --export-debug Android build/neon-harbor-aftershift.ap
 
 原《逃离黑松疗养院》代码仍在 `scripts/`，原场景改存为 `legacy_black_pine.tscn`。旧版游戏和旧 APK 工作流没有被替换或删除。
 
-Android 的 Street Cut 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
+Android 的 Street Signs 使用独立测试包名，可以和之前的版本并排安装；旧版本记录不会被覆盖，也不会自动转移。
+
+街区商铺使用 [原创招牌贴图](harbor/signs)，贴在带边框和固定件的 3D 牌面上。

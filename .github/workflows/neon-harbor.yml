@@ -53,11 +53,14 @@ jobs:
           set -o pipefail
           XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 100s xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --audio-driver Dummy -- --capture --preview-contract 2>&1 | tee /tmp/neon-harbor-render.log
           test -s /tmp/neon-harbor-preview.png
+          test -s /tmp/neon-harbor-signs.png
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/neon-harbor-render.log
       - uses: actions/upload-artifact@v4
         with:
           name: neon-harbor-preview
-          path: /tmp/neon-harbor-preview.png
+          path: |
+            /tmp/neon-harbor-preview.png
+            /tmp/neon-harbor-signs.png
           if-no-files-found: error
       - name: Configure signing and export
         run: |

@@ -10,6 +10,8 @@ var districts: Array[Rect2] = []
 var district_names: Array[String] = []
 var materials := {}
 var batches := {}
+var sign_materials := {}
+var mounted_signs := 0
 var rng := RandomNumberGenerator.new()
 
 func build() -> void:
@@ -229,7 +231,8 @@ func block(c: Vector3, x: int, z: int) -> void:
 				var front := pos+Vector3(0,3.43,sz*0.5+0.25)
 				var key := "teal" if x == 2 else ("pink" if z == 0 else "amber")
 				box_at(front,Vector3(sx*0.65,0.11,0.12),key)
-				label(front+Vector3(0,0.71,0.04),["VETRO","BAR LUNA","STAZIONE","MOTORI","NOTTURNO","VAPORE"][(x*4+z*2+dx+7)%6],colors(key),0.021)
+				var brand: String = ["vetro","luna","stazione","motori","notturno","vapore"][(x*5+z*3+(1 if dx==1 else 0))%6]
+				signboard(brand,front+Vector3(0,0.82,0.025),minf(6.7,sx*0.54),0.0,0.19)
 				storefront(pos+Vector3(0,0,sz*0.5+0.16),sx,key)
 	if x == 2 and z == 1:
 		var at := c+Vector3(-10,20.4,16)
@@ -312,13 +315,45 @@ func label(pos: Vector3, title: String, tint: Color, px: float) -> void:
 	tag.outline_size = 3
 	add_child(tag)
 
+func signboard(slug: String, pos: Vector3, width: float, yaw: float, glow: float) -> void:
+	var mat: StandardMaterial3D
+	if sign_materials.has(slug):
+		mat = sign_materials[slug]
+	else:
+		var face := load("res://harbor/signs/"+slug+".svg") as Texture2D
+		if face == null:
+			push_error("Missing mounted sign texture: "+slug)
+			return
+		mat = make_mat(Color.WHITE,0.46,0.12)
+		mat.albedo_texture = face
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mat.emission_enabled = true
+		mat.emission = Color.WHITE
+		mat.emission_texture = face
+		mat.emission_energy_multiplier = glow
+		sign_materials[slug] = mat
+	var height := width*0.1875
+	var outer := Vector3(width+0.025,height+0.025,0.114)
+	var normal := Vector3.BACK.rotated(Vector3.UP,yaw)
+	var right := Vector3.RIGHT.rotated(Vector3.UP,yaw)
+	box_at(pos,outer,"steel",yaw)
+	for side in [-1,1]:
+		box_at(pos+right*(side*width*0.415)-normal*0.087,Vector3(0.21,0.22,0.32),"brass",yaw)
+		box_at(pos+right*(side*width*0.478)+normal*0.076+Vector3.UP*(height*0.41),Vector3(0.052,0.047,0.035),"brass",yaw)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(width,height)
+	var plane := piece(self,quad,pos+normal*0.060,mat,Vector3(0,yaw,0))
+	plane.name = "PrintedShopSign_"+slug
+	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mounted_signs += 1
+
 func garage() -> void:
 	var p := Vector3(15,0,15)
 	for dx in [-4.0,4.0]:
 		box_at(p+Vector3(dx,1.4,-3.5),Vector3(0.23,2.8,0.24),"steel")
 		box_at(p+Vector3(dx,0.24,0),Vector3(0.13,0.06,7.2),"teal")
 	box_at(p+Vector3(0,2.81,-3.5),Vector3(8.3,0.18,0.23),"teal")
-	label(p+Vector3(0,3.4,-3.5),"AFTERSHIFT GARAGE",colors("teal"),0.025)
+	signboard("garage",p+Vector3(0,3.53,-3.43),7.6,0.0,0.27)
 	box_at(p+Vector3(0,0.13,0),Vector3(8.0,0.20,7.2),"quay")
 
 func storefront(pos: Vector3, width: float, accent: String) -> void:
@@ -363,7 +398,7 @@ func _streetfronts() -> void:
 		box_at(kiosk+Vector3(x,1.65,0.56),Vector3(0.11,2.68,0.11),"steel")
 	box_at(kiosk+Vector3.UP*2.74,Vector3(3.88,0.16,1.65),"roof")
 	box_at(kiosk+Vector3(0,2.61,0.77),Vector3(3.57,0.075,0.05),"amber")
-	label(kiosk+Vector3(0,3.11,0.80),"LUNA  ·  24H",colors("amber"),0.021)
+	signboard("chiosco",kiosk+Vector3(0,3.15,0.76),3.55,0.0,0.19)
 
 func _downtown_details() -> void:
 	# Historic brick shopfronts on both sides of the starting avenue.
@@ -382,16 +417,8 @@ func _downtown_details() -> void:
 			box_at(front+Vector3(direction*0.042,-0.10,0),Vector3(1.70,0.042,0.055),"steel",yaw)
 		box_at(t+Vector3(direction*0.68,3.07,0),Vector3(10.55,0.164,1.32),"roof",yaw)
 		box_at(t+Vector3(direction*1.32,3.03,0),Vector3(10.54,0.05,0.072),tone,yaw)
-		box_at(t+Vector3(direction*0.17,3.77,0),Vector3(6.3,0.78,0.12),"signboard",yaw)
-		var label_node := Label3D.new()
-		label_node.position = t+Vector3(direction*0.265,3.77,0)
-		label_node.rotation.y = yaw
-		label_node.text = "OFFICINA VESPER" if t.z>16.0 else "CAFFÈ BINARIO"
-		label_node.font_size = 43
-		label_node.pixel_size = 0.017
-		label_node.modulate = Color("#fae1bc") if direction>0.0 else Color("#a6efde")
-		label_node.outline_size = 1
-		add_child(label_node)
+		var brand := "vesper" if t.z>16.0 else "binario"
+		signboard(brand,t+Vector3(direction*0.23,3.75,0),7.1,yaw,0.20)
 		for z in [-4.2,4.2]:
 			box_at(sidewalk+Vector3(direction*0.54,0.60,z),Vector3(0.55,0.68,0.58),"quay",0.10)
 			box_at(sidewalk+Vector3(direction*0.54,1.06,z),Vector3(0.48,0.62,0.49),"leaf2",0.48)
