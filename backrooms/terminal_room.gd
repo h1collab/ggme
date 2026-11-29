@@ -9,7 +9,6 @@ const TARGET:=Vector3(0.,1.615,-1.80)
 var windows:Array[Node3D]=[]
 var origins:Array[Vector3]=[]
 var monitor:ShaderMaterial
-var text:Label3D
 var screen_light:OmniLight3D
 
 func assemble(w)->void:
@@ -37,17 +36,12 @@ func assemble(w)->void:
 	Hardware.mouse(self)
 	w._box(Vector3(-1.15,1.132,-2.38),Vector3(.39,.47,.72),31)
 	for i in 3: w._box(Vector3(-1.15,1.01+i*.082,-2.011),Vector3(.25,.032,.034),33)
-	# Paper note taped on frame, separate from emissive screen.
-	w._box(Vector3(.71,2.174,-1.669),Vector3(.22,.19,.009),38)
-	_label(self,Vector3(.71,2.178,-1.658),"03:17",.0013,Color("493e36"))
 	w._light(Vector3(0,2.8,-.59),Color("d0ddff"),1.03,7.8)
 	w._light(Vector3(-1.72,1.77,-2.62),Color("79a9ff"),.75,4.6)
 	w._light(Vector3(1.6,2.43,-2.32),Color("bdd4ff"),.57,4.7)
 	screen_light=OmniLight3D.new()
 	screen_light.light_color=Color("87bcab");screen_light.omni_range=2.7
 	screen_light.omni_attenuation=1.35;screen_light.position=Vector3(0,1.68,-1.45);add_child(screen_light)
-	text=_label(self,Vector3(0,1.639,-1.755),"",.00295,Color("c5ffe7"))
-	text.width=540
 	_window(w,Vector3(-2.55,1.49,-2.45),.20,"ARCHIVE CACHE","nora_0317.rec","LOCAL COPY")
 	_window(w,Vector3(-1.96,2.22,-3.9),.077,"FIELD ALERT","MISSING SIGNAL","03:17")
 	_window(w,Vector3(2.41,1.82,-2.75),-.18,"NETWORK","REMOTE SECTOR","READY")
@@ -78,8 +72,5 @@ func present(t:float,link:float,still:bool)->void:
 	monitor.set_shader_parameter("steady",still)
 	monitor.set_shader_parameter("progress",link)
 	screen_light.light_energy=.14+link*.27
-	var next:="FIELD ARCHIVE\nLEVEL 0  /  READY" if link<=0. else "LINK ESTABLISHED"
-	if link>.46: next=""
-	if next!=text.text: text.text=next
 	for i in windows.size():
 		windows[i].position=origins[i]+Vector3(0,0. if still else .047*sin(t*.92+i*1.58),0)

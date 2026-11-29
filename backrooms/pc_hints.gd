@@ -87,6 +87,10 @@ func _safe_layout()->void:
 
 func apply_mode(next:int)->void:
 	mode=next
+	var y_anchor:=.76 if mode==3 else .5
+	action.anchor_top=y_anchor;action.anchor_bottom=y_anchor
+	action.offset_top=-12. if mode==3 else 47.
+	action.offset_bottom=42. if mode==3 else 101.
 	visible=mode!=0
 	map_key.visible=mode in [1,2]
 	corner.visible=mode in [2,3,4]

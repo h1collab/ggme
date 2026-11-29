@@ -83,7 +83,9 @@ func run() -> void:
 	var first_camera:Vector3=game.cam.position
 	game._intro(6.0)
 	check(game.world!=null and not game.intro_connected and game.intro_ready and game.hints.action.visible,"Cinematic waits for the user to connect")
-	check(game.cam.position.z<first_camera.z and game.world.terminal.text.text.contains("LEVEL 0"),"Camera frames the terminal and the destination is visible")
+	check(game.cam.position.z<first_camera.z and game.hints.action.anchor_top>.72,"Camera frames the terminal with a separate prompt outside its glass")
+	for obj in game.world.terminal.get_children():
+		check(not (obj is Label3D and absf(obj.position.x)<.89 and obj.position.y>1.10 and obj.position.y<2.24),"No text node overlays the CRT glass")
 	var connect_touch:=InputEventScreenTouch.new()
 	connect_touch.pressed=true
 	connect_touch.position=game.get_viewport().get_visible_rect().get_center()
