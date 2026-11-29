@@ -22,6 +22,8 @@ var ghost: Node3D
 var ghost_player: AnimationPlayer
 var switch_light: OmniLight3D
 var cube: BoxMesh
+var seat_shell: ArrayMesh
+var seat_rail: CylinderMesh
 var batch := {}
 var signs := 0
 var photo_sets := 0
@@ -32,6 +34,12 @@ func init_depot() -> void:
 	_carve()
 	_environment()
 	_materials()
+	seat_shell=preload("res://ferry/seat_shell.gd").build()
+	seat_rail=CylinderMesh.new()
+	seat_rail.top_radius=.5
+	seat_rail.bottom_radius=.5
+	seat_rail.height=1.0
+	seat_rail.radial_segments=10
 	_load_models()
 	for flat in cells:
 		var c: Vector2i = flat
@@ -218,6 +226,12 @@ func _materials() -> void:
 			m.emission = m.albedo_color
 			m.emission_energy_multiplier = row[2]
 		materials[row[0]]=m
+	var chair := ShaderMaterial.new()
+	chair.shader=preload("res://ferry/seat_finish.gdshader")
+	chair.set_shader_parameter("scuffs",preload("res://harbor/streetscape/paint_wear.webp"))
+	chair.set_shader_parameter("base",Color("#27484a"))
+	chair.set_shader_parameter("exposed",Color("#5d786e"))
+	materials["seat"]=chair
 	materials["dado"]=materials["trim"]
 	materials["service_floor"]=materials["floor"]
 	var ceramic := _photo_asset("worn_tile_floor")
@@ -378,33 +392,34 @@ func _barrier(at: Vector3) -> void:
 	for i in range(-5,6):
 		box(at+Vector3(i*.31,1.30,.038),Vector3(.13,.058,.013),"hazard")
 
+func _seat_tube(a: Vector3,b: Vector3,diameter: float,key:String,root:Node3D) -> void:
+	var line := b-a
+	var part:=mesh(seat_rail,(a+b)*.5,key,Vector3.ZERO,root)
+	part.basis=Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(diameter,line.length(),diameter))
+
 func _bench(origin:Vector3,yaw:float=0.0) -> void:
 	var root := Node3D.new()
 	root.position=origin
 	root.rotation.y=yaw
 	add_child(root)
-	var rail := _part(Vector3(2.09,.085,.093))
-	mesh(rail,Vector3(0,.42,-.02),"steel",Vector3.ZERO,root)
-	mesh(rail,Vector3(0,.64,-.245),"trim",Vector3.ZERO,root)
-	var pad := _part(Vector3(.604,.074,.54))
-	var back := _part(Vector3(.594,.334,.064))
-	var shell := _part(Vector3(.625,.345,.065))
-	var lip := _part(Vector3(.628,.050,.063))
-	for x in [-.68,0.0,.68]:
-		mesh(pad,Vector3(x,.49,.013),"seat",Vector3(.032,0,0),root)
-		mesh(lip,Vector3(x,.472,.276),"steel",Vector3.ZERO,root)
-		mesh(shell,Vector3(x,.756,-.243),"steel",Vector3(-.16,0,0),root)
-		mesh(back,Vector3(x,.754,-.202),"seat",Vector3(-.16,0,0),root)
-		for y in [.70,.77,.84]:
-			mesh(_part(Vector3(.46,.021,.008)),Vector3(x,y,-.165-(y-.754)*.16),"pipe",Vector3(-.16,0,0),root)
-	var leg := _part(Vector3(.069,.408,.102))
-	for x in [-.76,.76]:
-		mesh(leg,Vector3(x,.212,.07),"steel",Vector3(-.19,0,0),root)
-		mesh(_part(Vector3(.164,.04,.47)),Vector3(x,.026,.045),"trim",Vector3.ZERO,root)
-	for x in [-1.015,1.015]:
-		mesh(_part(Vector3(.042,.263,.05)),Vector3(x,.62,-.135),"steel",Vector3(-.19,0,0),root)
-		mesh(_part(Vector3(.053,.052,.39)),Vector3(x,.742,.014),"trim",Vector3.ZERO,root)
-	var extent := Vector2(.60,2.09) if absf(sin(yaw))>.5 else Vector2(2.09,.60)
+	_seat_tube(Vector3(-1.04,.435,-.024),Vector3(1.04,.435,-.024),.077,"steel",root)
+	for x in [-.66,0.0,.66]:
+		mesh(seat_shell,Vector3(x,0,0),"seat",Vector3.ZERO,root)
+		_seat_tube(Vector3(x,.428,-.105),Vector3(x,.701,-.367),.043,"pipe",root)
+		_seat_tube(Vector3(x-.115,.456,.11),Vector3(x+.115,.456,.11),.023,"trim",root)
+		for dx in [-.18,.18]:
+			var fastener := _part(Vector3(.027,.019,.038))
+			mesh(fastener,Vector3(x+dx,.495,.203),"steel",Vector3.ZERO,root)
+	for x in [-.74,.74]:
+		_seat_tube(Vector3(x,.42,-.018),Vector3(x-.018,.048,.066),.066,"steel",root)
+		_seat_tube(Vector3(x-.018,.043,-.186),Vector3(x-.018,.043,.263),.050,"trim",root)
+		for z in [-.165,.235]:
+			mesh(_part(Vector3(.078,.033,.064)),Vector3(x-.018,.017,z),"rubber",Vector3.ZERO,root)
+	for x in [-.997,-.332,.332,.997]:
+		_seat_tube(Vector3(x,.425,-.114),Vector3(x,.657,-.124),.033,"steel",root)
+		_seat_tube(Vector3(x,.657,-.124),Vector3(x,.683,.131),.040,"steel",root)
+		_seat_tube(Vector3(x,.683,.025),Vector3(x,.683,.172),.051,"rubber",root)
+	var extent := Vector2(.64,2.12) if absf(sin(yaw))>.5 else Vector2(2.12,.64)
 	_solid_fixture(origin,extent)
 
 func _bollard(p: Vector3) -> void:

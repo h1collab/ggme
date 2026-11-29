@@ -40,33 +40,89 @@ func _run()->void:
 		check(not g.depot.route(g.Depot.SPAWN,c).is_empty(),"terminal tile is reachable: "+str(c))
 	enter.pressed.emit()
 	check(g.mode==g.Mode.PLAY and not g.menu.visible,"main menu button starts the playable terminal")
+	await process_frame
+	var controls_view: Rect2=g.get_viewport().get_visible_rect()
+	var center: Vector2=g.joystick.center_in_view()
+	check(center.x<controls_view.size.x*.2 and center.y>controls_view.size.y*.65,"left stick is anchored inside the landscape safe margin")
 	var move:=InputEventScreenTouch.new()
 	move.index=4
-	move.position=Vector2(190,492)
+	move.position=center
 	move.pressed=true
-	g._input(move)
+	root.push_input(move,true)
+	check(g.touch_axis==Vector2.ZERO and g.joystick.held,"tapping the center engages the joystick without drifting")
 	var swipe:=InputEventScreenDrag.new()
 	swipe.index=4
-	swipe.position=Vector2(190,408)
-	g._input(swipe)
+	swipe.position=center+Vector2(0,-22)
+	root.push_input(swipe,true)
+	check(g.touch_axis.length()>.2 and g.touch_axis.length()<.6,"short travel produces proportional movement")
+	swipe.position=center+Vector2(0,-90)
+	root.push_input(swipe,true)
 	var start:Vector3=g.player_pos
 	g._physics_process(.2)
-	check(g.player_pos.distance_to(start)>.4,"landscape touch movement")
+	check(g.player_pos.distance_to(start)>.4 and g.joystick.axis.y<-.9,"landscape movement and thumb feedback follow the joystick")
+	var aim:=InputEventScreenTouch.new()
+	aim.index=5
+	aim.position=controls_view.size*Vector2(.67,.48)
+	aim.pressed=true
+	root.push_input(aim,true)
+	var pan:=InputEventScreenDrag.new()
+	pan.index=5
+	pan.position=g.action_buttons["USE"].center_in_view()
+	pan.relative=Vector2(35,12)
+	root.push_input(pan,true)
+	check(g.yaw<-.10 and g.drag_left==4 and g.drag_right==5 and g.touch_axis.y<-.9,"looking across buttons does not steal the movement touch")
+	var flash:=InputEventScreenTouch.new()
+	flash.index=8
+	flash.position=g.action_buttons["LIGHT"].center_in_view()
+	flash.pressed=true
+	root.push_input(flash,true)
+	check(not g.light_on and g.drag_left==4 and g.drag_right==5 and g.action_buttons["LIGHT"].held,"third finger operates flashlight independently")
+	flash.pressed=false
+	root.push_input(flash,true)
+	check(not g.action_buttons["LIGHT"].held,"action release clears visual feedback")
 	move.pressed=false
-	g._input(move)
-	check(g.touch_axis==Vector2.ZERO,"releasing movement clears input")
-	await process_frame
-	var flash:Control=g.action_buttons["LIGHT"]
-	var press:=InputEventScreenTouch.new()
-	press.index=8
-	press.position=flash.get_global_rect().get_center()
-	press.pressed=true
-	g._input(press)
-	check(not g.light_on,"touch flashlight button")
+	move.canceled=true
+	root.push_input(move,true)
+	check(g.touch_axis==Vector2.ZERO and not g.joystick.held and g.drag_right==5,"cancelling movement recenters joystick without cancelling look")
+	aim.pressed=false
+	root.push_input(aim,true)
+	check(g.drag_right<0,"right-side release stops look input")
+	var pause:=InputEventScreenTouch.new()
+	pause.index=2
+	pause.position=g.action_buttons["PAUSE"].center_in_view()
+	pause.pressed=true
+	root.push_input(pause,true)
+	check(g.mode==g.Mode.PAUSE and g.button_touches.is_empty(),"pause clears gameplay touch ownership")
+	g._mode(g.Mode.PLAY)
+	var crouch_touch:=InputEventScreenTouch.new()
+	crouch_touch.index=9
+	crouch_touch.position=g.action_buttons["CROUCH"].center_in_view()
+	crouch_touch.pressed=true
+	root.push_input(crouch_touch,true)
+	check(g.crouch and g.action_buttons["CROUCH"].lit,"crouch control toggles and exposes its active state")
+	crouch_touch.pressed=false
+	root.push_input(crouch_touch,true)
+	crouch_touch.pressed=true
+	root.push_input(crouch_touch,true)
+	check(not g.crouch,"second press stands the player up")
+	crouch_touch.pressed=false
+	root.push_input(crouch_touch,true)
+	check(g.depot.seat_shell.get_surface_count()==1 and g.depot.seat_shell.get_aabb().size.y>.47,"waiting seats use the shared curved shell mesh")
 	g.player_pos=g.depot.pos(g.Depot.EXIT)
 	g._interact()
 	check(g.mode==g.Mode.PLAY and not g.broadcast,"cannot skip directly to the gate")
-	for c in g.Depot.TAPES:
+	g.player_pos=g.depot.pos(g.Depot.TAPES[0])
+	g._set_hud()
+	check(g.action_buttons["USE"].lit,"the large action button highlights a nearby recording")
+	var use_touch:=InputEventScreenTouch.new()
+	use_touch.index=6
+	use_touch.pressed=true
+	use_touch.position=g.action_buttons["USE"].center_in_view()
+	root.push_input(use_touch,true)
+	check(g.tapes[0],"the large action button picks up the recording")
+	use_touch.pressed=false
+	root.push_input(use_touch,true)
+	for c in g.Depot.TAPES.slice(1):
 		g.player_pos=g.depot.pos(c)
 		g._interact()
 	check(g._all_tapes(),"player recovers all three tapes")

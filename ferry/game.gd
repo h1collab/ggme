@@ -1,6 +1,7 @@
 extends Node3D
 
 const Depot = preload("res://ferry/depot.gd")
+const TouchSurface = preload("res://ferry/touch_surface.gd")
 const CODE := "0317"
 const TAPE_NAMES := ["Freight: 03","Tickets: 1","Pump: 7"]
 const TAPE_NOTES := [
@@ -41,7 +42,7 @@ var keypad_read: Label
 var clue_read: Label
 var drag_left := -1
 var drag_right := -1
-var left_start := Vector2.ZERO
+var button_touches := {}
 var touch_axis := Vector2.ZERO
 var touch_mode := false
 var screen: Control
@@ -55,7 +56,7 @@ var objective: Label
 var log_line: Label
 var meters: Label
 var danger_text: Label
-var joystick: Control
+var joystick: TouchSurface
 var action_buttons := {}
 var vignette: ShaderMaterial
 var signal_fx: AudioStreamPlayer
@@ -102,6 +103,12 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/ferry-terminal.png")
+	if touch_mode:
+		joystick.state(Vector2(.42,-.70),true)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/ferry-controls.png")
+		joystick.state(Vector2.ZERO,false)
 	player_pos=depot.pos(Vector2i(7,14))+Vector3(.73,0,-.28)
 	yaw=1.04
 	pitch=-.37
@@ -169,9 +176,7 @@ func _reset_round() -> void:
 
 func _mode(value: Mode) -> void:
 	mode=value
-	drag_left=-1
-	drag_right=-1
-	touch_axis=Vector2.ZERO
+	_clear_touches()
 	overlay.visible=mode!=Mode.PLAY
 	menu.visible=mode==Mode.MENU
 	grade.visible=mode==Mode.MENU
@@ -256,36 +261,69 @@ func _input(event: InputEvent) -> void:
 	if mode!=Mode.PLAY:return
 	if event is InputEventMouseMotion and not touch_mode:
 		_look(event.relative*.0026)
+	if not touch_mode: return
 	if event is InputEventScreenTouch:
-		if event.pressed:
-			var dest := _control_at(event.position)
-			if not dest.is_empty():
-				_touch_action(dest)
-			elif event.position.x<get_viewport().get_visible_rect().size.x*.43 and drag_left<0:
-				drag_left=event.index
-				left_start=event.position
-			elif drag_right<0:
-				drag_right=event.index
-		else:
+		if not event.pressed or event.canceled:
 			if event.index==drag_left:
 				drag_left=-1
 				touch_axis=Vector2.ZERO
-			if event.index==drag_right:drag_right=-1
+				joystick.state(touch_axis,false)
+			if event.index==drag_right: drag_right=-1
+			button_touches.erase(event.index)
+			_touch_feedback()
+			return
+		var dest := _control_at(event.position)
+		if not dest.is_empty():
+			button_touches[event.index]=dest
+			_touch_action(dest)
+			_touch_feedback()
+		elif joystick.contains(event.position):
+			if drag_left<0:
+				drag_left=event.index
+				_stick(event.position)
+		elif drag_right<0 and event.position.x>get_viewport().get_visible_rect().size.x*.34:
+			drag_right=event.index
 	if event is InputEventScreenDrag:
 		if event.index==drag_left:
-			touch_axis=((event.position-left_start)/80.0).limit_length(1.0)
-		if event.index==drag_right:
+			_stick(event.position)
+		elif event.index==drag_right:
 			_look(event.relative*.0041)
+
+func _clear_touches() -> void:
+	drag_left=-1
+	drag_right=-1
+	touch_axis=Vector2.ZERO
+	button_touches.clear()
+	if joystick:
+		joystick.state(Vector2.ZERO,false)
+		_touch_feedback()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_touches()
+
+func _stick(at: Vector2) -> void:
+	var offset:=joystick.local_offset(at)/47.0
+	var magnitude:=offset.length()
+	touch_axis=Vector2.ZERO if magnitude<.14 else offset.normalized()*clampf((magnitude-.14)/.86,0,1)
+	joystick.state(touch_axis,true)
 
 func _look(delta: Vector2) -> void:
 	yaw -= delta.x
 	pitch=clampf(pitch-delta.y,-1.30,1.30)
 
 func _control_at(at: Vector2) -> String:
-	var q:=hud.get_global_transform_with_canvas().affine_inverse()*at
 	for k in action_buttons:
-		if action_buttons[k].get_global_rect().has_point(q): return k
+		if action_buttons[k].contains(at): return k
 	return ""
+
+func _touch_feedback() -> void:
+	if not is_instance_valid(joystick): return
+	var pressed := button_touches.values()
+	action_buttons["USE"].state(Vector2.ZERO,"USE" in pressed,not target.is_empty(),not target.is_empty())
+	action_buttons["LIGHT"].state(Vector2.ZERO,"LIGHT" in pressed,light_on and not hidden and battery>0)
+	action_buttons["CROUCH"].state(Vector2.ZERO,"CROUCH" in pressed,crouch)
+	action_buttons["PAUSE"].state(Vector2.ZERO,"PAUSE" in pressed)
 
 func _touch_action(k: String) -> void:
 	match k:
@@ -495,6 +533,7 @@ func _set_hud() -> void:
 	_find_target()
 	var labels:={"tape":"TAKE LOG","battery":"TAKE BATTERY","hide":("STEP OUT" if hidden else "HIDE"),"radio":"USE RADIO","gate":("BOARD FERRY" if code_entry==CODE else "GATE PANEL")}
 	prompt.text=("USE  /  " if touch_mode else "E  /  ")+labels[target] if labels.has(target) else ""
+	_touch_feedback()
 
 func _note(msg: String,duration:float) -> void:
 	text_timer=duration
@@ -555,7 +594,7 @@ func _build_ui() -> void:
 	objective=_line(hud,"",20,Color("#e8ede0"))
 	_pin(objective,Control.PRESET_TOP_LEFT,Vector2(32,29))
 	meters=_line(hud,"",15,Color("#e4c79e"))
-	_pin(meters,Control.PRESET_BOTTOM_LEFT,Vector2(28,-20 if not touch_mode else -151))
+	_pin(meters,Control.PRESET_BOTTOM_LEFT,Vector2(36,-20 if not touch_mode else -202))
 	danger_text=_line(hud,"",22,Color("#f89a82"))
 	danger_text.custom_minimum_size.x=170
 	danger_text.size.x=170
@@ -570,19 +609,19 @@ func _build_ui() -> void:
 	log_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_pin(log_line,Control.PRESET_CENTER_BOTTOM,Vector2(0,-77))
 	if touch_mode:
-		for row in [["USE",Vector2(-22,-22)],["LIGHT",Vector2(-120,-22)],["CROUCH",Vector2(-218,-22)],["PAUSE",Vector2(-22,-91)]]:
-			var pad:=Panel.new()
-			pad.size=Vector2(89,58)
-			pad.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			pad.add_theme_stylebox_override("panel",_style(Color(.033,.065,.067,.66),Color(.54,.66,.64,.54)))
-			hud.add_child(pad)
-			_pin(pad,Control.PRESET_BOTTOM_RIGHT,row[1])
-			var tag:=_line(pad,row[0],13,Color("#deebe0"))
-			tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			tag.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-			action_buttons[row[0]]=pad
-		var move:=_line(hud,"DRAG TO MOVE",13,Color("#92b3ad"))
-		_pin(move,Control.PRESET_BOTTOM_LEFT,Vector2(31,-67))
+		joystick=TouchSurface.new()
+		joystick.configure("MOVE",146)
+		hud.add_child(joystick)
+		_pin(joystick,Control.PRESET_BOTTOM_LEFT,Vector2(44,-40))
+		for row in [["USE",102,Control.PRESET_BOTTOM_RIGHT,Vector2(-40,-44)],
+				["LIGHT",77,Control.PRESET_BOTTOM_RIGHT,Vector2(-154,-115)],
+				["CROUCH",77,Control.PRESET_BOTTOM_RIGHT,Vector2(-163,-27)],
+				["PAUSE",54,Control.PRESET_TOP_RIGHT,Vector2(-43,28)]]:
+			var button:=TouchSurface.new()
+			button.configure(row[0],row[1])
+			hud.add_child(button)
+			_pin(button,row[2],row[3])
+			action_buttons[row[0]]=button
 	overlay=ColorRect.new()
 	overlay.color=Color(.026,.057,.066,.87)
 	screen.add_child(overlay)
@@ -630,7 +669,7 @@ func _build_title() -> void:
 	menu.add_child(enter)
 	_pin(enter,Control.PRESET_CENTER_LEFT,Vector2(80,155))
 	_button(enter,"ENTER THE TERMINAL    ›",_start,Vector2(268,53))
-	var guide := _line(menu,"TOUCH  /  MOVE LEFT  ·  LOOK RIGHT" if touch_mode else "WASD  /  MOVE     E  /  INTERACT     F  /  LIGHT",13,Color("#92aaa3"))
+	var guide := _line(menu,"LEFT STICK  /  MOVE     RIGHT SWIPE  /  LOOK" if touch_mode else "WASD  /  MOVE     E  /  INTERACT     F  /  LIGHT",13,Color("#92aaa3"))
 	var guide_band := ColorRect.new()
 	guide_band.color=Color(.45,.57,.53,.45)
 	menu.add_child(guide_band)

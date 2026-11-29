@@ -76,6 +76,7 @@ jobs:
           XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 timeout 150s xvfb-run -a -s '-screen 0 1920x1080x24' godot --path . --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy -- --touch --capture-ferry 2>&1 | tee /tmp/ferry-render.log
           test -s /tmp/ferry-title.png
           test -s /tmp/ferry-terminal.png
+          test -s /tmp/ferry-controls.png
           test -s /tmp/ferry-material-closeup.png
           test -s /tmp/ferry-radio.png
           test -s /tmp/ferry-watchman.png
@@ -86,6 +87,7 @@ jobs:
           path: |
             /tmp/ferry-title.png
             /tmp/ferry-terminal.png
+            /tmp/ferry-controls.png
             /tmp/ferry-material-closeup.png
             /tmp/ferry-radio.png
             /tmp/ferry-watchman.png
