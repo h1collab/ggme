@@ -22,12 +22,13 @@ func run() -> void:
 	game.set_physics_process(false);game.set_process(false)
 	await process_frame
 	check(game.state==Game.State.TITLE,"Boot must show the title")
+	check(game.archive_ui.visible and game.archive_ui.design==0,"Title has the field-recording layout")
 	check(game.display_touch,"Landscape touch mode did not activate")
 	game._begin()
 	game._intro(1.1)
 	var ceiling_height:=game.cam.position.y
 	game._intro(3.51)
-	check(game.fall_played and game.cam.position.y<ceiling_height-.8,"Opening impact and first-person fall")
+	check(game.fall_played and game.intro_radio and game.cam.position.y<ceiling_height-.8,"Dispatch call, opening impact and first-person fall")
 	check(game.intro_arms.size()==2 and absf(game.cam.rotation.z)>.15,"Both arms and camera tilt")
 	game._intro(5.15)
 	check(game.intro_switched and game.zone==0 and game.cam.position.y<.45,"The character wakes at carpet height")
@@ -58,6 +59,10 @@ func run() -> void:
 				press_use()
 				check(game.state==Game.State.READING and game.collected[i],"Playback and progress for tape "+str(i+1))
 				if game.state==Game.State.READING: game._mode(Game.State.PLAY)
+	check(game.unlocked==7,"All three Nora recordings were archived")
+	game._archive(Game.State.PLAY,3)
+	check(game.state==Game.State.ARCHIVE and game.archive_page==3 and game._archive_count()==3,"Unfound archive entry remains locked")
+	game._mode(Game.State.PLAY)
 	approach(finish)
 	press_use()
 	check(game.state==Game.State.TRANSIT and game.next_stage==1,"Level 0 must open into Level !")
@@ -77,12 +82,15 @@ func run() -> void:
 		walk(Vector2(x,cart.y+1.81),true)
 	walk(Vector2(0,125.1),true)
 	check(game.deaths==1 and game.state==Game.State.TRANSIT and game.next_stage==2,"Full chase can be completed without shortcuts")
+	check(game.dialogue_flag==2,"Both red hallway announcements play before the steel door")
 	game._transit(1.5)
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
 	game.torch_on=false
 	var elevator: Dictionary={}
+	var report: Dictionary={}
 	for item in game.world.items:
 		if item.kind=="exit": elevator=item
+		elif item.kind=="report": report=item
 		else: check(not game.world.route(game.world.cell(game.world.spawn),game.world.cell(item.at)).is_empty(),"Warehouse route to "+str(item.at))
 	for i in 3:
 		for item in game.world.items:
@@ -94,10 +102,27 @@ func run() -> void:
 				if i==0:
 					game._retry("test")
 					check(game.collected[0],"Captured players keep restored breakers")
+	check(game.stored_mask==7,"All three garage circuits are saved")
+	game._title()
+	game._load_save()
+	game._continue()
+	check(game.zone==2 and game.collected.count(true)==3,"Continue restores garage progress")
+	check(game._archive_count()==3,"Archive survives a level restart and Continue")
+	game.grace=120.
+	approach(report)
+	press_use()
+	check(game.state==Game.State.READING and game.unlocked==15,"Optional garage report is archived")
+	game._mode(Game.State.PLAY)
 	approach(elevator)
 	press_use()
 	check(game.state==Game.State.TRANSIT and game.next_stage==3,"Powered lift starts the chapter outro")
 	game._transit(1.5)
+	check(game.state==Game.State.LIFT and game.zone==3 and game.world.lift_floor.text=="01","Lift cutscene renders a cabin and floor counter")
+	game._lift_tick(4.8)
+	check(game.world.lift_floor.text=="--" and "GROUND" in game.subtitle.text,"Nora warns about the wrong caller")
+	game._lift_tick(7.1)
+	check(game.world.lift_floor.text=="G","The lift receives the Ground call")
+	game._lift_tick(9.0)
 	check(game.state==Game.State.END and game.saved_stage==3,"Chapter can be completed")
 	var continued:=false
 	for line in game.core.get_children():
@@ -105,7 +130,7 @@ func run() -> void:
 	check(continued,"Specific ending text")
 	game.saved_stage=-1
 	game._load_save()
-	check(game.saved_stage==3,"Persistent chapter checkpoint")
+	check(game.saved_stage==3 and game.unlocked==15,"Persistent chapter checkpoint and four archive entries")
 	game.sound.bed.stop();game.sound.fx.stop();game.sound.foot.stop()
 	print("Backrooms smoke: %d checks, %d failures."%[checks,failures])
 	game.queue_free()

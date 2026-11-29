@@ -42,6 +42,7 @@ var zone := -1
 var pieces: Array[Node3D]=[]
 var hunter: Node3D
 var door: Node3D
+var lift_floor: Label3D
 var switches: Array[Node3D]=[]
 var decor := RandomNumberGenerator.new()
 
@@ -55,6 +56,7 @@ func _init(level: int) -> void:
 		0: _grid(MAP_ZERO)
 		1: _hall()
 		2: _grid(MAP_ONE)
+		3: _lift()
 	_flush()
 
 func _palette() -> void:
@@ -63,13 +65,14 @@ func _palette() -> void:
 		0:["b59c50","82754d","c1b489","978357","8e845f","574b35","b5ac7a","ffecb0","61543a"],
 		1:["a18d85","6d5c5a","75716a","6d5d59","7d6865","432f31","a62f33","ff5343","605450"],
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
+		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
 	}
 	var col: Array=sets[zone]
 	for i in 9:
 		var m := ShaderMaterial.new()
 		m.shader=SURFACE
 		m.set_shader_parameter("tint",Color(col[i]))
-		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0"][zone] if zone>=0 else "d8e7d3"))
+		m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][zone] if zone>=0 else "d8e7d3"))
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
 		m.set_shader_parameter("zone",zone)
 		materials[i]=m
@@ -91,14 +94,14 @@ func _flat(color: Color, lit: bool=false) -> StandardMaterial3D:
 func _env() -> void:
 	var e := Environment.new()
 	e.background_mode=Environment.BG_COLOR
-	e.background_color=Color(["302915","290e12","121b1a"][zone] if zone>=0 else "14181c")
+	e.background_color=Color(["302915","290e12","121b1a","191c15"][zone] if zone>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac"][zone] if zone>=0 else "d4e0d4")
-	e.ambient_light_energy=[.60,.54,.52][zone] if zone>=0 else .68
+	e.ambient_light_color=Color(["f7e4ad","dc6554","a1b8ac","cbba86"][zone] if zone>=0 else "d4e0d4")
+	e.ambient_light_energy=[.60,.54,.52,.54][zone] if zone>=0 else .68
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
-	e.fog_density=[.018,.031,.022][zone] if zone>=0 else .004
+	e.fog_density=[.018,.031,.022,.005][zone] if zone>=0 else .004
 	var w := WorldEnvironment.new()
 	w.environment=e
 	add_child(w)
@@ -192,6 +195,7 @@ func _office() -> void:
 		var z:=4.0-i*4.75
 		_tube(0,z,2.94,true)
 		_light(Vector3(0,2.66,z),Color("dbefd3"),.98,7.2)
+	_label(Vector3(.66,2.31,-8.38),"SERVICE ACCESS   /   TICKET 047",1.95,.22,0,"dfcc9b","36392d")
 	_box(Vector3(.48,.046,-3.27),Vector3(.13,.08,.95),10)
 	_box(Vector3(.46,.032,-4),Vector3(.28,.055,.38),6)
 	_box(Vector3(2.78,.35,-6.8),Vector3(.73,.69,1.25),5)
@@ -227,7 +231,7 @@ func _grid(layout: Array) -> void:
 				_box(Vector3(p.x,h-.23,p.y+2.31),Vector3(6,.39,.34),3)
 				if x%3==1 or ch=="E":
 					for pipe in [-1.86,-1.58]:
-						_box(Vector3(p.x+pipe,h-.47,p.y),Vector3(.14,.14,6),5)
+						_box(Vector3(p.x+pipe,h-.47,p.y),Vector3(.14,.14,6),6 if pipe< -1.7 else 5)
 					_box(Vector3(p.x-1.72,h-.40,p.y+1.19),Vector3(.62,.11,.15),8)
 				if ch=="E" or (x+y*3)%13==1:
 					for stripe in 6:
@@ -241,7 +245,9 @@ func _grid(layout: Array) -> void:
 					spawn_yaw=PI
 				"A","B","C": _task(p,"ABC".find(ch))
 				"E": _exit(p)
-	if zone==2: _entity()
+	if zone==2:
+		_report(center(Vector2i(9,1)))
+		_entity()
 
 func _stub(p: Vector2,h: float) -> void:
 	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)
@@ -278,6 +284,56 @@ func _task(p: Vector2, i: int) -> void:
 		switches.append(lever)
 		_label(Vector3(q.x,1.87,q.y-.235),"BREAKER 0%d"%(i+1),.80,.19,PI)
 		_light(Vector3(q.x,2.27,q.y-.39),Color("e0af69"),.56,5.0)
+
+func _report(p: Vector2) -> void:
+	var q:=p+Vector2(1.33,1.21)
+	items.append({"at":q,"kind":"report","i":3})
+	for side in [-1,1]:
+		_box(Vector3(q.x+side*.52,.43,q.y),Vector3(.09,.86,.58),5)
+	_box(Vector3(q.x,.88,q.y),Vector3(1.30,.10,.69),8,true)
+	_box(Vector3(q.x,1.13,q.y+.17),Vector3(.74,.45,.27),5)
+	_box(Vector3(q.x,1.16,q.y+.02),Vector3(.60,.30,.05),10)
+	for i in 4:
+		_box(Vector3(q.x,1.20-i*.039,q.y-.010),Vector3(.45-i*.032,.011,.014),12)
+	_label(Vector3(q.x,1.49,q.y+.025),"LIFT AUDIT",.70,.18,PI,"e1e7c5","30392d")
+	_light(Vector3(q.x,1.8,q.y-.19),Color("c19d54"),.42,4.2)
+
+func _lift() -> void:
+	spawn=Vector2(0,.63)
+	_box(Vector3(0,-.09,.03),Vector3(3.85,.18,4.5),4)
+	_box(Vector3(0,2.92,.03),Vector3(3.85,.19,4.5),2)
+	for side in [-1,1]:
+		_box(Vector3(side*1.94,1.45,0),Vector3(.12,2.9,4.5),5)
+		_box(Vector3(side*1.81,.90,.14),Vector3(.12,.075,3.1),6)
+		for z in [-1.83,-.76,.56,1.66]:
+			_box(Vector3(side*1.86,1.52,z),Vector3(.042,2.79,.032),8)
+	_box(Vector3(0,1.48,2.28),Vector3(3.85,2.97,.18),5)
+	var front:=-1.98
+	_box(Vector3(0,1.43,front-.31),Vector3(3.85,2.91,.20),3)
+	for side in [-1,1]:
+		_box(Vector3(side*.65,1.20,front),Vector3(1.275,2.38,.09),5)
+		_box(Vector3(side*1.35,1.43,front+.040),Vector3(.126,2.86,.19),6)
+		_box(Vector3(side*.08,1.19,front+.06),Vector3(.02,2.3,.019),8)
+	_box(Vector3(0,2.44,front+.07),Vector3(2.85,.14,.18),6)
+	_box(Vector3(0,2.68,front+.11),Vector3(.76,.31,.13),10)
+	lift_floor=Label3D.new()
+	lift_floor.font=TYPE
+	lift_floor.font_size=110
+	lift_floor.pixel_size=.003
+	lift_floor.outline_size=0
+	lift_floor.text="01"
+	lift_floor.modulate=Color("f0bb62")
+	add_child(lift_floor)
+	lift_floor.position=Vector3(0,2.68,front+.188)
+	_box(Vector3(1.57,1.42,front+.14),Vector3(.22,.73,.09),8)
+	for i in range(4):
+		_box(Vector3(1.57,1.70-i*.142,front+.194),Vector3(.09,.07,.025),11 if i==3 else (13 if i==0 else 6))
+	_label(Vector3(1.59,2.13,front+.17),"LIFT 01",.45,.17)
+	for x in [-1.1,1.1]:
+		_tube(x,-.08,2.81,true)
+		_light(Vector3(x,2.56,-.20),Color("ffe0a1"),.83,5.2)
+	for x in [-.86,.86]:
+		_box(Vector3(x,.005,front+.24),Vector3(.92,.01,.15),6)
 
 func activate(i: int) -> void:
 	for lever in switches:

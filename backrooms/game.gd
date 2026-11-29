@@ -9,14 +9,14 @@ const STAGES := [
 	{"code":"LEVEL !","name":"RUN FOR YOUR LIFE"},
 	{"code":"LEVEL 1","name":"THE SERVICE GARAGE"}
 ]
-const TAPE := [
-	"I fell through the service floor. The room numbers keep changing, but that sound is always above me. — NORA",
-	"The red hall isn't an exit. If it opens, keep moving. The steel door at the far end drops you somewhere quieter. — NORA",
-	"If you reach the garage, find the three breakers. The lift says UP. That doesn't mean it goes back. — NORA"
-]
+const Archive = preload("res://backrooms/archive.gd")
+const ArchiveUI = preload("res://backrooms/archive_ui.gd")
+const GOLD := Color("e5bf78")
+const INK := Color("0e1511")
+const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const INTRO_DURATION := 8.35
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT }
 
 var state:=State.TITLE
 var zone:=0
@@ -58,6 +58,20 @@ var intro_arms: Array[Node3D]=[]
 var intro_switched:=false
 var fall_played:=false
 var subtitle_box: StyleBoxFlat
+var unlocked:=0
+var stored_mask:=0
+var archive_page:=0
+var archive_from:=State.PAUSE
+var dialogue_flag:=0
+var selected_music:=true
+var intro_radio:=false
+var archive_ui: ArchiveUI
+var signal_label: Label
+var objective_plate: Panel
+var cue_label: Label
+var chapter_plate: Label
+var action_plate: Label
+var progress_label: Label
 
 var ui: Control
 var hud: Control
@@ -96,6 +110,7 @@ func _ready() -> void:
 	cam.add_child(torch)
 	sound=Sound.new()
 	add_child(sound)
+	sound.mute(not selected_music)
 	_interface()
 	_build(0,false)
 	sound.ambient(1)
@@ -106,15 +121,22 @@ func _load_save() -> void:
 	if c.load(SAVE_PATH)==OK:
 		saved_stage=clampi(int(c.get_value("game","stage",-1)),-1,3)
 		reduced=bool(c.get_value("options","reduced_motion",false))
+		unlocked=int(c.get_value("game","archive_mask",0)) & 15
+		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
+		selected_music=bool(c.get_value("options","sound",true))
 
 func _save() -> void:
 	var c:=ConfigFile.new()
 	c.set_value("game","stage",saved_stage)
 	c.set_value("options","reduced_motion",reduced)
+	c.set_value("options","sound",selected_music)
+	c.set_value("game","archive_mask",unlocked)
+	c.set_value("game","stage_mask",stored_mask)
 	c.save(SAVE_PATH)
 
 func _begin() -> void:
 	deaths=0
+	intro_radio=false
 	_build(-1,true)
 	_make_arms()
 	intro_switched=false;fall_played=false
@@ -139,6 +161,7 @@ func _build(level: int, reset: bool) -> void:
 	enemy=Vector2(0,-5) if zone==1 else Vector2(60,42)
 	enemy_tick=0.0; enemy_alarm=0.0; enemy_nodes.clear();patrol_at=0
 	grace=2.40 if zone==1 else 1.8
+	dialogue_flag=0
 	if zone==2:
 		for i in 3:
 			if collected[i]: world.activate(i)
@@ -146,21 +169,37 @@ func _build(level: int, reset: bool) -> void:
 	_camera(0.0)
 
 func _enter(level: int, checkpoint: bool=true) -> void:
-	_build(level,checkpoint)
+	_build(level,true)
 	if checkpoint:
-		saved_stage=level;_save()
+		saved_stage=level
+		stored_mask=0
+		_save()
+	elif saved_stage==level:
+		for i in 3:
+			collected[i]=(stored_mask & (1<<i))!=0
+			if collected[i] and level==2: world.activate(i)
 	sound.ambient(zone+1)
 	stage_card=2.6
 	_mode(State.PLAY)
 	match level:
-		0: _note("My radio is dead. Someone left recorders in these rooms.",5.)
-		1: _note("DON'T STOP. Find a gap around the carts.",4.2)
-		2: _note("The red door is gone. Find three breakers to power the lift.",5.)
+		0: _note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
+		1: _note("NORA'S TAPE  /  Don't answer. Run to the steel door.",4.2)
+		2: _note("YOU  /  Amber pipes. This has to be the garage Nora meant.",5.)
 
 func _continue() -> void:
 	if saved_stage==3: _mode(State.END)
-	elif saved_stage>=0: _enter(saved_stage)
+	elif saved_stage>=0: _enter(saved_stage,false)
 	else: _begin()
+
+func _title() -> void:
+	_build(0,true)
+	sound.ambient(1)
+	_mode(State.TITLE)
+
+func _archive(open_from: int, page: int=0) -> void:
+	archive_from=open_from
+	archive_page=clampi(page,0,3)
+	_mode(State.ARCHIVE)
 
 func _mode(m: int) -> void:
 	state=m
@@ -170,48 +209,95 @@ func _mode(m: int) -> void:
 	_reset_touch()
 	var playable:=state==State.PLAY
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
-	hud.visible=playable or state in [State.INTRO,State.TRANSIT]
+	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT]
 	controls.visible=playable and display_touch
-	chapter.visible=playable
+	objective_plate.visible=playable
 	progress.visible=playable and zone==1
+	progress_label.visible=playable and zone==1
 	energy.visible=playable and zone!=1
 	callout.visible=playable and not display_touch
+	action_plate.visible=false
 	marker.visible=playable
-	objective.visible=playable
-	skip.visible=state==State.INTRO
+	skip.visible=state in [State.INTRO,State.LIFT]
+	skip.text="SKIP" if display_touch else "ESC TO SKIP"
+	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT]
+	chapter_plate.text="23:47   /   SERVICE LEVEL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else "LIFT 01   /   SPEAKER CIRCUIT")
 	shade.visible=state!=State.PLAY
-	shade.color=Color(.025,.031,.026,.78)
-	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END]
+	shade.color=Color(.025,.031,.026,.80)
+	modal.visible=state in [State.TITLE,State.READING,State.PAUSE,State.END,State.ARCHIVE]
+	signal_label.visible=state==State.TITLE
+	archive_ui.mode(0 if state==State.TITLE else (1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1)))
+	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if state==State.TITLE: modal.offset_right=-ui.size.x*.39
 	dim.color=Color(0,0,0,0)
 	for c in core.get_children():
 		core.remove_child(c); c.queue_free()
 	match state:
 		State.TITLE:
-			shade.color=Color(.055,.053,.031,.44)
-			_text("ZORIX  /  FIELD RECORDINGS",23,Color("eac77d"))
-			_text("BACKROOMS",105,Color("f7edd1"),HEAD)
-			_text("BELOW ZERO",40,Color("f0d18e"),HEAD)
-			_text("CHAPTER 01   /   THE SERVICE FLOOR",23,Color("f4edda"))
-			_button("NEW RECORDING",_begin)
-			if saved_stage>=0: _button("CONTINUE",_continue)
-			_text("LEFT STICK TO MOVE   /   SWIPE RIGHT SIDE TO LOOK" if display_touch else "WASD  MOVE   /   MOUSE  LOOK   /   E  USE   /   SHIFT  RUN   /   F  LIGHT",19,Color("eee3c3"))
-		State.INTRO,State.TRANSIT:
+			shade.color=Color(.055,.053,.031,.14)
+			_text("ZORIX   /   FIELD ARCHIVE",22,GOLD)
+			_text("BACKROOMS",114,PAPER,HEAD)
+			_text("BELOW ZERO",60,GOLD,HEAD)
+			_text("01   /   THE SERVICE FLOOR",27,PAPER)
+			_button("CONTINUE  /  "+_checkpoint_name() if saved_stage>=0 else "START RECORDING",_continue,true)
+			if saved_stage>=0: _button("NEW RECORDING",_begin)
+			if unlocked!=0: _button("OPEN FIELD ARCHIVE",func():_archive(State.TITLE))
+			_text("MOVE: LEFT STICK    LOOK: RIGHT SWIPE" if display_touch else "WASD MOVE    MOUSE LOOK    E USE    SHIFT RUN",18,Color("dfd4b5"))
+		State.INTRO,State.TRANSIT,State.LIFT:
 			shade.color=Color(0,0,0,0)
 		State.PAUSE:
-			_text("RECORDING PAUSED",56,Color("f1e4c5"),HEAD)
-			_button("RESUME",func():_mode(State.PLAY))
-			_button("AUDIO: "+("OFF" if sound.quiet else "ON"),func():sound.mute(not sound.quiet);_mode(State.PAUSE))
+			_text("FIELD ARCHIVE   /   01",20,GOLD)
+			_text("RECORDING PAUSED",64,PAPER,HEAD)
+			_button("RESUME",func():_mode(State.PLAY),true)
+			_button("FIELD ARCHIVE   /   %d OF 4"%_archive_count(),func():_archive(State.PAUSE))
+			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
 			_button("CAMERA MOTION: "+("REDUCED" if reduced else "FULL"),func():reduced=not reduced;_save();_mode(State.PAUSE))
-			_button("MAIN MENU",func():_build(0,true);sound.ambient(1);_mode(State.TITLE))
+			_button("MAIN MENU",_title)
+		State.ARCHIVE: _archive_screen()
 		State.END:
-			shade.color=Color(.016,.024,.021,.96)
-			_text("CHAPTER 01  /  END OF RECORDING",24,Color("b5cdb8"))
-			_text("TO BE CONTINUED",82,Color("f4ebd4"),HEAD)
-			_text("The lift passes Level 1. Then the number changes again.",24,Color("d9e3d4"))
-			_text('NORA, OVER THE SPEAKER: "Good. Now do not press GROUND."',22,Color("e7c883"))
-			_button("MAIN MENU",func():_build(0,true);sound.ambient(1);_mode(State.TITLE))
+			shade.color=Color(.018,.026,.022,.93)
+			_text("FIELD ARCHIVE   /   SIGNAL LOST",24,GOLD)
+			_text("TO BE CONTINUED",91,PAPER,HEAD)
+			_text("CHAPTER 01 COMPLETE   /   %d OF 4 RECORDS"%_archive_count(),23,Color("c4d4bd"))
+			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
+			_button("MAIN MENU",_title)
 		_: pass
 	if state==State.PLAY: _refresh()
+
+func _checkpoint_name() -> String:
+	return "CHAPTER END" if saved_stage==3 else STAGES[clampi(saved_stage,0,2)].code
+
+func _archive_count() -> int:
+	var n:=0
+	for i in 4:
+		if (unlocked & (1<<i))!=0: n+=1
+	return n
+
+func _archive_screen() -> void:
+	_text("FIELD ARCHIVE   /   %d OF 4"%_archive_count(),20,GOLD)
+	var tabs:=HBoxContainer.new()
+	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation",9)
+	core.add_child(tabs)
+	for i in 4:
+		var b:=_btn(("%02d"%[i+1])+("  •" if (unlocked & (1<<i))!=0 else ""),Vector2(99,46),i==archive_page)
+		tabs.add_child(b)
+		b.pressed.connect(func():_archive(archive_from,i))
+	if (unlocked & (1<<archive_page))==0:
+		_text("SIGNAL MISSING",52,PAPER,HEAD)
+		var hint:=_text("Check the maintenance nook near the garage lift." if archive_page==3 else "Find this recorder in the yellow rooms.",25,Color("d1d7c6"))
+		hint.custom_minimum_size.x=600
+	else: _record_lines(archive_page)
+	_button("BACK",func():_mode(archive_from))
+
+func _record_lines(i: int) -> void:
+	var entry: Dictionary=Archive.RECORDS[i]
+	_text(entry.title,54,PAPER,HEAD)
+	_text(entry.source,18,GOLD)
+	var words:=_text(entry.body,26,Color("e8ecdb"))
+	words.custom_minimum_size.x=606
+	words.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	words.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func _text(s: String,pixels: int,c: Color,typeface: Font=BODY) -> Label:
 	var l:=Label.new()
@@ -222,19 +308,22 @@ func _text(s: String,pixels: int,c: Color,typeface: Font=BODY) -> Label:
 	core.add_child(l)
 	return l
 
-func _button(s: String,f: Callable) -> void:
-	var b:=_btn(s,Vector2(330,50));core.add_child(b);b.pressed.connect(f)
+func _button(s: String,f: Callable,primary: bool=false) -> void:
+	var b:=_btn(s,Vector2(340,53),primary)
+	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	core.add_child(b);b.pressed.connect(f)
 
-func _btn(s: String,minsize: Vector2) -> Button:
+func _btn(s: String,minsize: Vector2,primary: bool=false) -> Button:
 	var b:=Button.new()
 	b.text=s;b.custom_minimum_size=minsize;b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_font_override("font",BODY)
 	b.add_theme_font_size_override("font_size",23)
-	b.add_theme_color_override("font_color",Color("f7edcf"))
-	b.add_theme_color_override("font_hover_color",Color("fff8e2"))
+	b.add_theme_color_override("font_color",INK if primary else PAPER)
+	b.add_theme_color_override("font_hover_color",INK if primary else PAPER)
+	b.add_theme_color_override("font_pressed_color",INK if primary else PAPER)
 	for style in ["normal","hover","pressed"]:
 		var box:=StyleBoxFlat.new()
-		box.bg_color=Color("222620") if style=="normal" else (Color("555039") if style=="hover" else Color("69512e"))
+		box.bg_color=(Color("d5ab61") if style=="normal" else Color("efd08c")) if primary else (Color(.075,.102,.081,.95) if style=="normal" else Color("4a4935"))
 		box.border_color=Color("9c8354")
 		box.set_border_width_all(1)
 		box.set_corner_radius_all(3)
@@ -264,32 +353,57 @@ func _interface() -> void:
 	var layer:=CanvasLayer.new();add_child(layer)
 	ui=Control.new();_fill(ui,layer)
 	hud=Control.new();_fill(hud,ui)
-	objective=_label_at(hud,Vector2(.5,0),Rect2(-420,26,840,39),25,Color("fff0c8"))
-	skip=_label_at(hud,Vector2(1,0),Rect2(-201,24,172,49),24,Color("f4e4bb"))
-	skip.text="SKIP INTRO" if display_touch else "ESC TO SKIP"
-	chapter=_label_at(hud,Vector2(.5,0),Rect2(-300,62,600,37),18,Color("eac78c"))
-	subtitle=_label_at(hud,Vector2(.5,1),Rect2(-435,-101,870,52),24,Color("fff3cc"))
+	objective_plate=Panel.new()
+	objective_plate.offset_left=26;objective_plate.offset_top=22
+	objective_plate.offset_right=385;objective_plate.offset_bottom=124
+	objective_plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	objective_plate.add_theme_stylebox_override("panel",_panel(Color(.055,.075,.047,.91),Color("9c8150")))
+	hud.add_child(objective_plate)
+	chapter=_label_at(objective_plate,Vector2.ZERO,Rect2(14,8,330,35),20,GOLD)
+	chapter.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	objective=_label_at(objective_plate,Vector2.ZERO,Rect2(14,47,330,43),25,PAPER)
+	objective.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	skip=_label_at(hud,Vector2(1,0),Rect2(-188,24,155,55),24,PAPER)
+	skip.add_theme_stylebox_override("normal",_panel(Color(.055,.075,.047,.89),GOLD))
+	chapter_plate=_label_at(hud,Vector2(0,0),Rect2(32,25,260,50),21,GOLD)
+	chapter_plate.add_theme_stylebox_override("normal",_panel(Color(.055,.075,.047,.86),Color("786840")))
+	subtitle=_label_at(hud,Vector2(.5,1),Rect2(-352,-112,704,74),27,PAPER)
 	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	subtitle_box=StyleBoxFlat.new()
-	subtitle_box.bg_color=Color(0,0,0,0)
+	subtitle_box=_panel(Color(0,0,0,0),Color(0,0,0,0),14)
 	subtitle.add_theme_stylebox_override("normal",subtitle_box)
-	callout=_label_at(hud,Vector2(.5,.62),Rect2(-300,-18,600,40),25,Color("fff3c5"))
-	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-10,20,20),24,Color("faebce"))
+	callout=_label_at(hud,Vector2(.5,.62),Rect2(-318,-18,636,46),26,PAPER)
+	action_plate=_label_at(hud,Vector2(1,1),Rect2(-322,-268,288,48),24,PAPER)
+	action_plate.add_theme_stylebox_override("normal",_panel(Color(.047,.067,.045,.90),Color("9c8150"),6))
+	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-11,20,22),26,PAPER)
 	marker.text="·"
-	progress=_bar(hud,Vector2(.5,0),Rect2(-138,106,276,6),Color("ec8170"))
-	energy=_bar(hud,Vector2(.5,1),Rect2(-86,-28,172,5),Color("d6c089"))
+	progress=_bar(hud,Vector2(.5,0),Rect2(-147,91,294,7),Color("f38e68"))
+	progress_label=_label_at(hud,Vector2(.5,0),Rect2(-149,49,298,36),21,Color("fff0c4"))
+	energy=_bar(hud,Vector2(.5,1),Rect2(-85,-22,170,6),Color("d6c089"))
 	shade=ColorRect.new();_fill(shade,ui)
+	archive_ui=ArchiveUI.new();_fill(archive_ui,ui)
+	signal_label=_label_at(ui,Vector2(1,0),Rect2(-224,54,151,40),19,GOLD)
+	signal_label.text="REC  /  23:47"
 	modal=CenterContainer.new();_fill(modal,ui)
 	core=VBoxContainer.new();modal.add_child(core)
-	core.add_theme_constant_override("separation",10)
+	core.add_theme_constant_override("separation",7)
 	dim=ColorRect.new();_fill(dim,ui)
 	controls=Control.new();_fill(controls,hud)
 	joy_center=_circle(controls,Vector2(0,1),Rect2(44,-202,160,160),Color(.05,.08,.06,.50),Color(.68,.71,.60,.54))
 	joy_dot=_circle(joy_center,Vector2(.5,.5),Rect2(-28,-28,56,56),Color(.53,.56,.42,.76),Color(.74,.75,.60,.88))
-	use_button=_touch_button("USE",Vector2(1,1),Rect2(-136,-203,108,59),_interact)
-	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-256,-109,104,58),func():sprint_touch=not sprint_touch)
-	_touch_button("LIGHT",Vector2(1,1),Rect2(-136,-109,108,58),_toggle_light)
+	use_button=_touch_button("USE",Vector2(1,1),Rect2(-165,-206,131,65),_interact)
+	run_button=_touch_button("RUN",Vector2(1,1),Rect2(-284,-116,110,65),func():sprint_touch=not sprint_touch)
+	_touch_button("LIGHT",Vector2(1,1),Rect2(-165,-116,131,65),_toggle_light)
 	_touch_button("II",Vector2(1,0),Rect2(-87,25,58,53),func():_mode(State.PAUSE))
+
+func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
+	var box:=StyleBoxFlat.new()
+	box.bg_color=color
+	box.border_color=border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(3)
+	box.content_margin_left=padding
+	box.content_margin_right=padding
+	return box
 
 func _bar(parent: Control,a: Vector2,r: Rect2,c: Color) -> ProgressBar:
 	var b:=ProgressBar.new();b.show_percentage=false;b.max_value=1
@@ -312,6 +426,7 @@ func _touch_button(s: String,a: Vector2,r: Rect2,f: Callable) -> Button:
 	b.anchor_left=a.x;b.anchor_right=a.x;b.anchor_top=a.y;b.anchor_bottom=a.y
 	b.offset_left=r.position.x;b.offset_top=r.position.y;b.offset_right=r.end.x;b.offset_bottom=r.end.y
 	controls.add_child(b)
+	b.add_theme_font_size_override("font_size",24)
 	b.pressed.connect(f)
 	return b
 
@@ -334,14 +449,17 @@ func _input(event: InputEvent) -> void:
 			match state:
 				State.PLAY: _mode(State.PAUSE)
 				State.PAUSE,State.READING: _mode(State.PLAY)
+				State.ARCHIVE: _mode(archive_from)
+				State.LIFT: _finish_chapter()
 				State.INTRO: _finish_intro()
 			return
 		if state==State.PLAY:
 			if event.physical_keycode==KEY_E: _interact()
 			if event.physical_keycode==KEY_F: _toggle_light()
-	if state==State.INTRO:
-		if event is InputEventScreenTouch and event.pressed and event.position.y<100.0 and event.position.x>get_viewport().get_visible_rect().size.x-230.0:
-			_finish_intro()
+	if state in [State.INTRO,State.LIFT]:
+		if event is InputEventScreenTouch and event.pressed and skip.get_global_rect().has_point(event.position):
+			if state==State.LIFT: _finish_chapter()
+			else: _finish_intro()
 		return
 	if state!=State.PLAY: return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -383,15 +501,20 @@ func _process(dt: float) -> void:
 	age+=dt;state_time+=dt
 	match state:
 		State.TITLE:
-			cam.rotation=Vector3(-.025,sin(age*.22)*.09+2.39,0)
+			cam.position=Vector3(24.1,1.61,18.1)
+			cam.rotation=Vector3(-.014,-1.11+(0. if reduced else sin(age*.225)*.06),0)
 			torch.hide()
+			modal.offset_right=-ui.size.x*.39
 		State.INTRO: _intro(state_time)
 		State.TRANSIT: _transit(state_time)
+		State.LIFT: _lift_tick(state_time)
 		State.PLAY:
 			note_timer=maxf(0,note_timer-dt)
 			if note_timer<=0: subtitle.text=""
 			stage_card=maxf(0,stage_card-dt)
-	subtitle_box.bg_color=Color(.045,.051,.036,0. if subtitle.text.is_empty() else .62)
+	var speaking:=not subtitle.text.is_empty()
+	subtitle_box.bg_color=Color(.035,.046,.030,.86 if speaking else 0.)
+	subtitle_box.border_color=Color(.63,.55,.35,.43 if speaking else 0.)
 
 func _physics_process(dt: float) -> void:
 	if state!=State.PLAY: return
@@ -420,7 +543,15 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 		step_timer=0.;sound.step(zone==0,running)
 	if zone==1:
 		_chase(dt)
-		if position2.y>124.55: _start_transit(2,"ACCESS TO LEVEL 1")
+		if position2.y>76.0 and dialogue_flag<2:
+			dialogue_flag=2
+			_note("WARD SPEAKER  /  Maintenance? Come back. We found Nora.",3.8)
+			sound.cue(4)
+		elif position2.y>29.0 and dialogue_flag<1:
+			dialogue_flag=1
+			_note("WARD SPEAKER  /  Maintenance. Stop and identify yourself.",3.8)
+			sound.cue(4)
+		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
@@ -497,32 +628,42 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
-	if item.kind=="task":
+	if item.kind=="report":
+		_unlock_record(3)
+		_recording(3)
+	elif item.kind=="task":
 		var i: int=item.i
+		var newly:=not collected[i]
+		collected[i]=true
 		if zone==0:
-			collected[i]=true
+			_unlock_record(i)
 			_recording(i)
-		elif not collected[i]:
-			collected[i]=true
+		elif newly:
 			world.activate(i)
 			sound.cue(3)
-			_note("Lift power restored. Return to LIFT 01." if collected.count(true)==3 else "Breaker 0%d online."%(i+1),3.7)
+			_note("LIFT 01  /  Ready. Passenger request: Nora Vale." if collected.count(true)==3 else Archive.BREAKERS[i],4.)
+		if newly and saved_stage==zone:
+			stored_mask|=1<<i
+			_save()
 	else:
 		if collected.count(true)<3:
-			_note("Find all three recorders before opening this door." if zone==0 else "No lift power. Find all three breakers.",3.2)
+			_note("Nora left three recordings. The last one explains what's past this door." if zone==0 else "No lift power. Find all three breakers.",3.8)
 			sound.cue(1)
 		else:
-			_start_transit(1,"THE EXIT SIGN WAS WRONG") if zone==0 else _start_transit(3,"THE LIFT GOES UP")
+			_start_transit(1,"The green sign clicks off. A red light comes on.") if zone==0 else _start_transit(3,"LIFT 01  /  Door opening.")
+
+func _unlock_record(i: int) -> void:
+	var flag:=1<<i
+	if (unlocked & flag)==0:
+		unlocked|=flag
+		_save()
 
 func _recording(i: int) -> void:
 	sound.cue(4)
 	_mode(State.READING)
-	_text("FOUND RECORDING  /  0%d"%(i+1),24,Color("e4bd73"))
-	_text("NORA'S VOICE",60,Color("efe7cb"),HEAD)
-	var words:=_text(TAPE[i],27,Color("f2edd8"))
-	words.custom_minimum_size.x=670
-	words.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_button("KEEP MOVING",func():_mode(State.PLAY))
+	_text(Archive.RECORDS[i].key,22,GOLD)
+	_record_lines(i)
+	_button("KEEP MOVING",func():_mode(State.PLAY),true)
 
 func _refresh() -> void:
 	var count:=collected.count(true)
@@ -532,18 +673,22 @@ func _refresh() -> void:
 		objective.text=("FIND RECORDERS  /  %d OF 3"%count) if count<3 else "FIND THE GREEN EXIT SIGN"
 	else:
 		objective.text=("POWER BREAKERS  /  %d OF 3"%count) if count<3 else "TAKE LIFT 01"
-	chapter.text=STAGES[zone].code+"   /   "+STAGES[zone].name if stage_card>0. else STAGES[zone].code
+	chapter.text=STAGES[zone].code+"   /   "+STAGES[zone].name
+	progress_label.text="%03d M   /   STEEL DOOR"%maxi(0,ceili(124.55-position2.y))
 	progress.value=clampf(position2.y/124.55,0,1)
 	energy.value=stamina
 	var item:=_near() if zone!=1 else {}
 	var prompt:=""
 	if not item.is_empty():
 		if item.kind=="exit": prompt="OPEN EXIT" if zone==0 else "CALL LIFT"
+		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
 		elif not collected[item.i]: prompt="RESET BREAKER"
 	callout.text="E  /  "+prompt if not prompt.is_empty() else ""
 	use_button.visible=display_touch and zone!=1 and not prompt.is_empty()
-	use_button.text=prompt if prompt.length()<=10 else "USE"
+	use_button.text="USE"
+	action_plate.text=prompt
+	action_plate.visible=use_button.visible
 	run_button.text="RUN ON" if sprint_touch else "RUN"
 
 func _note(msg: String,t: float) -> void:
@@ -600,7 +745,10 @@ func _intro(t: float) -> void:
 		if t>=3.0 and not fall_played:
 			fall_played=true;sound.cue(2)
 		fade=maxf(1.-smoothstep(0.,.58,t),smoothstep(3.49,4.11,t))
-		subtitle.text="SERVICE FLOOR  /  23:47" if t<1.95 else ("What—" if t<3.30 else "")
+		if t>.66 and not intro_radio:
+			intro_radio=true
+			sound.cue(3)
+		subtitle.text="DISPATCH  /  Nora missed her check-in. Is anyone on the service floor?" if t<2.19 else ("YOU  /  I'm here. Hang on—" if t<3.30 else "")
 	else:
 		if not intro_switched:
 			intro_switched=true;_build(0,true);sound.ambient(1);sound.cue(4)
@@ -612,7 +760,8 @@ func _intro(t: float) -> void:
 			intro_arms[i].position=Vector3(side*.32,-.29-wake*.36,-.65)
 			intro_arms[i].rotation=Vector3(.25,side*.22,side*.12)
 		fade=1.-smoothstep(4.41,5.26,t)
-		subtitle.text="That isn't the service floor." if t>6.17 else ""
+		chapter_plate.text="23:47   /   NO SIGNAL"
+		subtitle.text="YOU  /  Dispatch? That isn't the service floor." if t>6.17 else ""
 	dim.color=Color(.018,.02,.016,fade)
 
 func _finish_intro() -> void:
@@ -633,6 +782,34 @@ func _transit(t: float) -> void:
 	subtitle.text=transition_label if t>.42 else ""
 	dim.color=Color(.015,.018,.015,factor*.78)
 	if t>=1.41:
-		if next_stage>=STAGES.size():
-			saved_stage=next_stage;_save();sound.cue(5);_mode(State.END)
+		if next_stage>=STAGES.size(): _start_lift()
 		else: _enter(next_stage)
+
+func _start_lift() -> void:
+	_build(3,false)
+	sound.ambient(3)
+	_mode(State.LIFT)
+	sound.cue(5)
+	_lift_tick(0.)
+
+func _lift_tick(t: float) -> void:
+	var rise:=smoothstep(0.,1.85,t)
+	cam.position=Vector3(.03,1.64+(0. if reduced else sin(t*3.)*.009),.62-rise*.52)
+	cam.rotation=Vector3(.02,.012+(0. if reduced else sin(t*.9)*.007),0)
+	torch.hide()
+	var stop:=0 if t<2.10 else (1 if t<4.35 else (2 if t<6.65 else 3))
+	if stop!=dialogue_flag:
+		dialogue_flag=stop
+		sound.cue(3 if stop<3 else 4)
+	world.lift_floor.text=["01","02","--","G"][stop]
+	world.lift_floor.modulate=Color("f0bb62") if stop<3 else Color("ff836b")
+	subtitle.text=Archive.LIFT_LINES[stop] if stop<3 else "LIFT 01  /  Incoming call: GROUND."
+	dim.color=Color(.012,.018,.013,maxf(1.-smoothstep(0.,.67,t),smoothstep(7.7,8.7,t)))
+	if t>=8.85: _finish_chapter()
+
+func _finish_chapter() -> void:
+	saved_stage=3
+	stored_mask=0
+	_save()
+	sound.cue(5)
+	_mode(State.END)
