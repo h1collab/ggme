@@ -14,7 +14,13 @@ const Sound = preload("res://backrooms/sound.gd")
 const HEAD = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const BODY = preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const FIELD_ZONE := 94
-const RECORD_TOTAL := 5
+const C324:=World.C324
+const ArchiveClasses=preload("res://backrooms/archive_classes.gd")
+const RECORD_TOTAL:=Archive.RECORD_TOTAL
+const ALL_RECORDS:=(1<<RECORD_TOTAL)-1
+const LEGACY_RECORDS:=31
+const C324_RIDE_LENGTH:=13.4
+const C324_FINALE_LENGTH:=11.5
 const STAGES := [
 	{"code":"LEVEL 0","name":"THE YELLOW ROOMS"},
 	{"code":"LEVEL !","name":"RUN FOR YOUR LIFE"},
@@ -28,7 +34,7 @@ const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const STARTUP_GUARD := "user://title-starting.flag"
 const INTRO_DURATION := 6.41
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE }
 
 var state:=State.STUDIO
 var studio:Studio
@@ -55,6 +61,11 @@ var survey_frame:=0.
 var survey_save_clock:=0.
 var survey_last:=Vector2.INF
 var campaign_done:=false
+var read_mask:=0
+var c324_at_landing:=false
+var c324_console_archive:=false
+var c324_first_line:Label
+var c324_second_line:Label
 var depth_progress:=0
 var arrival_fade:=0.
 var loading: Loading
@@ -64,7 +75,7 @@ var load_lobby:=false
 var load_field:=false
 var load_draw_after:=-1
 const TRANSFER_GUARD:="user://level-transfer.cfg"
-const TRANSFER_DESTINATIONS:=[-1,0,1,2,3,FIELD_ZONE,Depths.POOL,Depths.COURT]
+const TRANSFER_DESTINATIONS:=[-1,0,1,2,3,FIELD_ZONE,Depths.POOL,Depths.COURT,C324]
 const TRANSFER_SETTLE_SECONDS:=1.15
 const TRANSFER_SETTLE_FRAMES:=12
 var recovery_mode:=false
@@ -303,7 +314,7 @@ func _load_save() -> void:
 	if c.load(SAVE_PATH)==OK:
 		layout_seed=clampi(int(c.get_value("survey","seed",0)),0,100000000)
 		explored.clear()
-		for stage in [0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT]:
+		for stage in [0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT,C324]:
 			var raw:Variant=c.get_value("survey","visited_"+str(stage),PackedInt32Array())
 			if raw is PackedInt32Array:
 				var known:Dictionary={}
@@ -315,12 +326,19 @@ func _load_save() -> void:
 		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
 		field_done=bool(c.get_value("game","field_done",false))
 		zero_cleared=bool(c.get_value("game","zero_blackout_cleared",false))
-		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT] else -1
+		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT,C324] else -1
 		reduced=bool(c.get_value("options","reduced_motion",false))
-		unlocked=int(c.get_value("game","archive_mask",0)) & 31
+		unlocked=int(c.get_value("game","archive_mask",0)) & ALL_RECORDS
+		read_mask=int(c.get_value("game","archive_read_mask",0)) & unlocked
+		c324_at_landing=bool(c.get_value("game","c324_at_landing",false)) and (read_mask & ALL_RECORDS)==ALL_RECORDS
 		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
 		selected_music=bool(c.get_value("options","sound",true))
-		campaign_done=bool(c.get_value("game","campaign_done",false)) and saved_stage==Depths.COURT
+		var finished_earlier:=bool(c.get_value("game","campaign_done",false))
+		campaign_done=finished_earlier and saved_stage==C324 and c324_at_landing
+		if finished_earlier and saved_stage==Depths.COURT:
+			# Old credits are a new-chapter checkpoint, not a finished Floor 1000 run.
+			saved_stage=C324
+			stored_mask=0
 
 func _save() -> void:
 	var c:=ConfigFile.new()
@@ -331,6 +349,8 @@ func _save() -> void:
 	c.set_value("options","reduced_motion",reduced)
 	c.set_value("options","sound",selected_music)
 	c.set_value("game","archive_mask",unlocked)
+	c.set_value("game","archive_read_mask",read_mask)
+	c.set_value("game","c324_at_landing",c324_at_landing)
 	c.set_value("game","stage_mask",stored_mask)
 	c.set_value("game","campaign_done",campaign_done)
 	c.set_value("survey","seed",layout_seed)
@@ -357,6 +377,9 @@ func _reset_recording()->void:
 	deaths=0
 	field_done=false
 	campaign_done=false
+	read_mask=0
+	c324_at_landing=false
+	c324_console_archive=false
 	chapter_one_done=false
 	zero_cleared=false
 
@@ -389,6 +412,11 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	cam.far=218. if zone==FIELD_ZONE else 165.
 	depth_progress=0
 	if zone==FIELD_ZONE: world.items=world.field.items
+	if zone==C324:
+		world.items=world.c324.items.duplicate()
+		for item in world.items:
+			if item.kind=="c324_record" and (unlocked & (1<<int(item.i)))!=0:
+				world.c324.set_record_collected(int(item.i))
 	if is_instance_valid(world.depths):
 		world.items=world.depths.items
 		world.spawn=world.depths.spawn
@@ -424,6 +452,7 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 	if checkpoint:
 		saved_stage=level
 		stored_mask=0
+		if level==C324: c324_at_landing=false
 		_save()
 	elif saved_stage==level:
 		for i in 3:
@@ -434,7 +463,7 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 		world.depths.set_progress(depth_progress)
 		if depth_progress==3: world.depths.tick(1.)
 		if zone==Depths.POOL: world.depths.flow.use_audio(sound.get_loop(7))
-	sound.ambient(9 if zone==1 else (5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else zone+1))))
+	sound.ambient(9 if zone==1 else (5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else (4 if zone==C324 else zone+1)))))
 	stage_card=2.6
 	_mode(State.PLAY)
 	match level:
@@ -444,6 +473,12 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 		FIELD_ZONE: _note("NORA  /  Follow the paved road. Check the three relays by the numbered houses.",6.)
 		Depths.POOL: _note("YOU  /  The station dropped me into a pool. The voice is coming from the pipes.",5.4)
 		Depths.COURT: _note("NORA  /  You're inside the observation hall. Find the night-shift directory.",6.)
+		C324:
+			var simply_open:=c324_at_landing and _all_records_read()
+			world.c324.set_floor(1000 if simply_open else 997)
+			world.c324.set_door(1. if simply_open else 0.)
+			_note("CAR 324  /  Floor 1000. Step beyond the sill." if simply_open else "NORA  /  This is as far as my voice goes. Find out what the passengers left you.",6.4)
+			_refresh()
 
 func _continue() -> void:
 	if campaign_done: _mode(State.END)
@@ -469,6 +504,7 @@ func _queue_field_shortcut()->void:
 	_new_layout()
 	field_done=false
 	campaign_done=false
+	c324_at_landing=false
 	_request_loading(FIELD_ZONE,_field_shortcut)
 
 func _field_shortcut() -> void:
@@ -517,9 +553,9 @@ func _mode(m: int) -> void:
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE]
+	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.C324_FINALE,State.CLASS_GUIDE]
 	if state!=State.TITLE: title_front.hide()
-	archive_ui.mode(1 if state in [State.ARCHIVE,State.READING] else (2 if state==State.END else -1))
+	archive_ui.mode(1 if state in [State.ARCHIVE,State.READING,State.CLASS_GUIDE] else (2 if state==State.END else -1))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color=Color(0,0,0,0)
 	for c in core.get_children():
@@ -532,7 +568,7 @@ func _mode(m: int) -> void:
 			shade.color=Color(.063,.049,.031,.075)
 			_title_camera()
 			title_front.show_home(
-				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"audio":selected_music,"reduced":reduced},
+				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"record_total":RECORD_TOTAL,"audio":selected_music,"reduced":reduced},
 				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":_menu_new_recording,"audio":_toggle_audio_option,"motion":_toggle_camera_option},
 				display_touch)
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
@@ -551,17 +587,30 @@ func _mode(m: int) -> void:
 			_button("CAMERA MOTION: "+("REDUCED" if reduced else "FULL"),func():reduced=not reduced;_save();_mode(State.PAUSE))
 			_button("MAIN MENU",_menu_exit)
 		State.ARCHIVE: _archive_screen()
+		State.CLASS_GUIDE:
+			_text("FIELD ARCHIVE   /   SURVIVAL INDEX",25,GOLD)
+			core.add_child(ArchiveClasses.legend())
+			_button("BACK TO RECORDS",func():_mode(State.ARCHIVE),true)
+		State.C324_RIDE:
+			shade.hide()
+		State.C324_FINALE:
+			shade.color=Color(0,0,0,0)
+			c324_first_line=_text("They never made it out.",43,PAPER)
+			c324_second_line=_text("But because of them, you did.",43,PAPER)
+			c324_first_line.modulate.a=0.
+			c324_second_line.modulate.a=0.
 		State.END:
 			shade.color=Color(.018,.026,.022,.93)
 			_text("FIELD ARCHIVE   /   SIGNAL LOST",24,GOLD)
 			_text("TO BE CONTINUED",91,PAPER,HEAD)
-			_text("LEVEL 188  /  %d OF %d RECORDS"%[_archive_count(),RECORD_TOTAL],23,Color("c4d4bd"))
+			_text("LEVEL C-324  /  FLOOR 1000   •   %d OF %d READ"%[_read_count(),RECORD_TOTAL],23,Color("c4d4bd"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state!=State.MAP: survey.hide()
 	if state==State.PLAY: _refresh()
+	if not state in [State.ARCHIVE,State.CLASS_GUIDE]: c324_console_archive=false
 
 func _toggle_audio_option()->void:
 	selected_music=not selected_music
@@ -621,6 +670,7 @@ func _checkpoint_name() -> String:
 	if campaign_done: return "END OF RECORDING"
 	if saved_stage==Depths.POOL or (saved_stage==FIELD_ZONE and field_done): return "LEVEL 37"
 	if saved_stage==Depths.COURT: return "LEVEL 188"
+	if saved_stage==C324: return "LEVEL C-324"
 	if saved_stage==FIELD_ZONE: return "LEVEL 94"
 	if saved_stage<0 and chapter_one_done: return "LIFT 01"
 	return STAGES[clampi(saved_stage,0,2)].code
@@ -631,29 +681,65 @@ func _archive_count() -> int:
 		if (unlocked & (1<<i))!=0: n+=1
 	return n
 
+func _read_count()->int:
+	var count:=0
+	for i in RECORD_TOTAL:
+		if (read_mask & (1<<i))!=0: count+=1
+	return count
+
+func _all_records_read()->bool:
+	return (read_mask & ALL_RECORDS)==ALL_RECORDS
+
+func _mark_record_read(index:int)->void:
+	var bit:=1<<index
+	if (unlocked & bit)!=0 and (read_mask & bit)==0:
+		read_mask|=bit
+		_save()
+
 func _archive_screen() -> void:
-	_text("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],20,GOLD)
+	_text("FIELD ARCHIVE   /   %d OF %d READ   ·   %d FOUND"%[_read_count(),RECORD_TOTAL,_archive_count()],20,GOLD)
 	var tabs:=HBoxContainer.new()
 	tabs.alignment=BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation",9)
+	tabs.add_theme_constant_override("separation",7)
 	core.add_child(tabs)
 	for i in RECORD_TOTAL:
-		var b:=_btn(("%02d"%[i+1])+("  •" if (unlocked & (1<<i))!=0 else ""),Vector2(99,46),i==archive_page)
+		var flag:=1<<i
+		var b:=_btn(("%02d"%[i+1])+("  ✓" if (read_mask & flag)!=0 else ("  •" if (unlocked & flag)!=0 else "")),Vector2(75,44),i==archive_page)
 		tabs.add_child(b)
 		b.pressed.connect(func():_archive(archive_from,i))
 	if (unlocked & (1<<archive_page))==0:
-		_text("SIGNAL MISSING",52,PAPER,HEAD)
-		var hint:=_text(("Check the maintenance nook near the garage lift." if archive_page==3 else ("Complete the broadcast at Station 94." if archive_page==4 else "Find this recorder in the yellow rooms.")),25,Color("d1d7c6"))
-		hint.custom_minimum_size.x=600
-	else: _record_lines(archive_page)
-	_button("BACK",func():_mode(archive_from))
+		_text("SIGNAL MISSING",47,PAPER,HEAD)
+		var hint:=_text(Archive.HINTS[archive_page],24,Color("d1d7c6"))
+		hint.custom_minimum_size.x=585
+		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	else:
+		_record_lines(archive_page)
+		if (read_mask & (1<<archive_page))==0:
+			_button("MARK AS READ",func():_mark_record_read(archive_page);_mode(State.ARCHIVE),true)
+	if c324_console_archive and (unlocked & LEGACY_RECORDS)!=LEGACY_RECORDS:
+		_button("RECOVER EARLIER RECORDINGS",_recover_c324_records)
+	var controls:=HBoxContainer.new()
+	controls.alignment=BoxContainer.ALIGNMENT_CENTER
+	controls.add_theme_constant_override("separation",15)
+	core.add_child(controls)
+	var guide:=_btn("SURVIVAL DIFFICULTY",Vector2(229,52),false)
+	controls.add_child(guide)
+	guide.pressed.connect(func():_mode(State.CLASS_GUIDE))
+	var back:=_btn("BACK",Vector2(146,52),false)
+	controls.add_child(back)
+	back.pressed.connect(_leave_archive)
+
+func _leave_archive()->void:
+	c324_console_archive=false
+	_mode(archive_from)
 
 func _record_lines(i: int) -> void:
 	var entry: Dictionary=Archive.RECORDS[i]
-	_text(entry.title,54,PAPER,HEAD)
-	_text(entry.source,18,GOLD)
-	var words:=_text(entry.body,26,Color("e8ecdb"))
-	words.custom_minimum_size.x=606
+	_text(entry.title,47,PAPER,HEAD)
+	_text(entry.source,17,GOLD)
+	core.add_child(ArchiveClasses.badge(int(entry.get("class",ArchiveClasses.UNKNOWN)),str(entry.get("level","LOCATION UNVERIFIED"))))
+	var words:=_text(entry.body,24,Color("e8ecdb"))
+	words.custom_minimum_size.x=600
 	words.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	words.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
@@ -865,7 +951,8 @@ func _notification(what: int) -> void:
 			State.MAP: _close_survey(true)
 			State.PLAY: _mode(State.PAUSE)
 			State.PAUSE,State.READING: _mode(State.PLAY)
-			State.ARCHIVE: _mode(archive_from)
+			State.ARCHIVE: _leave_archive()
+			State.CLASS_GUIDE: _mode(State.ARCHIVE)
 			State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO: _film_action()
 
 
@@ -897,7 +984,8 @@ func _input(event: InputEvent) -> void:
 				State.TITLE: title_front.go_back()
 				State.PLAY: _mode(State.PAUSE)
 				State.PAUSE,State.READING: _mode(State.PLAY)
-				State.ARCHIVE: _mode(archive_from)
+				State.ARCHIVE: _leave_archive()
+				State.CLASS_GUIDE: _mode(State.ARCHIVE)
 				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 				State.INTRO: _skip_intro()
 				State.FUTURE: _stop_future()
@@ -995,6 +1083,8 @@ func _process(dt: float) -> void:
 		State.LOADING: _loading_tick(state_time)
 		State.LIFT: _lift_tick(state_time)
 		State.FUTURE: _future_tick(state_time)
+		State.C324_RIDE: _c324_ride(state_time)
+		State.C324_FINALE: _c324_finale(state_time)
 		State.PLAY:
 			hints.assist(state_time,zone==0 and not world.zero_event.triggered)
 			if arrival_fade>0.:
@@ -1059,6 +1149,9 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
 	if is_instance_valid(world.depths): world.depths.tick(dt)
+	if zone==C324 and c324_at_landing and _all_records_read() and world.c324.crossed_threshold(position2):
+		_camera(.55)
+		_finish_c324()
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -1160,6 +1253,7 @@ func _near() -> Dictionary:
 		var delta: Vector2=item.at-position2
 		var size:=delta.length()
 		if item.kind=="field_house" and world.field.bedroom.opened: continue
+		if item.kind=="c324_record" and (unlocked & (1<<int(item.i)))!=0: continue
 		if size<best and (size<.66 or facing.dot(delta.normalized())>.2):
 			var approach: Vector2=item.at-delta.normalized()*minf(.55,size)
 			if world.clear_line(position2,approach):
@@ -1171,7 +1265,9 @@ func _interact() -> void:
 	var item:=_near()
 	if item.is_empty(): return
 	if item.has("recorder"): item.recorder.play_mechanism()
-	if is_instance_valid(world.depths):
+	if zone==C324:
+		_c324_action(item)
+	elif is_instance_valid(world.depths):
 		_depth_action(item)
 	elif item.kind=="field_future":
 		_start_future()
@@ -1235,9 +1331,12 @@ func _recording(i: int) -> void:
 	_mode(State.READING)
 	_text(Archive.RECORDS[i].key,22,GOLD)
 	_record_lines(i)
-	_button("KEEP MOVING",func():_mode(State.PLAY),true)
+	_button("MARK AS READ  /  CONTINUE",func():_mark_record_read(i);_mode(State.PLAY),true)
 
 func _refresh() -> void:
+	if zone==C324:
+		_refresh_c324()
+		return
 	if is_instance_valid(world.depths):
 		_refresh_depths()
 		return
@@ -1532,7 +1631,8 @@ func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 		3:["ACCESS TRANSFER","LIFT 01","Listen before pressing the next button."],
 		FIELD_ZONE:["LEVEL 94","MOTION","A town caught between daylight and dusk."],
 		Depths.POOL:["LEVEL 37","SUBLIMITY","Every sound comes back through the water."],
-		Depths.COURT:["LEVEL 188","NIGHT OBSERVATION","Some of the windows answer back."]
+		Depths.COURT:["LEVEL 188","NIGHT OBSERVATION","Some of the windows answer back."],
+		C324:["LEVEL C-324","THE ELEVATOR","Read the records the other passengers left behind."]
 	}
 	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
 	load_job=job
@@ -1663,10 +1763,7 @@ func _depth_action(item: Dictionary) -> void:
 			if depth_progress<3:
 				_note("SERVICE DOOR  /  The three call lights must be answered in order.",3.8)
 			elif world.depths.gate_fraction>=.70:
-				campaign_done=true
-				_save()
-				sound.cue(5)
-				_mode(State.END)
+				_start_transit(C324,"LIFT ANNOUNCEMENT  /  Car 324. One passenger remaining.")
 	if state==State.PLAY: _refresh()
 
 func _set_depth_progress(value:int)->void:
@@ -1736,3 +1833,101 @@ func _future_tick(t: float) -> void:
 	if t>7.0 and t<11.4: future_caption.text="MAINTENANCE  /  Nora, don't follow my light."
 	if t>12.1: future_caption.text="RADIO  /  You left this tape for yourself."
 	dim.color=Color(0,0,0,clampf(maxf(1.-t/.45,(t-(Future.LENGTH-.70))/.70),0.,1.))
+
+func _c324_action(item:Dictionary)->void:
+	match item.kind:
+		"c324_record":
+			_unlock_record(int(item.i))
+			world.c324.set_record_collected(int(item.i))
+			_recording(int(item.i))
+		"c324_console":
+			if c324_at_landing:
+				_note("CAR 324  /  The landing is open. You can step out.",4.)
+			elif _all_records_read():
+				_start_c324_ride()
+			else:
+				c324_console_archive=true
+				_archive(State.PLAY,_first_unread_record())
+
+func _first_unread_record()->int:
+	for i in RECORD_TOTAL:
+		if (unlocked & (1<<i))!=0 and (read_mask & (1<<i))==0: return i
+	for i in range(5,RECORD_TOTAL):
+		if (unlocked & (1<<i))==0: return i
+	return 0
+
+func _recover_c324_records()->void:
+	if zone!=C324 or not c324_console_archive or state!=State.ARCHIVE: return
+	unlocked|=LEGACY_RECORDS
+	_save()
+	sound.cue(4)
+	_archive(State.PLAY,_first_unread_record())
+
+func _refresh_c324()->void:
+	energy.visible=false
+	chapter.text="LEVEL C-324   /   THE ELEVATOR"
+	objective.text=("STEP OUT   /   FLOOR 1000" if c324_at_landing else ("USE THE RELAY TO REACH FLOOR 1000" if _all_records_read() else "READ ALL RECORDS   /   %d OF %d"%[_read_count(),RECORD_TOTAL]))
+	var item:=_near()
+	if item.is_empty():
+		_set_prompt("")
+	elif item.kind=="c324_console":
+		_set_prompt("ARM THE LANDING RELAY" if _all_records_read() and not c324_at_landing else ("REVIEW FIELD ARCHIVE" if not c324_at_landing else "CHECK RELAY"))
+	else:
+		_set_prompt("READ RECORD %02d"%(int(item.i)+1))
+
+func _start_c324_ride()->void:
+	if zone!=C324 or state!=State.PLAY or c324_at_landing or not _all_records_read(): return
+	world.c324.set_floor(997)
+	world.c324.set_door(0.)
+	sound.cue(6)
+	dialogue_flag=-1
+	_mode(State.C324_RIDE)
+	_c324_ride(0.)
+
+func _c324_ride(t:float)->void:
+	var stop:=0 if t<2.8 else (1 if t<5.55 else (2 if t<8.5 else (3 if t<10.75 else 4)))
+	var fraction:=smoothstep(10.9,13.25,t)
+	if stop!=dialogue_flag:
+		dialogue_flag=stop
+		world.c324.set_floor([997,998,999,1000,1000][stop])
+		sound.cue([4,7,9,6,12][stop])
+	_say([
+		"MIRA'S RECORD  /  If you're looking at the blue stripe, you're standing in the right place.",
+		"ELIAS'S RECORD  /  The counter missed a stop. We made it wait long enough for the next person.",
+		"NORA'S RECORD  /  Leave the ground button alone. The relay will hold the car on the landing.",
+		"CAR 324  /  Floor 1000. Waiting for the brake.",
+		"CAR 324  /  Brake latched. Landing unlocked."
+	][stop])
+	var vibration:=smoothstep(1.05,2.1,t)*(1.-smoothstep(8.25,9.95,t))
+	world.c324.set_ride_intensity(vibration if not reduced else 0.)
+	world.c324.set_door(fraction)
+	var center:=smoothstep(0.,2.15,t)
+	var view:=position2.lerp(World.Elevator324.SPAWN,center)
+	cam.position=Vector3(view.x,1.66+(0. if reduced else cos(t*25.)*.009*vibration),view.y)
+	cam.rotation=Vector3(lerpf(pitch,-.07,center),lerp_angle(yaw,0.,center),0.)
+	if t>=C324_RIDE_LENGTH:
+		world.c324.set_floor(1000)
+		world.c324.set_door(1.)
+		world.c324.set_ride_intensity(0.)
+		c324_at_landing=true
+		_save()
+		position2=World.Elevator324.SPAWN
+		yaw=0.;pitch=0.
+		_mode(State.PLAY)
+		_camera(0.)
+		_note("CAR 324  /  Walk out when you're ready.",4.9)
+
+func _finish_c324()->void:
+	if zone!=C324 or state!=State.PLAY or not c324_at_landing or not _all_records_read() or not world.c324.crossed_threshold(position2): return
+	campaign_done=true
+	_save()
+	world.c324.set_ride_intensity(0.)
+	sound.cue(5)
+	_mode(State.C324_FINALE)
+	_c324_finale(0.)
+
+func _c324_finale(t:float)->void:
+	shade.color=Color(.010,.013,.014,smoothstep(.35,3.8,t)*.955)
+	c324_first_line.modulate.a=smoothstep(1.8,4.35,t)*(1.-smoothstep(9.4,11.4,t))
+	c324_second_line.modulate.a=smoothstep(4.05,6.65,t)*(1.-smoothstep(9.4,11.4,t))
+	if t>=C324_FINALE_LENGTH: _mode(State.END)

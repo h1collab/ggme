@@ -887,13 +887,10 @@ func _depths_smoke() -> void:
 	_depth_use("window",1)
 	for i in 64: game._play_tick(Vector2.ZERO,false,1./60.)
 	_depth_use("court_exit")
-	check(game.state==Game.State.END and game.campaign_done and game.saved_stage==188,"Entering the service door resolves the newly extended campaign")
-	var title:=false
-	for line in game.core.get_children():
-		if line is Label and line.text=="TO BE CONTINUED": title=true
-	check(title,"Final ending card reads TO BE CONTINUED")
-	game._title();game._load_save();game._continue()
-	check(game.state==Game.State.END and game.campaign_done,"Finished campaign remains finished after Continue")
+	check(game.state==Game.State.TRANSIT and game.next_stage==Game.C324 and not game.campaign_done,"Level 188 opens the elevator chapter instead of ending the campaign")
+	game._transit(1.45)
+	await verify_loading()
+	await _c324_smoke()
 	var legacy:=ConfigFile.new()
 	legacy.set_value("game","field_done",true);legacy.set_value("game","stage",94);legacy.set_value("game","archive_mask",31)
 	legacy.save(Game.SAVE_PATH)
@@ -989,3 +986,84 @@ func verify_wall_photo(mat:ShaderMaterial,sector:String)->void:
 	var n:=mat.get_shader_parameter("wall_bump") as Texture2D
 	check(mat.get_shader_parameter("use_wall_scan") and c!=null and n!=null and c.get_width()==2048 and n.get_width()==2048,"Pinned 2K wall color and scanned normal map for "+sector)
 	if c!=null and n!=null: check(c.get_image().has_mipmaps() and n.get_image().has_mipmaps(),"Wall detail has mip levels for distance filtering: "+sector)
+
+
+func _chapter_button(label:String)->bool:
+	for child in game.core.get_children():
+		if child is Button and child.text==label:
+			child.pressed.emit()
+			return true
+	return false
+
+func _c324_use(id:int)->void:
+	var spot:=Vector2.ZERO
+	for item in game.world.items:
+		if int(item.i)==id: spot=item.at
+	check(spot!=Vector2.ZERO,"Elevator has a real interact point for "+str(id))
+	if id in [5,6,0]:
+		walk(Vector2(spot.x,spot.y+.57),false)
+		game.yaw=0.
+	else:
+		walk(Vector2(spot.x,spot.y-.57),false)
+		game.yaw=PI
+	game._refresh()
+	check(int(game._near().get("i",-1))==id,"Elevator interaction prompt matches "+str(id))
+	press_use()
+
+func _c324_smoke()->void:
+	check(game.zone==Game.C324 and game.state==Game.State.PLAY and game.saved_stage==Game.C324,"C-324 is a separate playable checkpoint")
+	check(game.world.c324.floor_number==997 and game.world.c324.door_fraction==0.,"Arrival stops inside closed lift at Floor 997")
+	check(not game.world.walkable(Vector2(0,-2.0)),"Closed door blocks the sill")
+	game._start_c324_ride()
+	check(game.state==Game.State.PLAY,"Unfinished archive cannot queue the lift")
+	game.unlocked&=~(1<<3)
+	game.read_mask=0
+	_c324_use(0)
+	check(game.state==Game.State.ARCHIVE and game.c324_console_archive,"Relay opens the archive rather than bypassing the gate")
+	check(_chapter_button("RECOVER EARLIER RECORDINGS") and game.unlocked==31 and game.read_mask==0,"Recover the skipped legacy file without pretending it was read")
+	game._mode(Game.State.CLASS_GUIDE)
+	check(game.state==Game.State.CLASS_GUIDE,"All eight survival categories appear in a dedicated archive view")
+	game._mode(Game.State.ARCHIVE)
+	game._leave_archive()
+	for id in [5,6,7]:
+		_c324_use(id)
+		check(game.state==Game.State.READING and (game.unlocked & (1<<id))!=0 and (game.read_mask & (1<<id))==0,"Discovery is distinct from reading")
+		check(_chapter_button("MARK AS READ  /  CONTINUE"),"Real record button confirms it was read")
+	check(game.read_mask==224 and not game._all_records_read(),"Three new documents alone cannot unlock the finale")
+	game._archive(Game.State.PLAY,0)
+	for id in range(5):
+		game._archive(Game.State.PLAY,id)
+		check(_chapter_button("MARK AS READ"),"Archive can mark original document "+str(id))
+	game._leave_archive()
+	game._title();game._load_save();game._continue()
+	check(game.read_mask==Game.ALL_RECORDS and game.unlocked==Game.ALL_RECORDS and game.zone==Game.C324,"Read status and chapter survive saving and Continue")
+	_c324_use(0)
+	check(game.state==Game.State.C324_RIDE and not game.campaign_done,"Relay begins a real first-person ride with every record read")
+	game._c324_ride(3.0)
+	check(game.world.c324.floor_number==998 and game.world.c324.door_fraction==0.,"Floor counter advances during ride, but passenger stays inside")
+	game._c324_ride(7.0)
+	check(game.world.c324.floor_number==999,"Second counter stop is 999")
+	game._c324_ride(Game.C324_RIDE_LENGTH+.1)
+	check(game.state==Game.State.PLAY and game.world.c324.floor_number==1000 and not game.campaign_done,"Arrival alone does not end the game")
+	game._title();game._load_save();game._continue()
+	check(game.zone==Game.C324 and game.world.c324.door_fraction>=.95 and game.world.walkable(Vector2(0,-2.)),"Continue restores open Floor 1000 landing and no collider across portal")
+	walk(Vector2(0.,-3.5),false)
+	check(game.state==Game.State.C324_FINALE and game.campaign_done,"Walking across the actual Floor 1000 threshold triggers finale")
+	check(game.c324_first_line.text=="They never made it out." and game.c324_second_line.text=="But because of them, you did.","Both requested lines are unchanged")
+	check(game.c324_first_line.modulate.a<.01 and game.c324_second_line.modulate.a<.01,"Both lines begin invisible")
+	game._c324_finale(3.5)
+	check(game.c324_first_line.modulate.a>.5 and game.c324_second_line.modulate.a<.01,"The first line fades in before the second")
+	game._c324_finale(7.0)
+	check(game.c324_second_line.modulate.a>.99,"The second line slowly resolves after crossing")
+	game._c324_finale(Game.C324_FINALE_LENGTH+.1)
+	check(game.state==Game.State.END and game.campaign_done,"The original TO BE CONTINUED screen remains after the new ending")
+	game._title();game._load_save();game._continue()
+	check(game.state==Game.State.END and game.campaign_done,"C-324 completion survives Continue")
+	var prior:=ConfigFile.new()
+	prior.set_value("game","stage",188)
+	prior.set_value("game","archive_mask",23)
+	prior.set_value("game","campaign_done",true)
+	prior.save(Game.SAVE_PATH)
+	game._title();game._load_save();game._continue()
+	check(game.zone==Game.C324 and not game.campaign_done and game.unlocked==23 and game.read_mask==0,"Old completed saves continue into C-324 without inventing read history")
+	await process_frame

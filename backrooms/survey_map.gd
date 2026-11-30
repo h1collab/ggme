@@ -106,6 +106,10 @@ func configure(next) -> void:
 			title="LEVEL 94   /   MOTION"
 			bounds=Rect2(-46.,-100.,92.,112.)
 			unit=4.
+		324:
+			title="LEVEL C-324   /   THE ELEVATOR"
+			bounds=world.c324.MAP_BOUNDS
+			unit=1.
 		188:
 			title="LEVEL 188   /   NIGHT OBSERVATION"
 			bounds=Rect2(-7.,-18.,14.,32.)
@@ -408,7 +412,7 @@ func _draw_plan(ink:Node2D)->void:
 				ink.draw_line(edge-along,edge+along,Color("55666b"),1.1,true)
 	# Points of interest never appear through fog.
 	for item in world.items:
-		if item.kind not in ["exit","task","report","tape","breaker","switch"]: continue
+		if item.kind not in ["exit","task","report","tape","breaker","switch","c324_record","c324_console"]: continue
 		var at:Vector2=item.at
 		if not _known(_tile(at)): continue
 		var pt:=_map_vector((at-bounds.position)/unit)*CELL

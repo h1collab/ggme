@@ -1,6 +1,8 @@
 extends Node3D
 
 const RecorderProp=preload("res://backrooms/recorder_prop.gd")
+const Elevator324=preload("res://backrooms/c324.gd")
+const C324:=324
 const BreakerProp=preload("res://backrooms/breaker_prop.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
@@ -81,6 +83,7 @@ var red_base:Array[float]=[]
 var lobby_lightmap: ImageTexture
 var zero_event: Blackout
 var depths: Depths
+var c324: Elevator324
 var decor := RandomNumberGenerator.new()
 
 func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false, recovery:bool=false) -> void:
@@ -89,6 +92,12 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 	recovery_profile=recovery
 	compat_lobby=mobile_safe and zone==0 and not preview
 	layout_seed=seed_value
+	if zone==C324:
+		c324=Elevator324.new()
+		add_child(c324)
+		spawn=Elevator324.SPAWN
+		spawn_yaw=Elevator324.SPAWN_YAW
+		return
 	if zone in [Depths.POOL,Depths.COURT]:
 		depths=Depths.new(zone,layout_seed)
 		add_child(depths)
@@ -853,6 +862,7 @@ func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 	return p
 
 func walkable(p: Vector2, r: float=.27) -> bool:
+	if is_instance_valid(c324): return c324.walkable(p,r)
 	if is_instance_valid(depths): return not depths.blocked(p,r)
 	if zone==94:
 		if p.x < -46. or p.x > 46. or p.y > 10. or p.y < -100.: return false

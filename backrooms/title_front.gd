@@ -7,7 +7,7 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.18"
+const BUILD:="1.9.19"
 const STILL_PATH:="res://backrooms/loading_art/lobby.webp"
 const NORMAL=0
 const OPTIONS=1
@@ -103,7 +103,7 @@ func _set_page(value:int)->void:
 				_caption(column,"PROLOGUE  /  THE TERMINAL",MUTED,18)
 			_action(column,"new","NEW RECORDING" if archived else "PLAY LEVEL 94","02",false,func():_set_page(CONFIRM) if archived else callbacks["field"].call())
 			if int(data["records"])>0:
-				_action(column,"archive","FIELD ARCHIVE","%02d / 05"%data["records"],false,callbacks["archive"])
+				_action(column,"archive","FIELD ARCHIVE","%02d / %02d"%[data["records"],int(data.get("record_total",5))],false,callbacks["archive"])
 			_action(column,"settings","SETTINGS","",false,func():_set_page(OPTIONS))
 		OPTIONS:
 			primary=_action(column,"audio","AUDIO  /  "+("ON" if data["audio"] else "OFF"),"01",false,_toggle_audio)
