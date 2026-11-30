@@ -1919,8 +1919,7 @@ func _c324_ride(t:float)->void:
 
 func _finish_c324()->void:
 	if zone!=C324 or state!=State.PLAY or not c324_at_landing or not _all_records_read() or not world.c324.crossed_threshold(position2): return
-	campaign_done=true
-	_save()
+	# Keep the open landing checkpoint until both lines have played.
 	world.c324.set_ride_intensity(0.)
 	sound.cue(5)
 	_mode(State.C324_FINALE)
@@ -1930,4 +1929,7 @@ func _c324_finale(t:float)->void:
 	shade.color=Color(.010,.013,.014,smoothstep(.35,3.8,t)*.955)
 	c324_first_line.modulate.a=smoothstep(1.8,4.35,t)*(1.-smoothstep(9.4,11.4,t))
 	c324_second_line.modulate.a=smoothstep(4.05,6.65,t)*(1.-smoothstep(9.4,11.4,t))
-	if t>=C324_FINALE_LENGTH: _mode(State.END)
+	if t>=C324_FINALE_LENGTH:
+		campaign_done=true
+		_save()
+		_mode(State.END)

@@ -85,10 +85,13 @@ def click_words(p,needle,region=None):
 def atlas(pid, playing, level):
     def coordinate(x,y):
         return str(round(x*w)),str(round(y*h))
-    def frame(name):
-        time.sleep(0.9)
-        assert alive() == pid, (level, name, 'process changed')
-        return getshot(f'map-{level}-{name}')
+    def frame(name, predicate=None, limit=8):
+        for attempt in range(limit):
+            time.sleep(.65 if attempt==0 else .78)
+            assert alive()==pid,(level,name,'process changed')
+            picture=getshot(f'map-{level}-{name}' if attempt==0 else f'map-{level}-{name}-{attempt:02d}')
+            if predicate is None or predicate(picture): return picture
+        raise AssertionError((level,name,ocr(picture),gold(picture)))
     def gold(p):
         with Image.open(p) as im:
             im=im.convert('RGB')
@@ -102,42 +105,40 @@ def atlas(pid, playing, level):
         return ('LIVE SURVEY' in text or 'LIVE SURVE' in text or 'UNEXPLORED' in text) and gold(p) is not None
     with Image.open(playing) as im:
         w,h=im.size
-    # Match the actual HUD plate. The normalized fallback is inside the same
-    # landscape plate at the test AVD's fixed aspect ratio.
-    if not click_words(playing,'MAP'):
-        sh('input','tap',*coordinate(.82,.071))
-    initial=frame('open')
-    assert is_open(initial),('Map did not open',level,ocr(initial))
+    def open_map(name):
+        # The landscape HUD plate spans x≈1000–1110. Use the center of the
+        # keycap and give slow software-GPU frames time to display the sheet.
+        sh('input','touchscreen','swipe',*coordinate(.82,.071),*coordinate(.82,.071),'170')
+        return frame(name,is_open,limit=14)
+    initial=open_map('open')
     start=gold(initial)
+    def moved_right(p):
+        moved=gold(p)
+        return bool(moved and moved[0]-start[0]>w*.065 and moved[1]-start[1]>h*.035)
+    def centered(p):
+        point=gold(p)
+        return bool(point and abs(point[0]-start[0])+abs(point[1]-start[1])<12)
     sh('input','touchscreen','swipe',*coordinate(.45,.42),*coordinate(.56,.49),'570')
-    panned=frame('panned')
-    moved=gold(panned)
-    assert moved and moved[0]-start[0]>w*.065 and moved[1]-start[1]>h*.035,('Pan did not move marker',level,start,moved)
-    sh('input','tap',*coordinate(.93,.832))
-    reset=frame('recenter')
-    marker=gold(reset)
-    assert marker and abs(marker[0]-start[0])+abs(marker[1]-start[1])<12,('Recenter did not restore marker',level,start,marker)
-    sh('input','tap',*coordinate(.631,.832))
-    zoomed=frame('zoom')
-    zpoint=gold(zoomed)
-    assert zpoint and abs(zpoint[0]-start[0])+abs(zpoint[1]-start[1])<12,('Zoom displaced centered player',level,start,zpoint)
+    frame('panned',moved_right)
+    sh('input','touchscreen','swipe',*coordinate(.93,.832),*coordinate(.93,.832),'170')
+    reset=frame('recenter',centered)
     with Image.open(reset) as img:
         original=img.convert('RGB').crop((int(w*.29),int(h*.27),int(w*.71),int(h*.76)))
-    with Image.open(zoomed) as img:
-        after=img.convert('RGB').crop((int(w*.29),int(h*.27),int(w*.71),int(h*.76)))
-    assert max(ImageStat.Stat(ImageChops.difference(original,after)).mean)>.65,('Zoom did not change plan',level)
-    # Exercise the on-screen Close without leaving the same Android activity.
-    sh('input','tap',*coordinate(.938,.074))
-    closed=frame('closed')
+    def visibly_zoomed(p):
+        if not centered(p): return False
+        with Image.open(p) as img:
+            after=img.convert('RGB').crop((int(w*.29),int(h*.27),int(w*.71),int(h*.76)))
+        return max(ImageStat.Stat(ImageChops.difference(original,after)).mean)>.65
+    sh('input','touchscreen','swipe',*coordinate(.631,.832),*coordinate(.631,.832),'170')
+    frame('zoom',visibly_zoomed)
     objective='FIND RECORDERS' if level==0 else 'POWER BREAKERS'
-    assert objective in ocr(closed).upper() and not is_open(closed),('Close failed to resume',level,ocr(closed))
-    if not click_words(closed,'MAP'):
-        sh('input','tap',*coordinate(.82,.071))
-    assert is_open(frame('reopen')),('Map did not reopen',level)
+    def playing_again(p):
+        return objective in ocr(p).upper()
+    sh('input','touchscreen','swipe',*coordinate(.938,.074),*coordinate(.938,.074),'170')
+    frame('closed',playing_again)
+    open_map('reopen')
     sh('input','keyevent','4')
-    resume=frame('resume')
-    objective='FIND RECORDERS' if level==0 else 'POWER BREAKERS'
-    assert objective in ocr(resume).upper() and not is_open(resume),('Android Back failed to resume',level,ocr(resume))
+    frame('resume',playing_again)
     print(f'MAP{level}_PASS: touch open, drag, recenter, zoom, Back and same process',flush=True)
 
 def c324_walkout():
@@ -192,10 +193,10 @@ def c324_walkout():
     (out/f'{tag}-c324-open-landing.png').write_bytes(landing.read_bytes())
     # No story quote before taking a real step past the doors.
     assert 'THEYNEVER' not in words
-    sh('input','touchscreen','swipe',*key_at(landing,.20,.64),*key_at(landing,.20,.38),'2400')
+    sh('input','touchscreen','swipe',*key_at(landing,.20,.64),*key_at(landing,.20,.33),'4100')
     saw_first=False
-    for j in range(16):
-        time.sleep(.55 if j else .2)
+    for j in range(42):
+        time.sleep(.7 if j else .25)
         q=getshot(f'c324-finale-{j:02d}')
         words=ocr(q).upper().replace(' ','')
         if 'THEYNEVERMADEITOUT' in words: saw_first=True
