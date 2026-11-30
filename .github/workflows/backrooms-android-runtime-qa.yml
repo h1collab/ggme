@@ -1,4 +1,4 @@
-name: Backrooms Android 16 audio isolation
+name: Backrooms Android 16 Terminal transition trace
 on:
   push:
     branches: [backrooms-android-qa]
@@ -15,39 +15,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [baseline, dummy]
+        lane: [trace, skip-bed]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - if: matrix.lane == 'dummy'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: 9ce0d9e3dc0dc1d8ae21bf6f6183874145ef0d53
           path: diagnostic-src
           persist-credentials: false
-      - if: matrix.lane == 'dummy'
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - if: matrix.lane == 'dummy'
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools build-tools;35.0.1 platforms;android-35'
-      - if: matrix.lane == 'dummy'
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - if: matrix.lane == 'dummy'
-        name: Fetch and verify the photographic material sources
+      - name: Fetch and verify the photographic material sources
         shell: bash
         working-directory: diagnostic-src
         run: |
           python -m pip install --disable-pip-version-check Pillow==11.3.0
           python tools/fetch_backrooms_94_assets.py
-      - if: matrix.lane == 'dummy'
-        name: Install Godot 4.7.2 and the Android template
+      - name: Install Godot 4.7.2 and the Android template
         shell: bash
         working-directory: diagnostic-src
         run: |
@@ -60,27 +54,35 @@ jobs:
           mkdir -p "$slot"
           unzip -p /tmp/templates.tpz templates/android_debug.apk > "$slot/android_debug.apk"
           test -s "$slot/android_debug.apk"
-      - if: matrix.lane == 'dummy'
-        name: Build and verify signed arm64 and x86_64 landscape APK
+      - name: Build and verify signed arm64 and x86_64 landscape APK
         shell: bash
         working-directory: diagnostic-src
         run: |
           set -euo pipefail
           git diff --exit-code
-          python3 - <<'PY'
+          QA_LANE='${{ matrix.lane }}' python3 - <<'PY'
+          import os
           from pathlib import Path
-          p=Path("export_presets.cfg")
-          text=p.read_text()
-          before="[preset.0.options]\n"
-          assert text.count(before)==1 and "command_line/extra_args=" not in text
-          p.write_text(text.replace(before,before+'command_line/extra_args="--audio-driver Dummy"\n'))
-          p=Path("backrooms/sound.gd")
-          text=p.read_text()
-          before="func _ready() -> void:\n"
-          assert text.count(before)==1
-          p.write_text(text.replace(before,before+'\tprint("QA_ACTIVE_AUDIO_DRIVER: ",AudioServer.get_driver_name())\n'))
+          def patch(file, old, new):
+              p=Path(file)
+              t=p.read_text()
+              assert t.count(old)==1, (file, old, t.count(old))
+              p.write_text(t.replace(old,new))
+          g="backrooms/game.gd"
+          old='\t_reset_recording()\n\t_build(-1,true)\n\tintro_switched'
+          new='\t_reset_recording()\n\tprint("QA_TERM: build enter")\n\t_build(-1,true)\n\tprint("QA_TERM: build returned")\n\tintro_switched'
+          patch(g,old,new)
+          old='\tsound.ambient(0)\n\t_mode(State.INTRO)'
+          lane=os.environ['QA_LANE']
+          assert lane in ('trace','skip-bed')
+          bed='\tsound.ambient(0)' if lane=='trace' else '\tprint("QA_TERM: initial bed deliberately skipped")'
+          patch(g,old,'\tprint("QA_TERM: initial bed boundary")\n'+bed+'\n\tprint("QA_TERM: intro switch enter")\n\t_mode(State.INTRO)\n\tprint("QA_TERM: intro switch returned")')
+          s="backrooms/sound.gd"
+          patch(s,'\tbed.stream=get_loop(i)\n','\tprint("QA_SOUND: loop compile enter ",i)\n\tvar clip:=get_loop(i)\n\tprint("QA_SOUND: loop compiled ",i," bytes=",clip.data.size())\n\tbed.stream=clip\n\tprint("QA_SOUND: loop assigned ",i)\n')
+          patch(s,'\tbed.play()\n','\tprint("QA_SOUND: bed play enter ",i)\n\tbed.play()\n\tprint("QA_SOUND: bed play returned ",i)\n')
+          patch(s,'\tfx.stream=_get_hit(i);fx.volume_db=-11 if i==2 else -15;fx.play()','\tprint("QA_SOUND: cue enter ",i)\n\tfx.stream=_get_hit(i);fx.volume_db=-11 if i==2 else -15;fx.play()\n\tprint("QA_SOUND: cue returned ",i)')
           PY
-          test "$(git diff --name-only | paste -sd ' ' -)" = "backrooms/sound.gd export_presets.cfg"
+          test "$(git diff --name-only | paste -sd ' ' -)" = "backrooms/game.gd backrooms/sound.gd"
           godot --headless --path . --import
           mkdir -p "$HOME/.config/godot" build
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
@@ -98,8 +100,6 @@ jobs:
           unzip -tq "build/$APK_NAME.apk"
           unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/x86_64/libgodot_android.so$'
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
-          unzip -p "build/$APK_NAME.apk" assets/_cl_ | strings | grep -Fx -- --audio-driver
-          unzip -p "build/$APK_NAME.apk" assets/_cl_ | strings | grep -Fx Dummy
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - uses: android-actions/setup-android@v3
         with:
@@ -156,20 +156,13 @@ jobs:
           "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed | grep -q '^1'
           "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.sdk | tee qa-evidence/sdk.txt | grep -x 36
           "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.release | tee qa-evidence/release.txt
-          if [ '${{ matrix.lane }}' = dummy ]; then
-            (cd diagnostic-src/build && sha256sum -c SHA256SUMS.txt)
-            cp diagnostic-src/build/backrooms-below-zero.apk qa-input/native/
-          else
-            gh run download 46432180471 -n backrooms-below-zero-android -D qa-input/native
-            (cd qa-input/native && echo '96c85b779cc2eedbedf33d30d6f0350318662d3aa0bf0ab20def70526f1716b9  backrooms-below-zero.apk' | sha256sum -c)
-          fi
+          (cd diagnostic-src/build && sha256sum -c SHA256SUMS.txt)
+          cp diagnostic-src/build/backrooms-below-zero.apk qa-input/native/
           sha256sum qa-input/native/backrooms-below-zero.apk >qa-evidence/tested-apk.sha256
           unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
           python3 tools/backrooms_android_runtime_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.androidcompat 1915 | tee qa-evidence/1915-result.log
           "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.androidcompat | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
-          if [ '${{ matrix.lane }}' = dummy ]; then
-            grep 'QA_ACTIVE_AUDIO_DRIVER: Dummy' qa-evidence/1915-android-log.txt | tee qa-evidence/driver.txt
-          fi
+          grep -E 'QA_(TERM|SOUND):' qa-evidence/1915-android-log.txt | tee qa-evidence/transition-steps.txt
           for mark in TITLE_PASS START_TAP CRT_PASS LEVEL_PASS MOVEMENT_PASS; do
             grep -q "^$mark:" qa-evidence/1915-result.log
           done
