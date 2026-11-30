@@ -145,7 +145,10 @@ func run() -> void:
 		check(game.world.compat_lobby and wall.shader==World.COMPAT and game.torch.visible and not game.torch.shadow_enabled,"Android keeps the flashlight without the expensive shadow pass")
 		game.torch_on=false
 		game._camera(0.)
-		if "--require-photo94" in OS.get_cmdline_user_args(): check(wall.get_shader_parameter("wall_scan")!=null,"Android keeps the scanned wallpaper")
+		if "--require-photo94" in OS.get_cmdline_user_args():
+			var scan:Variant=wall.get_shader_parameter("wall_scan")
+			check(scan!=null,"Android keeps the scanned wallpaper")
+			check(game.world.materials[1].get_shader_parameter("wall_scan")==scan and game.world.materials[1].get_shader_parameter("use_wall_scan")==true,"Wallpaper and carpet reuse one imported scan without increasing texture memory")
 	elif "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
 	var lamp_layout:=game.world.lobby_lightmap.get_image()
 	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")

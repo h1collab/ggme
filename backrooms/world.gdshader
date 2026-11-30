@@ -157,6 +157,11 @@ if(zone==0){
         float abrasion=smoothstep(.64,.79,noise2(q*vec2(.56,.94)));
         shade=tint*(.79+flatter*.12+rows*.13+fibers*.42+abrasion*.17);
         shade=mix(shade,shade*vec3(.63,.62,.55),boundary*.68);
+        if(use_wall_scan){
+            vec2 threads=mat2(vec2(.91,.42),vec2(-.42,.91))*q;
+            float web=texture(wall_scan,threads*2.35+vec2(.28,.59)).g;
+            shade*=.76+.55*web;
+        }
         normal_bump=rows*.0016+fibers*.0035;
         sheen=.99;
     } else if(surface==2){

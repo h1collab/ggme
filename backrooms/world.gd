@@ -138,6 +138,10 @@ func _palette() -> void:
 					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
 					m.set_shader_parameter("use_wall_scan",true)
 			else: _wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
+		if zone==0 and i==1 and ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
+			# Share the existing scan with the carpet; don't retain a second high-resolution asset.
+			m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
+			m.set_shader_parameter("use_wall_scan",true)
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
@@ -278,6 +282,14 @@ func _tube(x: float,z: float,y: float, long: bool=false, red: bool=false) -> voi
 	if zone==0 or red:
 		var open_face:=Vector3(s.x-.064,.025,s.z-.064)
 		_box(Vector3(x,y-.068,z),open_face,15)
+		if zone==0:
+			# Slim flanges and a center baffle, packed into the existing metal MultiMesh batch.
+			var trim:=Vector3(.022,.023,s.z*.93) if long else Vector3(s.x*.93,.023,.022)
+			var rib:=Vector3(.030,.019,s.z*.77) if long else Vector3(s.x*.77,.019,.030)
+			_box(Vector3(x,y-.083,z),rib,14)
+			for sign_side in [-1.,1.]:
+				var edge:=Vector3(sign_side*s.x*.464,0.,0.) if long else Vector3(0.,0.,sign_side*s.z*.464)
+				_box(Vector3(x,y-.076,z)+edge,trim,14)
 		for side in [-1.,1.]:
 			var across:=Vector3(side*s.x*.212,0,0) if long else Vector3(0,0,side*s.z*.212)
 			var bulb:=Vector3(.106,.031,s.z*.81) if long else Vector3(s.x*.81,.031,.106)
