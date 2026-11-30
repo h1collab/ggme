@@ -11,17 +11,18 @@ var tutorial: Label
 var map_key: HBoxContainer
 var inset:=Vector2.ZERO
 var mode:=0
+const TAP_RING:=11.0
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	action=_row(Vector2(.5,.5),Rect2(-310,47,620,54),HORIZONTAL_ALIGNMENT_CENTER)
-	_keycap(action,"E",Vector2(37,38))
+	_keycap(action,"E",Vector2(42,42))
 	action_caption=_text(action,"",25,TEXT)
 	map_key=_row(Vector2(1,0),Rect2(-412,24,254,54),HORIZONTAL_ALIGNMENT_RIGHT)
-	_keycap(map_key,"M",Vector2(41,37))
+	_keycap(map_key,"M",Vector2(43,40))
 	_text(map_key,"MAP",20,TEXT)
 	corner=_row(Vector2(1,0),Rect2(-292,24,266,54),HORIZONTAL_ALIGNMENT_RIGHT)
-	_keycap(corner,"ESC",Vector2(53,37))
+	_keycap(corner,"ESC",Vector2(54,40))
 	corner_caption=_text(corner,"PAUSE",19,MUTED)
 	tutorial=_text(self,"",18,MUTED)
 	tutorial.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -29,6 +30,9 @@ func _ready()->void:
 	tutorial.anchor_top=1.;tutorial.anchor_bottom=1.
 	tutorial.offset_left=-520.;tutorial.offset_right=520.
 	tutorial.offset_top=-112.;tutorial.offset_bottom=-82.
+	for row in [action,map_key,corner]:
+		row.draw.connect(func():_draw_target(row))
+		row.sort_children.connect(row.queue_redraw)
 	resized.connect(_safe_layout)
 	_safe_layout()
 	apply_mode(0)
@@ -62,8 +66,8 @@ func _keycap(row:HBoxContainer,character:String,extent:Vector2)->void:
 	box.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var plate:=StyleBoxFlat.new()
-	plate.bg_color=Color(.073,.083,.073,.94)
-	plate.border_color=Color("a49d87")
+	plate.bg_color=Color(.16,.18,.14,.96)
+	plate.border_color=Color("b8a481")
 	plate.set_border_width_all(1);plate.border_width_bottom=3
 	plate.set_corner_radius_all(4)
 	box.add_theme_stylebox_override("panel",plate)
@@ -80,7 +84,7 @@ func _safe_layout()->void:
 		if screen.x>0 and screen.y>0 and safe.size.x>0 and (screen.x>screen.y)==(size.x>size.y):
 			inset.x=clampf(float(screen.x-safe.end.x)/screen.x*size.x,0.,95.)
 			inset.y=clampf(float(safe.position.y)/screen.y*size.y,0.,74.)
-	map_key.offset_left=-412.-inset.x;map_key.offset_right=-158.-inset.x
+	map_key.offset_left=-431.-inset.x;map_key.offset_right=-178.-inset.x
 	map_key.offset_top=24.+inset.y;map_key.offset_bottom=78.+inset.y
 	corner.offset_left=-292.-inset.x;corner.offset_right=-26.-inset.x
 	corner.offset_top=24.+inset.y;corner.offset_bottom=78.+inset.y
@@ -97,28 +101,45 @@ func apply_mode(next:int)->void:
 	_safe_layout()
 
 func set_action(message:String)->void:
-	action.visible=mode in [1,2] and not message.is_empty()
+	var show_action:=mode in [1,2] and not message.is_empty()
+	if action.visible==show_action and action_caption.text==message: return
+	action.visible=show_action
 	action_caption.text=message
+	action.queue_redraw()
 
 func assist(t:float,enabled:bool)->void:
 	tutorial.visible=mode==2 and t<9. and enabled
 	tutorial.text="LEFT DRAG TO MOVE    •    RIGHT DRAG TO LOOK    •    TWO-FINGER TAP FOR LIGHT"
 	tutorial.modulate.a=clampf((9.-t)*.55,0.,.87)
 
+func raise_tutorial(above_subtitle:bool)->void:
+	tutorial.offset_top=-185. if above_subtitle else -112.
+	tutorial.offset_bottom=-155. if above_subtitle else -82.
+
+# Draw precisely around the real hit target; larger plates don't create extra controls.
+func _target(row:HBoxContainer)->Rect2:
+	if row.get_child_count()<2: return Rect2()
+	var key:=row.get_child(0) as Control
+	var label:=row.get_child(1) as Control
+	return key.get_rect().merge(label.get_rect()).grow(TAP_RING)
+
+func _draw_target(row:HBoxContainer)->void:
+	if not row.visible: return
+	var box:=_target(row)
+	if box.size.x<=0.: return
+	row.draw_rect(box,Color(.034,.045,.035,.87))
+	row.draw_rect(box,Color(.63,.53,.35,.66),false,1.)
+	row.draw_rect(Rect2(box.position,Vector2(2.,box.size.y)),Color("a78a58"))
+
+func _hit(row:HBoxContainer,point:Vector2)->bool:
+	if not row.is_visible_in_tree(): return false
+	return _target(row).has_point(row.get_global_transform_with_canvas().affine_inverse()*point)
+
 func corner_hit(point:Vector2)->bool:
-	# Visible key and its small label only; the rest remains a look surface.
-	if not corner.visible: return false
-	var key:=corner.get_child(0) as Control
-	var text:=corner.get_child(1) as Control
-	return key.get_global_rect().merge(text.get_global_rect()).grow(15.).has_point(point)
+	return _hit(corner,point)
 
 func action_hit(point:Vector2)->bool:
-	if not action.visible: return false
-	var key:=action.get_child(0) as Control
-	return key.get_global_rect().merge(action_caption.get_global_rect()).grow(14.).has_point(point)
+	return _hit(action,point)
 
 func map_hit(point:Vector2)->bool:
-	if not map_key.is_visible_in_tree(): return false
-	var key:=map_key.get_child(0) as Control
-	var text:=map_key.get_child(1) as Control
-	return key.get_global_rect().merge(text.get_global_rect()).grow(13.).has_point(point)
+	return _hit(map_key,point)

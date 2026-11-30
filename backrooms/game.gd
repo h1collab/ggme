@@ -127,7 +127,9 @@ var next_stage:=0
 var intro_arms: Array[Node3D]=[]
 var intro_switched:=false
 var intro_tone_played:=false
-var subtitle_box: StyleBoxFlat
+var subtitle_card: PanelContainer
+var speaker_tag: Label
+var subtitle_line: Label
 var unlocked:=0
 var stored_mask:=0
 var archive_page:=0
@@ -446,7 +448,7 @@ func _mode(m: int) -> void:
 		world.depths.flow.update_sound()
 	state_time=0.0
 	note_timer=0.0
-	subtitle.text=""
+	_say("")
 	_reset_touch()
 	var playable:=state==State.PLAY
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
@@ -606,24 +608,27 @@ func _text(s: String,pixels: int,c: Color,typeface: Font=BODY) -> Label:
 	return l
 
 func _button(s: String,f: Callable,primary: bool=false) -> void:
-	var b:=_btn(s,Vector2(340,53),primary)
+	var b:=_btn(s,Vector2(363,56),primary)
 	b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	core.add_child(b);b.pressed.connect(f)
 
 func _btn(s: String,minsize: Vector2,primary: bool=false) -> Button:
 	var b:=Button.new()
 	b.text=s;b.custom_minimum_size=minsize;b.focus_mode=Control.FOCUS_NONE
-	b.add_theme_font_override("font",BODY)
-	b.add_theme_font_size_override("font_size",23)
+	b.add_theme_font_override("font",HEAD)
+	b.add_theme_font_size_override("font_size",25)
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_color_override("font_color",INK if primary else PAPER)
 	b.add_theme_color_override("font_hover_color",INK if primary else PAPER)
 	b.add_theme_color_override("font_pressed_color",INK if primary else PAPER)
 	for style in ["normal","hover","pressed"]:
 		var box:=StyleBoxFlat.new()
-		box.bg_color=(Color("d5ab61") if style=="normal" else Color("efd08c")) if primary else (Color(.075,.102,.081,.95) if style=="normal" else Color("4a4935"))
-		box.border_color=Color("9c8354")
+		box.bg_color=(Color("c59250") if style=="pressed" else (Color("d9af6f") if style=="normal" else Color("f4d39a"))) if primary else (Color("383425") if style=="pressed" else (Color("1a231e") if style=="normal" else Color("4a4935")))
+		box.border_color=Color("c6a36a") if primary else Color("927c54")
 		box.set_border_width_all(1)
-		box.set_corner_radius_all(3)
+		box.border_width_left=3 if primary else 1
+		box.border_width_bottom=3 if style!="pressed" else 1
+		box.set_corner_radius_all(4)
 		b.add_theme_stylebox_override(style,box)
 	return b
 
@@ -663,12 +668,40 @@ func _interface() -> void:
 	chapter.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	objective=_label_at(objective_plate,Vector2.ZERO,Rect2(14,47,330,43),25,PAPER)
 	objective.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	chapter_plate=_label_at(hud,Vector2(0,0),Rect2(32,25,260,50),21,GOLD)
-	chapter_plate.add_theme_stylebox_override("normal",_panel(Color(.055,.075,.047,.86),Color("786840")))
-	subtitle=_label_at(hud,Vector2(.5,1),Rect2(-352,-112,704,74),27,PAPER)
-	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	subtitle_box=_panel(Color(0,0,0,0),Color(0,0,0,0),14)
-	subtitle.add_theme_stylebox_override("normal",subtitle_box)
+	chapter_plate=_label_at(hud,Vector2(0,0),Rect2(30,26,312,49),25,GOLD)
+	chapter_plate.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	chapter_plate.add_theme_font_override("font",HEAD)
+	chapter_plate.add_theme_constant_override("outline_size",0)
+	var slate:=_panel(Color(.038,.051,.039,.91),Color("87734c"),14)
+	slate.border_width_left=3
+	chapter_plate.add_theme_stylebox_override("normal",slate)
+	# Keep the raw subtitle as a hidden source for debug and replay tests.
+	subtitle=Label.new()
+	hud.add_child(subtitle)
+	subtitle.hide()
+	subtitle_card=PanelContainer.new()
+	subtitle_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hud.add_child(subtitle_card)
+	var card_style:=_panel(Color(.034,.044,.035,.93),Color("827251"),17)
+	card_style.border_width_left=3
+	card_style.content_margin_top=8.;card_style.content_margin_bottom=10.
+	subtitle_card.add_theme_stylebox_override("panel",card_style)
+	var words:=VBoxContainer.new()
+	words.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	words.add_theme_constant_override("separation",1)
+	subtitle_card.add_child(words)
+	speaker_tag=_label_at(words,Vector2.ZERO,Rect2(),18,GOLD)
+	speaker_tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	speaker_tag.add_theme_font_override("font",HEAD)
+	speaker_tag.add_theme_constant_override("outline_size",0)
+	subtitle_line=_label_at(words,Vector2.ZERO,Rect2(),26,PAPER)
+	subtitle_line.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_line.add_theme_constant_override("outline_size",0)
+	subtitle_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	subtitle_card.hide()
+	hud.resized.connect(_dialogue_layout)
+	subtitle_card.minimum_size_changed.connect(_dialogue_layout)
+	_dialogue_layout()
 	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-11,20,22),26,PAPER)
 	marker.text="·"
 	progress=_bar(hud,Vector2(.5,0),Rect2(-147,91,294,7),Color("f38e68"))
@@ -901,7 +934,7 @@ func _process(dt: float) -> void:
 				arrival_fade=maxf(0.,arrival_fade-dt)
 				dim.color=Color(.02,.05,.06,arrival_fade)
 			note_timer=maxf(0,note_timer-dt)
-			if note_timer<=0: subtitle.text=""
+			if note_timer<=0: _say("")
 			stage_card=maxf(0,stage_card-dt)
 			if zone==FIELD_ZONE:
 				world.field._atmosphere(dt,position2,collected.count(true),age)
@@ -914,9 +947,6 @@ func _process(dt: float) -> void:
 				if now:
 					room_time+=dt
 					room_stamp.text="REC   23:47:%02d\nMAR. 07 1991"%posmod(int(room_time),60)
-	var speaking:=not subtitle.text.is_empty()
-	subtitle_box.bg_color=Color(.035,.046,.030,.86 if speaking else 0.)
-	subtitle_box.border_color=Color(.63,.55,.35,.43 if speaking else 0.)
 
 func _physics_process(dt: float) -> void:
 	if app_suspended or state!=State.PLAY: return
@@ -1175,8 +1205,32 @@ func _set_prompt(value:String)->void:
 	prompt_ready=not value.is_empty()
 	hints.set_action(value)
 
+func _dialogue_layout()->void:
+	if not is_instance_valid(subtitle_card): return
+	var width:=clampf(hud.size.x*.62,390.,740.)
+	subtitle_card.size.x=width
+	var height:=maxf(46.,subtitle_card.get_combined_minimum_size().y)
+	subtitle_card.size.y=height
+	subtitle_card.position=Vector2((hud.size.x-width)*.5,hud.size.y-51.-height)
+
+func _say(raw:String)->void:
+	if subtitle.text==raw: return
+	subtitle.text=raw
+	if raw.is_empty():
+		subtitle_card.hide()
+		if is_instance_valid(hints): hints.raise_tutorial(false)
+		return
+	var parts:=raw.split("  /  ",true,1)
+	var tag:=parts[0] if parts.size()>1 else ""
+	speaker_tag.visible=not tag.is_empty()
+	speaker_tag.text=tag
+	subtitle_line.text=parts[1] if parts.size()>1 else raw
+	subtitle_card.show()
+	_dialogue_layout()
+	if is_instance_valid(hints): hints.raise_tutorial(true)
+
 func _note(msg: String,t: float) -> void:
-	subtitle.text=msg;note_timer=t
+	_say(msg);note_timer=t
 
 func _make_arms() -> void:
 	_clear_arms()
@@ -1231,7 +1285,7 @@ func _intro(t: float) -> void:
 			intro_tone_played=true
 			sound.cue(3)
 		chapter_plate.text="03:17   /   TERMINAL"
-		subtitle.text="NORA'S RECORDING  /  The signal is coming through on its own." if t>.75 and t<2.73 else ""
+		_say("NORA'S RECORDING  /  The signal is coming through on its own." if t>.75 and t<2.73 else "")
 		var cover:=smoothstep(3.71,4.06,t)
 		dim.color=Color(.018,.02,.033,maxf(cover,1.-smoothstep(0.,.47,t)))
 		return
@@ -1244,11 +1298,11 @@ func _intro(t: float) -> void:
 	cam.rotation=Vector3(-.065*(1.-arrival),yaw,0.)
 	dim.color=Color(.018,.02,.016,1.-smoothstep(4.65,5.45,t))
 	chapter_plate.text="LEVEL 0   /   SIGNAL LOST"
-	subtitle.text="YOU  /  I'm on the other side of the screen." if t>5.48 else ""
+	_say("YOU  /  I'm on the other side of the screen." if t>5.48 else "")
 
 func _intro_handoff()->void:
 	dim.color=Color(.018,.02,.016,1.)
-	subtitle.text=""
+	_say("")
 	var tick:=Engine.get_process_frames()
 	if app_suspended or tick==intro_step_frame: return
 	intro_step_frame=tick
@@ -1315,7 +1369,7 @@ func _transit(t: float) -> void:
 		for i in 4:
 			var child: Node3D=world.door.get_child(i)
 			child.position.x=[-.43,-.14,.43,.14][i]+(-1. if i<2 else 1.)*factor*.83
-	subtitle.text=transition_label if t>.42 else ""
+	_say(transition_label if t>.42 else "")
 	if zone==0 and next_stage==1:
 		var shift:=smoothstep(.58,1.27,t)
 		cam.position.y=1.66-shift*.67
@@ -1379,7 +1433,7 @@ func _chase_intro_tick(t:float)->void:
 	if t>=2.63 and (chase_cues&4)==0:
 		chase_cues|=4
 		sound.cue(3)
-	subtitle.text="YOU  /  Nora? Did you hear that?" if t>=1.12 and t<2.22 else ("NORA  /  Run! Don't look back. Steel door, straight ahead!" if t>=2.63 else "")
+	_say("YOU  /  Nora? Did you hear that?" if t>=1.12 and t<2.22 else ("NORA  /  Run! Don't look back. Steel door, straight ahead!" if t>=2.63 else ""))
 
 func _finish_chase_intro()->void:
 	if state!=State.CHASE_INTRO: return
@@ -1493,7 +1547,7 @@ func _lift_tick(t: float) -> void:
 	world.move_lift(door_open,stop>=3)
 	world.lift_floor.text=["01","02","--","G","94"][stop]
 	world.lift_floor.modulate=Color("f0bb62") if stop<3 else (Color("ff836b") if stop==3 else Color("d4e993"))
-	subtitle.text=Archive.LIFT_LINES[stop] if stop<3 else ("LIFT 01  /  Incoming call: GROUND." if stop==3 else "NORA  /  If the doors open on grass, follow the road.")
+	_say(Archive.LIFT_LINES[stop] if stop<3 else ("LIFT 01  /  Incoming call: GROUND." if stop==3 else "NORA  /  If the doors open on grass, follow the road."))
 	dim.color=Color(.012,.018,.013,maxf(1.-smoothstep(0.,.67,t),smoothstep(10.30,11.15,t)))
 	if t>=11.24: _request_loading(FIELD_ZONE,_finish_chapter)
 

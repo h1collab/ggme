@@ -95,6 +95,9 @@ func run() -> void:
 	check(game.state_time==previous_clock and not game.intro_tone_played,"Tapping the CRT does not control the cutscene")
 	game._intro(3.55)
 	check(game.intro_tone_played and not game.hints.action.visible and float(game.world.terminal.monitor.get_shader_parameter("progress"))>.82 and game.cam.position.z<0.,"The CRT feed and camera automatically advance on the cinematic timeline")
+	game._intro(2.1)
+	check(game.subtitle_card.visible and not game.subtitle.visible and game.speaker_tag.text=="NORA'S RECORDING" and game.subtitle_line.text=="The signal is coming through on its own.","Story card separates the unchanged speaker and caption")
+	check(not game.hints.action_hit(game.subtitle_card.get_global_rect().get_center()),"Story subtitles do not intercept gameplay input")
 	game._intro(4.10)
 	check(game.world==null and game.dim.color.a==1.,"Real world is retired during an opaque cut")
 	game._intro(4.10)
@@ -161,6 +164,11 @@ func run() -> void:
 	check(game.world.materials[9].get_shader_parameter("surface")==6 and game.world.zero_lamps.size()>15,"Lobby tubes use the scene's blackout-aware lamp material")
 	var hints:=game.hints
 	check(hints.visible and hints.mode==2 and hints.corner.visible and not hints.action.visible,"Gameplay is clean until an object is usable")
+	await process_frame
+	var map_target:=hints.map_key.get_global_transform_with_canvas()*hints._target(hints.map_key)
+	var pause_target:=hints.corner.get_global_transform_with_canvas()*hints._target(hints.corner)
+	check(not map_target.intersects(pause_target) and map_target.size.y>=50. and pause_target.size.y>=50.,"Map and Pause have large separate visible hit plates")
+	check(not hints.corner_hit(Vector2(120.,300.)) and not hints.map_hit(Vector2(120.,300.)),"Touch plates do not capture the movement area")
 	var map_cap:=hints.map_key.get_child(0) as Control
 	var map_touch:=InputEventScreenTouch.new()
 	map_touch.index=19

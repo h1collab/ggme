@@ -7,7 +7,7 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.9"
+const BUILD:="1.9.13"
 const NORMAL=0
 const OPTIONS=1
 const CONFIRM=2
@@ -115,7 +115,8 @@ func _action(parent:Control,id:String,label:String,index:String,accent:bool,job:
 	var b:=Button.new()
 	b.text=label
 	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size.y=62. if accent else 55.
+	b.custom_minimum_size.y=65. if accent else 56.
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.focus_mode=Control.FOCUS_NONE if is_touch else Control.FOCUS_ALL
 	b.add_theme_font_override("font",HEAD)
 	b.add_theme_font_size_override("font_size",28 if accent else 25)
@@ -140,6 +141,8 @@ func _action(parent:Control,id:String,label:String,index:String,accent:bool,job:
 	tape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.mouse_entered.connect(func(): strip_mat.set_shader_parameter("marked",1.))
 	b.mouse_exited.connect(func(): strip_mat.set_shader_parameter("marked",1. if accent else 0.))
+	b.button_down.connect(func(): tape.modulate=Color(.78,.73,.63))
+	b.button_up.connect(func(): tape.modulate=Color.WHITE)
 	if not index.is_empty():
 		var hint:=Label.new()
 		hint.text=index
