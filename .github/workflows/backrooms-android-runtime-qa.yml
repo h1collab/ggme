@@ -1,4 +1,4 @@
-name: Backrooms Android emulator diagnosis
+name: Backrooms Android Android 16 runtime diagnosis
 on:
   push:
     branches: [backrooms-android-qa]
@@ -8,15 +8,19 @@ permissions:
 jobs:
   run-apks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swangle, swiftshader]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools emulator system-images;android-30;google_apis;x86_64'
-      - name: Run the exact multi-ABI APK natively inside Android 11
+          packages: 'platform-tools emulator system-images;android-36;google_apis;x86_64'
+      - name: Run the exact multi-ABI APK natively inside Android 16
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -26,13 +30,13 @@ jobs:
           if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
           export ANDROID_EMULATOR_HOME="$RUNNER_TEMP/backrooms-emulator"
           export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
-          mkdir -p "$ANDROID_AVD_HOME/Backrooms30.avd"
-          printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/Backrooms30.avd" 'target=android-30' >"$ANDROID_AVD_HOME/Backrooms30.ini"
-          cat >"$ANDROID_AVD_HOME/Backrooms30.avd/config.ini" <<'AVDCFG'
-          AvdId=Backrooms30
+          mkdir -p "$ANDROID_AVD_HOME/Backrooms36.avd"
+          printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/Backrooms36.avd" 'target=android-36' >"$ANDROID_AVD_HOME/Backrooms36.ini"
+          cat >"$ANDROID_AVD_HOME/Backrooms36.avd/config.ini" <<'AVDCFG'
+          AvdId=Backrooms36
           PlayStore.enabled=false
           abi.type=x86_64
-          avd.ini.displayname=Backrooms30
+          avd.ini.displayname=Backrooms36
           avd.ini.encoding=UTF-8
           disk.dataPartition.size=3200M
           hw.cpu.arch=x86_64
@@ -42,14 +46,14 @@ jobs:
           hw.lcd.height=1280
           hw.lcd.density=320
           hw.keyboard=yes
-          image.sysdir.1=system-images/android-30/google_apis/x86_64/
+          image.sysdir.1=system-images/android-36/google_apis/x86_64/
           tag.display=Google APIs
           tag.id=google_apis
           AVDCFG
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x Backrooms30
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x Backrooms36
           export ADB_BIN="$ANDROID_HOME/platform-tools/adb" RESULT_DIR="$PWD/qa-evidence" SERIAL=emulator-5554
           "$ADB_BIN" start-server
-          args=(-avd Backrooms30 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 2450 -cores 2 -gpu swiftshader_indirect -port 5554)
+          args=(-avd Backrooms36 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3500 -cores 2 -gpu ${{ matrix.gpu }} -port 5554)
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
           else
@@ -65,6 +69,8 @@ jobs:
             sleep 3
           done
           "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed | grep -q '^1'
+          "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.sdk | tee qa-evidence/sdk.txt | grep -x 36
+          "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.release | tee qa-evidence/release.txt
           run_id=""
           for attempt in $(seq 1 36); do
             run_id="$(gh run list --workflow backrooms.yml --commit 9ce0d9e3dc0dc1d8ae21bf6f6183874145ef0d53 --status success --json databaseId --jq '.[0].databaseId // empty')"
@@ -73,7 +79,7 @@ jobs:
           done
           test -n "$run_id"
           gh run download "$run_id" -n backrooms-below-zero-android -D qa-input/native
-          (cd qa-input/native && sha256sum -c SHA256SUMS.txt)
+          (cd qa-input/native && echo '96c85b779cc2eedbedf33d30d6f0350318662d3aa0bf0ab20def70526f1716b9  backrooms-below-zero.apk' | sha256sum -c)
           unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
           python3 tools/backrooms_android_runtime_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.androidcompat 1915 | tee qa-evidence/1915-result.log
           "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.androidcompat | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
@@ -81,6 +87,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backrooms-android-runtime-evidence
+          name: backrooms-android16-${{ matrix.gpu }}-evidence
           path: qa-evidence/
           if-no-files-found: ignore
