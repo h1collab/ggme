@@ -54,11 +54,12 @@ var _controls_scale:float:
 var close_zone:Rect2:
 	get:
 		var s:=_controls_scale
-		return Rect2(size.x-78.*s,20.*s,58.*s,58.*s)
+		return Rect2(size.x-104.*s,20.*s,58.*s,58.*s)
 var center_zone:Rect2:
 	get:
 		var s:=_controls_scale
-		return Rect2(size.x-84.*s,size.y-84.*s,64.*s,64.*s)
+		# Keep controls above Android’s Home and Recents touch region.
+		return Rect2(size.x-114.*s,size.y-144.*s,64.*s,64.*s)
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -256,7 +257,7 @@ func recenter()->void:
 func _zoom_bar()->Rect2:
 	var s:=_controls_scale
 	var w:=minf(size.x*.46,370.*s)
-	return Rect2((size.x-w)*.5,size.y-80.*s,w,56.*s)
+	return Rect2((size.x-w)*.5,size.y-140.*s,w,56.*s)
 
 func _rail_bounds()->Vector2:
 	var bar:=_zoom_bar()

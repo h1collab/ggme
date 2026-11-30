@@ -82,7 +82,7 @@ def atlas(pid, playing, level):
     def coordinate(x,y):
         return str(round(x*w)),str(round(y*h))
     def frame(name):
-        time.sleep(0.65)
+        time.sleep(0.9)
         assert alive() == pid, (level, name, 'process changed')
         return getshot(f'map-{level}-{name}')
     def gold(p):
@@ -109,11 +109,11 @@ def atlas(pid, playing, level):
     panned=frame('panned')
     moved=gold(panned)
     assert moved and moved[0]-start[0]>w*.065 and moved[1]-start[1]>h*.035,('Pan did not move marker',level,start,moved)
-    sh('input','tap',*coordinate(.963,.924))
+    sh('input','tap',*coordinate(.93,.832))
     reset=frame('recenter')
     marker=gold(reset)
     assert marker and abs(marker[0]-start[0])+abs(marker[1]-start[1])<12,('Recenter did not restore marker',level,start,marker)
-    sh('input','tap',*coordinate(.631,.927))
+    sh('input','tap',*coordinate(.631,.832))
     zoomed=frame('zoom')
     zpoint=gold(zoomed)
     assert zpoint and abs(zpoint[0]-start[0])+abs(zpoint[1]-start[1])<12,('Zoom displaced centered player',level,start,zpoint)
@@ -122,6 +122,14 @@ def atlas(pid, playing, level):
     with Image.open(zoomed) as img:
         after=img.convert('RGB').crop((int(w*.29),int(h*.27),int(w*.71),int(h*.76)))
     assert max(ImageStat.Stat(ImageChops.difference(original,after)).mean)>.65,('Zoom did not change plan',level)
+    # Exercise the on-screen Close without leaving the same Android activity.
+    sh('input','tap',*coordinate(.938,.074))
+    closed=frame('closed')
+    objective='FIND RECORDERS' if level==0 else 'POWER BREAKERS'
+    assert objective in ocr(closed).upper() and not is_open(closed),('Close failed to resume',level,ocr(closed))
+    if not click_words(closed,'MAP'):
+        sh('input','tap',*coordinate(.82,.071))
+    assert is_open(frame('reopen')),('Map did not reopen',level)
     sh('input','keyevent','4')
     resume=frame('resume')
     objective='FIND RECORDERS' if level==0 else 'POWER BREAKERS'
