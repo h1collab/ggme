@@ -1,5 +1,6 @@
 import csv,os,re,sys,time,subprocess as s
 from pathlib import Path
+os.environ['OMP_THREAD_LIMIT']='1'
 from PIL import Image, ImageChops, ImageStat
 import xml.etree.ElementTree as ET
 apk,pkg,tag=sys.argv[1:]
@@ -11,7 +12,8 @@ def getshot(name):
     p.write_bytes(a('exec-out','screencap','-p',t=30))
     return p
 def ocr(p,psm='11'):
-    return s.check_output(['tesseract',p,'stdout','--psm',psm],stderr=s.DEVNULL,text=True,timeout=25)
+    try: return s.check_output(['tesseract',p,'stdout','--psm',psm],stderr=s.DEVNULL,text=True,timeout=25)
+    except s.TimeoutExpired: return ''
 def report():
     for name,args in [
       ('android-log.txt',('logcat','-d','-v','threadtime')),
@@ -85,13 +87,16 @@ try:
             time.sleep(10)
             if not alive(): break
             print('TITLE_PASS: menu visible and process stable for 10 seconds',flush=True)
-            tapped=click_words(p,'START')
-            if not tapped and 'START RECORDING' in text and 'PLAY LEVEL 94' in text:
+            tapped=False
+            if 'START RECORDING' in text and 'PLAY LEVEL 94' in text:
                 # Verified button location on the exact release's landscape title.
                 with Image.open(p) as frame:
                     sw,shh=frame.size
                 sh('input','tap',str(int(sw*.13)),str(int(shh*.507)))
                 tapped=True
+            else:
+                try: tapped=click_words(p,'START')
+                except s.TimeoutExpired: print('OCR button lookup timed out',flush=True)
             if tapped:
                 print('START_TAP: fresh-launch Start Recording tapped',flush=True)
                 saw_intro=False
