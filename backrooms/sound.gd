@@ -93,6 +93,10 @@ func cue(i: int) -> void:
 	if quiet: return
 	fx.stream=_get_hit(i);fx.volume_db=-11 if i==2 else -15;fx.play()
 
+func warm_lobby_step()->void:
+	# Keep the sound the same; avoid synthesizing the first footstep while walking.
+	_get_hit(0)
+
 func step(is_carpet: bool, sprint: bool, outdoors: bool=false,wet:bool=false) -> void:
 	if quiet: return
 	foot.stream=_get_hit(13 if wet else (8 if outdoors else (0 if is_carpet else 1)))

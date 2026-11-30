@@ -42,6 +42,8 @@ const COURSE = [
 	Vector2(-1.31,70),Vector2(1.28,84),Vector2(-1.31,99),Vector2(1.28,113)
 ]
 var blocks: Array[Rect2]=[]
+const LOBBY_BIN_RADIUS:=.75
+var lobby_collision_bins:Dictionary={}
 var items: Array[Dictionary]=[]
 var batches: Dictionary={}
 var materials: Dictionary={}
@@ -81,7 +83,7 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 	zone=level
 	is_title_set=preview and zone==0
 	recovery_profile=recovery
-	compat_lobby=(mobile_safe or recovery_profile) and zone==0 and not preview
+	compat_lobby=mobile_safe and zone==0 and not preview
 	layout_seed=seed_value
 	if zone in [Depths.POOL,Depths.COURT]:
 		depths=Depths.new(zone,layout_seed)
@@ -130,7 +132,7 @@ func _palette() -> void:
 			m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 			m.set_shader_parameter("zone",zone)
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
-		if not recovery_profile and ((zone==0 and i==0) or (zone==1 and i in [3,4])):
+		if (zone==0 and i==0) or (not recovery_profile and zone==1 and i in [3,4]):
 			if compat_lobby:
 				if ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
 					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
@@ -345,6 +347,7 @@ func build_lobby_batch(rows:int=2)->bool:
 		return false
 	if lobby_phase==1:
 		_lobby_optics()
+		_bin_lobby_collisions()
 		zero_event=Blackout.new()
 		add_child(zero_event)
 		lobby_phase=2
@@ -840,6 +843,20 @@ func cell(p: Vector2) -> Vector2i:
 func open(c: Vector2i) -> bool:
 	return c.y>=0 and c.y<map.size() and c.x>=0 and c.x<map[c.y].length() and map[c.y][c.x]!="#"
 
+# Index the existing obstacles rather than changing any collision geometry.
+# All Lobby obstacles are static. Larger or unusual probe radii still use the exact full list.
+func _bin_lobby_collisions()->void:
+	lobby_collision_bins.clear()
+	for rect in blocks:
+		var padded:=rect.grow(LOBBY_BIN_RADIUS)
+		var low:=Vector2i((padded.position/CELL).floor())
+		var high:=Vector2i((padded.end/CELL).floor())
+		for y in range(low.y,high.y+1):
+			for x in range(low.x,high.x+1):
+				var key:=Vector2i(x,y)
+				if not lobby_collision_bins.has(key): lobby_collision_bins[key]=[]
+				lobby_collision_bins[key].append(rect)
+
 func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 	if walkable(Vector2(p.x+d.x,p.y),radius): p.x+=d.x
 	if walkable(Vector2(p.x,p.y+d.y),radius): p.y+=d.y
@@ -854,6 +871,12 @@ func walkable(p: Vector2, r: float=.27) -> bool:
 			if b.grow(r).has_point(p): return false
 		return true
 	if not map.is_empty() and not open(cell(p)): return false
+	if zone==0 and lobby_phase>=3 and r>=0. and r<=LOBBY_BIN_RADIUS:
+		var key:=Vector2i((p/CELL).floor())
+		if not lobby_collision_bins.has(key): return true
+		for b:Rect2 in lobby_collision_bins[key]:
+			if b.grow(r).has_point(p): return false
+		return true
 	for b in blocks:
 		if b.grow(r).has_point(p): return false
 	return true

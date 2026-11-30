@@ -171,7 +171,6 @@ func _ready() -> void:
 	if OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
 		_mobile_budget()
-		Engine.max_fps=30 if recovery_mode else 60
 	_load_save()
 	cam=Camera3D.new()
 	cam.fov=73;cam.near=.045;cam.far=165
@@ -211,9 +210,15 @@ func _skip_studio()->void:
 	studio_skipped=true
 
 func _mobile_budget() -> void:
+	_apply_mobile_budget(zone)
+
+func _apply_mobile_budget(target:int) -> void:
 	var vp:=get_viewport()
 	var pixels:=Vector2(get_window().size)
-	vp.scaling_3d_scale=minf(1.,sqrt((921600. if recovery_mode else 2073600.)/maxf(1.,pixels.x*pixels.y)))
+	# Level 0 retains exactly the original mobile resolution, even on retry.
+	var light_field:=recovery_mode and target==FIELD_ZONE
+	vp.scaling_3d_scale=minf(1.,sqrt((921600. if light_field else 2073600.)/maxf(1.,pixels.x*pixels.y)))
+	Engine.max_fps=30 if light_field else 60
 	vp.msaa_3d=Viewport.MSAA_DISABLED
 
 func _arm_transfer(dest:int)->void:
@@ -295,16 +300,7 @@ func _new_layout()->void:
 	survey_save_clock=0.
 
 func _menu_new_recording()->void:
-	if recovery_mode and interrupted_destination==-1:
-		# The previous process exited before the real-world scene finished.
-		# On retry keep the campaign playable rather than repeating the risky intro.
-		interrupted_destination=-2
-		_reset_recording()
-		saved_stage=0
-		stored_mask=0
-		_save()
-		_request_loading(0,func():_enter(0,false,true),true)
-		return
+	# Preserve the story on every new recording, even after a previous interruption.
 	_request_loading(-1,_begin)
 
 func _reset_recording()->void:
@@ -339,6 +335,7 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 		world=World.new(level,layout_seed if level>=0 and not preview else 0,preview,false,cautious_lobby,recovery_mode)
 		add_child(world)
 	zone=level
+	if OS.has_feature("mobile"): _apply_mobile_budget(zone)
 	arrival_fade=0.;cam.fov=73.
 	cam.far=218. if zone==FIELD_ZONE else 165.
 	depth_progress=0
@@ -351,6 +348,7 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	survey.configure(world)
 	survey_last=Vector2.INF
 	survey_frame=0.
+	survey_save_clock=0.
 	position2=world.spawn
 	yaw=world.spawn_yaw;pitch=.065 if zone==FIELD_ZONE else 0.0
 	stride=0.0;pace=0.0;step_timer=0.0
@@ -941,7 +939,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	var wading:=zone==Depths.POOL and world.depths.wet(position2)
 	if wading: speed*=.71
 	var before:=position2
-	position2=world.slide(position2,requested*speed*dt)
+	if requested.length_squared()>0.: position2=world.slide(position2,requested*speed*dt)
 	var moved:=position2.distance_to(before)
 	_track_survey(dt)
 	if zone==Depths.POOL: world.depths.update_water(dt,before,position2,running)
@@ -1275,6 +1273,9 @@ func _intro_handoff()->void:
 	if intro_transfer==2:
 		if not world.build_lobby_batch(2): return
 		_build(0,true,true)
+		# Do the first map visibility probes under the transition, not on the first input frame.
+		_track_survey(0.)
+		sound.warm_lobby_step()
 		cam.position=Vector3(position2.x,1.54,position2.y)
 		cam.rotation=Vector3(-.065,yaw,0.)
 		world.show()
@@ -1293,9 +1294,15 @@ func _skip_intro()->void:
 	else: intro_skip=true
 
 func _finish_intro() -> void:
+	if state!=State.INTRO or not intro_switched or not is_instance_valid(world) or zone!=0: return
+	# The handoff has already initialized spawn, physics queries, events and camera.
+	# Only switch input/HUD here; in particular don't call _build() a second time.
 	_clear_arms()
-	# The populated world and checkpoint are already ready before revealing the shot.
-	_enter(0,false,true)
+	cam.fov=73.
+	_camera(0.)
+	stage_card=2.6
+	_mode(State.PLAY)
+	_note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
 
 func _start_transit(level: int,label: String) -> void:
 	next_stage=level;transition_label=label
@@ -1451,6 +1458,7 @@ func _loading_tick(t:float)->void:
 			return
 		if not world.field.prepare_batch(): return
 		if load_draw_after<0:
+			if OS.has_feature("mobile"): _apply_mobile_budget(FIELD_ZONE)
 			cam.position=Vector3(world.spawn.x,world.ground(world.spawn)+1.66,world.spawn.y)
 			cam.rotation=Vector3(.065,0.,0.)
 			world.show()

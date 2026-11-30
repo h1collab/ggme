@@ -118,6 +118,14 @@ func run() -> void:
 	game._intro(8.40)
 	check(game.world.get_instance_id()==lobby_id,"Finishing the intro does not assemble the lobby twice")
 	check(game.state==Game.State.PLAY and game.zone==0 and game.intro_arms.is_empty(),"Gameplay follows opening")
+	check(game.survey_last==game.world.spawn and game.sound.hits[0]!=null,"Visibility and step sound are warm before control first returns")
+	verify_lobby_collision_index(game.world)
+	var before_move:=game.position2
+	var before_note:=game.subtitle.text
+	game._finish_intro()
+	check(game.state==Game.State.PLAY and game.subtitle.text==before_note,"Duplicate finish callback cannot reset live controls or HUD")
+	game._play_tick(Vector2(0.,-1.),false,.016)
+	check(game.position2.distance_to(before_move)>.01 and game.state==Game.State.PLAY,"First movement advances immediately after the original cutscene")
 	check(game.saved_stage==0,"Level 0 saved")
 	check(not ProjectSettings.get_setting("application/config/quit_on_go_back",true),"Android Back never exits directly")
 	game._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -540,6 +548,27 @@ func run() -> void:
 	await process_frame
 	quit(1 if failures else 0)
 
+func verify_lobby_collision_index(w:World)->void:
+	check(not w.lobby_collision_bins.is_empty(),"Original collision rectangles are indexed before PLAY")
+	var largest:=0
+	for bin in w.lobby_collision_bins.values(): largest=maxi(largest,bin.size())
+	check(largest*3<w.blocks.size(),"Local collision probes avoid scanning most of Level 0")
+	var same:=true
+	for y in range(-6,130):
+		for x in range(-6,178):
+			var point:=Vector2(float(x)*.48,float(y)*.48)
+			if not w.open(w.cell(point)): continue
+			for radius in [.05,.27,.75,.91]:
+				var clear:=true
+				for bound in w.blocks:
+					if bound.grow(radius).has_point(point):
+						clear=false
+						break
+				if w.walkable(point,radius)!=clear:
+					same=false
+					break
+	check(same,"Indexed collision agrees with the original full rectangle scan, even on bin edges")
+
 func verify_interrupted_recording()->void:
 	var first:Game=Scene.instantiate()
 	root.add_child(first)
@@ -559,14 +588,24 @@ func verify_interrupted_recording()->void:
 	check(retry.interrupted_destination==-1 and retry.recovery_mode,"Relaunch recognizes the unfinished opening")
 	retry._studio_tick(5.)
 	retry._menu_new_recording()
-	check(retry.load_lobby and retry.saved_stage==0 and retry.state==Game.State.LOADING,"Retry checkpoints Level 0 without rebuilding the terminal")
-	for i in 30:
+	check(retry.loading.serial=="PROLOGUE" and not retry.load_lobby,"Retry preserves the original prologue")
+	for i in 10:
 		await process_frame
 		retry._loading_tick(.78)
-		if retry.state==Game.State.PLAY: break
-	check(retry.state==Game.State.PLAY and retry.zone==0 and retry.world.recovery_profile and retry.world.compat_lobby,"Relaunch enters a fully prepared low-memory lobby")
+		if retry.state==Game.State.INTRO: break
+	check(retry.state==Game.State.INTRO and is_instance_valid(retry.world.terminal),"Recovery starts in the same real-world CRT set")
+	retry._intro(3.55)
+	check(retry.intro_tone_played,"Recovery plays the original terminal feed")
+	for i in 30:
+		await process_frame
+		retry._intro(4.22)
+		if retry.intro_switched: break
+	retry._intro(6.5)
+	check(retry.state==Game.State.PLAY and retry.zone==0 and retry.world.recovery_profile,"Recovery hands control to the same Level 0")
 	if retry.state==Game.State.PLAY:
-		check(retry.world.materials[0].get_shader_parameter("use_wall_scan")!=true,"Safe lobby doesn't upload the full-resolution wallpaper")
+		if "--require-photo94" in OS.get_cmdline_user_args():
+			check(retry.world.materials[0].get_shader_parameter("wall_scan")!=null,"Recovery preserves original scanned wallpaper")
+		check(retry.world.map==World.Layout.grid(World.MAP_ZERO,World.Layout.LOBBY,retry.layout_seed),"Recovery preserves the exact seeded layout")
 		retry._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 		retry._check_transfer(2.0)
 		check(FileAccess.file_exists(Game.TRANSFER_GUARD),"Pausing during first playable frames keeps the guard")
