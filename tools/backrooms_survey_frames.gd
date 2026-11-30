@@ -29,6 +29,7 @@ func _run()->void:
 	game.set_process(false)
 	game.set_physics_process(false)
 	await process_frame
+	game.studio.dismiss()
 	game._enter(0)
 	# Traverse the actual map so that this is a genuine discovery state.
 	for at in [Vector2(0,0),Vector2(0,3),Vector2(0,6),Vector2(2,6),Vector2(4,6),Vector2(6,6),Vector2(6,9),Vector2(6,12),Vector2(6,15)]:

@@ -64,14 +64,14 @@ func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var bg:=ColorRect.new()
 	bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var material_bg:=ShaderMaterial.new()
 	material_bg.shader=GRID
 	bg.material=material_bg
 	bg.z_index=-2
 	# Keep the opaque sheet above other UI siblings even with a negative z.
-	z_index=2
+	z_index=5
 	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sheet=FloorPlan.new()
 	_sheet.survey=self
 	_sheet.z_index=-1

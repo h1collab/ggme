@@ -179,6 +179,8 @@ func run() -> void:
 	check(game.state==Game.State.MAP and game.survey.visible and game.movement_id==-1 and game.look_id==-1,"Map button consumes touch rather than looking")
 	check(game.survey.seen.size()>0 and game.survey.seen.size()<game.survey.dimensions.x*game.survey.dimensions.y,"Map starts gray outside the first region")
 	var survey:=game.survey
+	var survey_paper:=survey.get_child(0) as ColorRect
+	check(survey_paper!=null and survey_paper.size.is_equal_approx(survey.size),"Survey paper covers the complete landscape viewport")
 	check(survey._tiles.size()==survey.seen.size() and not survey._tiles.is_empty(),"Only discovered tiles have geometry and terrain cached")
 	var snapshot:=survey._tiles.duplicate(true)
 	var start_pan:=survey._pan
