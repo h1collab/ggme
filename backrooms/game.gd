@@ -56,7 +56,13 @@ var load_lobby:=false
 var load_field:=false
 var load_draw_after:=-1
 const TRANSFER_GUARD:="user://level-transfer.cfg"
+const TRANSFER_DESTINATIONS:=[-1,0,1,2,3,FIELD_ZONE,Depths.POOL,Depths.COURT]
+const TRANSFER_SETTLE_SECONDS:=1.15
+const TRANSFER_SETTLE_FRAMES:=12
 var recovery_mode:=false
+var interrupted_destination:=-2
+var guard_frames:=0
+var guard_last_frame:=-1
 var transfer_guard_active:=false
 var guarded_for:=0.
 var load_retired:=false
@@ -158,7 +164,10 @@ func _ready() -> void:
 	cautious_lobby=OS.has_feature("android") or "--lobby-compatible" in OS.get_cmdline_user_args()
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 	var interrupted:=ConfigFile.new()
-	recovery_mode=interrupted.load(TRANSFER_GUARD)==OK and int(interrupted.get_value("transition","destination",-2)) in [-1,0,1,2,3,FIELD_ZONE,Depths.POOL,Depths.COURT]
+	if interrupted.load(TRANSFER_GUARD)==OK:
+		var destination:Variant=interrupted.get_value("transition","destination",-2)
+		if destination is int and destination in TRANSFER_DESTINATIONS: interrupted_destination=destination
+	recovery_mode=interrupted_destination!=-2
 	if OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
 		_mobile_budget()
@@ -214,15 +223,26 @@ func _arm_transfer(dest:int)->void:
 	if record.save(next)==OK and DirAccess.rename_absolute(next,TRANSFER_GUARD)==OK:
 		transfer_guard_active=true
 	guarded_for=0.
+	guard_frames=0
+	guard_last_frame=-1
 
 func _check_transfer(dt:float)->void:
-	if not transfer_guard_active or not is_instance_valid(world): return
-	if state==State.LOADING or (state==State.INTRO and intro_transfer in [1,2,3] and not intro_switched):
+	if not transfer_guard_active: return
+	# Cutscenes, pause, map and loading don't count as a stable rendered destination.
+	# Keep the on-disk marker even after the lobby starts fading in.
+	if app_suspended or not is_instance_valid(world) or state not in [State.PLAY,State.TITLE]:
 		guarded_for=0.
+		guard_frames=0
+		guard_last_frame=-1
 		return
-	guarded_for+=dt
-	if guarded_for>=1.15 and DirAccess.remove_absolute(TRANSFER_GUARD) in [OK,ERR_FILE_NOT_FOUND]:
-		transfer_guard_active=false
+	var tick:=Engine.get_process_frames()
+	if tick==guard_last_frame: return
+	guard_last_frame=tick
+	guard_frames+=1
+	guarded_for+=clampf(dt,0.,.10)
+	if guard_frames>=TRANSFER_SETTLE_FRAMES and guarded_for>=TRANSFER_SETTLE_SECONDS:
+		if DirAccess.remove_absolute(TRANSFER_GUARD) in [OK,ERR_FILE_NOT_FOUND]:
+			transfer_guard_active=false
 
 func _load_save() -> void:
 	var c:=ConfigFile.new()
@@ -274,13 +294,29 @@ func _new_layout()->void:
 	survey_dirty=false
 	survey_save_clock=0.
 
-func _begin() -> void:
+func _menu_new_recording()->void:
+	if recovery_mode and interrupted_destination==-1:
+		# The previous process exited before the real-world scene finished.
+		# On retry keep the campaign playable rather than repeating the risky intro.
+		interrupted_destination=-2
+		_reset_recording()
+		saved_stage=0
+		stored_mask=0
+		_save()
+		_request_loading(0,func():_enter(0,false,true),true)
+		return
+	_request_loading(-1,_begin)
+
+func _reset_recording()->void:
 	_new_layout()
 	deaths=0
 	field_done=false
 	campaign_done=false
 	chapter_one_done=false
 	zero_cleared=false
+
+func _begin() -> void:
+	_reset_recording()
 	_build(-1,true)
 	intro_switched=false;intro_tone_played=false
 	intro_transfer=0;intro_step_frame=-1;intro_skip=false
@@ -447,7 +483,7 @@ func _mode(m: int) -> void:
 			_title_camera()
 			title_front.show_home(
 				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"audio":selected_music,"reduced":reduced},
-				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":func():_request_loading(-1,_begin),"audio":_toggle_audio_option,"motion":_toggle_camera_option},
+				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":_menu_new_recording,"audio":_toggle_audio_option,"motion":_toggle_camera_option},
 				display_touch)
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
@@ -722,7 +758,12 @@ func _notification(what: int) -> void:
 			app_suspended=true
 			if survey_dirty and state in [State.PLAY,State.MAP,State.PAUSE]: _save()
 			if state in [State.PLAY,State.MAP]: _mode(State.PAUSE)
-	if what==NOTIFICATION_APPLICATION_RESUMED: app_suspended=false
+	if what==NOTIFICATION_APPLICATION_RESUMED:
+		app_suspended=false
+		# Do not allow the next delayed frame to finish an interrupted guard.
+		guarded_for=0.
+		guard_frames=0
+		guard_last_frame=-1
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
 			State.STUDIO: _skip_studio()
@@ -1226,7 +1267,7 @@ func _intro_handoff()->void:
 		return
 	if intro_transfer==1:
 		if tick<=stage_released_frame+2: return
-		world=World.new(0,layout_seed,false,true,cautious_lobby)
+		world=World.new(0,layout_seed,false,true,cautious_lobby,recovery_mode)
 		world.hide()
 		add_child(world)
 		intro_transfer=2
@@ -1388,12 +1429,18 @@ func _loading_tick(t:float)->void:
 		if tick==loading_batch_frame: return
 		loading_batch_frame=tick
 		if world==null:
-			world=World.new(0,layout_seed,false,true,cautious_lobby)
+			world=World.new(0,layout_seed,false,true,cautious_lobby,recovery_mode)
 			world.hide()
 			add_child(world)
 			return
-		if not world.build_lobby_batch(2): return
-		world.show()
+		if load_draw_after<0:
+			if not world.build_lobby_batch(2): return
+			cam.position=Vector3(world.spawn.x,1.55,world.spawn.y)
+			cam.rotation=Vector3(0.,world.spawn_yaw,0.)
+			world.show()
+			load_draw_after=tick+2
+			return
+		if tick<load_draw_after: return
 	if load_field:
 		if tick==loading_batch_frame: return
 		loading_batch_frame=tick

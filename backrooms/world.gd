@@ -52,6 +52,7 @@ var map: Array=[]
 var zone := -1
 var is_title_set:=false
 var compat_lobby:=false
+var recovery_profile:=false
 var lobby_row:=0
 var lobby_phase:=0
 var layout_seed:=0
@@ -79,7 +80,8 @@ var decor := RandomNumberGenerator.new()
 func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false, recovery:bool=false) -> void:
 	zone=level
 	is_title_set=preview and zone==0
-	compat_lobby=mobile_safe and zone==0 and not preview
+	recovery_profile=recovery
+	compat_lobby=(mobile_safe or recovery_profile) and zone==0 and not preview
 	layout_seed=seed_value
 	if zone in [Depths.POOL,Depths.COURT]:
 		depths=Depths.new(zone,layout_seed)
@@ -128,7 +130,7 @@ func _palette() -> void:
 			m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 			m.set_shader_parameter("zone",zone)
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
-		if (zone==0 and i==0) or (zone==1 and i in [3,4]):
+		if not recovery_profile and ((zone==0 and i==0) or (zone==1 and i in [3,4])):
 			if compat_lobby:
 				if ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
 					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
@@ -201,7 +203,7 @@ func _env() -> void:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
 		var sky:=Sky.new()
-		var sky_mat:=Photo.sky_material(FIELD_SKY,Photo.present())
+		var sky_mat:=Photo.sky_material(FIELD_SKY,not recovery_profile and Photo.present())
 		sky.sky_material=sky_mat;sky.radiance_size=Sky.RADIANCE_SIZE_64
 		e.sky=sky
 	var w := WorldEnvironment.new()
@@ -224,8 +226,11 @@ func prop(parent: Node3D, at: Vector3, size: Vector3, id: int) -> MeshInstance3D
 	parent.add_child(m)
 	return m
 
-func _flush() -> void:
-	for id in batches:
+func _flush(limit:int=0) -> void:
+	var ids:=batches.keys()
+	var count:=ids.size() if limit<=0 else mini(limit,ids.size())
+	for j in count:
+		var id:Variant=ids[j]
 		var bm := BoxMesh.new()
 		bm.size=Vector3.ONE
 		bm.material=materials[id]
@@ -238,7 +243,7 @@ func _flush() -> void:
 		mi.multimesh=mm
 		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if zone==0 and not compat_lobby and id in [0,2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-	batches.clear()
+		batches.erase(id)
 
 func _label(at: Vector3, words: String, width: float, h: float, rot: float=0.0, color: String="dfd8b0", backing: String="252922") -> void:
 	var mat:=_flat(Color(backing),true)
@@ -345,7 +350,9 @@ func build_lobby_batch(rows:int=2)->bool:
 		lobby_phase=2
 		return false
 	if lobby_phase==2:
-		_flush()
+		# Do not upload all MultiMesh buffers in the same process frame.
+		_flush(3)
+		if not batches.is_empty(): return false
 		lobby_phase=3
 	return true
 

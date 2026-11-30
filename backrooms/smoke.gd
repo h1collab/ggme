@@ -20,6 +20,7 @@ func check(value: bool, message: String) -> void:
 
 func run() -> void:
 	await verify_brand_skip()
+	await verify_interrupted_recording()
 	await verify_interrupted_transfer()
 	game=Scene.instantiate()
 	root.add_child(game)
@@ -539,6 +540,48 @@ func run() -> void:
 	await process_frame
 	quit(1 if failures else 0)
 
+func verify_interrupted_recording()->void:
+	var first:Game=Scene.instantiate()
+	root.add_child(first)
+	first.set_process(false);first.set_physics_process(false)
+	first._studio_tick(5.)
+	first._arm_transfer(-1)
+	first._begin()
+	for i in 14:
+		await process_frame
+		first._check_transfer(.10)
+	check(FileAccess.file_exists(Game.TRANSFER_GUARD),"Rendering the terminal alone must not count as a finished transfer")
+	first.queue_free()
+	await process_frame
+	var retry:Game=Scene.instantiate()
+	root.add_child(retry)
+	retry.set_process(false);retry.set_physics_process(false)
+	check(retry.interrupted_destination==-1 and retry.recovery_mode,"Relaunch recognizes the unfinished opening")
+	retry._studio_tick(5.)
+	retry._menu_new_recording()
+	check(retry.load_lobby and retry.saved_stage==0 and retry.state==Game.State.LOADING,"Retry checkpoints Level 0 without rebuilding the terminal")
+	for i in 30:
+		await process_frame
+		retry._loading_tick(.78)
+		if retry.state==Game.State.PLAY: break
+	check(retry.state==Game.State.PLAY and retry.zone==0 and retry.world.recovery_profile and retry.world.compat_lobby,"Relaunch enters a fully prepared low-memory lobby")
+	if retry.state==Game.State.PLAY:
+		check(retry.world.materials[0].get_shader_parameter("use_wall_scan")!=true,"Safe lobby doesn't upload the full-resolution wallpaper")
+		retry._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		retry._check_transfer(2.0)
+		check(FileAccess.file_exists(Game.TRANSFER_GUARD),"Pausing during first playable frames keeps the guard")
+		retry._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		retry._mode(Game.State.PLAY)
+		for i in 15:
+			await process_frame
+			retry._check_transfer(.10)
+		check(not FileAccess.file_exists(Game.TRANSFER_GUARD),"Guard clears after recovery actually reached stable play")
+	retry.queue_free()
+	await process_frame
+	# The rest of the campaign smoke starts with a genuinely clean save.
+	DirAccess.remove_absolute(Game.SAVE_PATH)
+	DirAccess.remove_absolute(Game.TRANSFER_GUARD)
+
 func verify_interrupted_transfer()->void:
 	var first:Game=Scene.instantiate()
 	root.add_child(first)
@@ -569,8 +612,13 @@ func verify_interrupted_transfer()->void:
 		if next.state==Game.State.PLAY: break
 	check(next.state==Game.State.PLAY and next.world.field.phase>=9 and next.world.field.geometry_grass.light_profile and not next.world.field.sun.shadow_enabled,"Recovered Level 94 retains playable geometry using its lower-memory profile")
 	check(next.world.field.geometry_grass.cells[0].batch.multimesh.instance_count<=144 and FileAccess.file_exists(Game.TRANSFER_GUARD),"Recovery caps foliage instances and protects the first rendered frames")
-	next._check_transfer(1.25)
-	check(not FileAccess.file_exists(Game.TRANSFER_GUARD),"Only a settled screen clears the unfinished transfer marker")
+	check(not next.world.field.photos,"Recovery defers full-resolution photos and retains the procedural level")
+	next._check_transfer(2.0)
+	check(FileAccess.file_exists(Game.TRANSFER_GUARD),"One long or stalled frame cannot clear recovery")
+	for i in 15:
+		await process_frame
+		next._check_transfer(.10)
+	check(not FileAccess.file_exists(Game.TRANSFER_GUARD),"Only a timed series of distinct playable frames clears the unfinished transfer marker")
 	next.queue_free()
 	await process_frame
 

@@ -42,7 +42,9 @@ func prepare_batch()->bool:
 	match phase:
 		0:
 			rng.seed=947139
-			photos=Photo.present()
+			# Recovery uses the existing procedural material fallback. It doesn't
+			# decode the full-resolution sky, grounds, or normal-map textures.
+			photos=not light_profile and Photo.present()
 			_light()
 			_meadow()
 		1:
