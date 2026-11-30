@@ -94,21 +94,19 @@ try:
                 tapped=True
             if tapped:
                 print('START_TAP: fresh-launch Start Recording tapped',flush=True)
-                sequence=[]
-                for j in range(13):
-                    sequence.append(getshot(f'prologue-{j:02d}'))
-                    time.sleep(.25)
-                sequence.extend(getshot(f'handoff-{j:02d}') for j in range(3))
-                for j in range(24):
-                    q=sequence[j] if j<len(sequence) else getshot(f'level-{j:02d}')
+                saw_intro=False
+                words=''
+                for j in range(64):
+                    q=getshot(f'scene-{j:02d}')
                     words=ocr(q).upper()
-                    print(f'{tag} scene sample {j:02d} pid={alive()} '+re.sub(r'\s+',' ',words)[:240],flush=True)
-                    if ('03:17' in words and 'TERMINAL' in words) or 'SIGNAL IS COMING' in words:
+                    pid=alive()
+                    print(f'{tag} scene sample {j:02d} pid={pid} '+re.sub(r'\s+',' ',words)[:240],flush=True)
+                    if not saw_intro and ((('03:17' in words or '03:17' in words.replace(' ','')) and 'TERMINAL' in words and 'NEXT' not in words) or 'SIGNAL IS COMING' in words):
                         (out/f'{tag}-crt.png').write_bytes(q.read_bytes())
                         print('CRT_PASS: terminal prologue recognized',flush=True)
-                    if 'FIND RECORDERS' in words: break
-                    if not alive():break
-                    if j>=len(sequence):time.sleep(3)
+                        saw_intro=True
+                    if 'FIND RECORDERS' in words or not pid: break
+                    time.sleep(.9)
                 if 'FIND RECORDERS' in words and alive():
                     q=getshot('level-0')
                     if 'FIND RECORDERS' in ocr(q).upper():
@@ -124,6 +122,17 @@ try:
                         a2=getshot('movement-after')
                         if alive() and 'FIND RECORDERS' in ocr(a2).upper() and visual_motion(a0,a1,a2):
                             print('MOVEMENT_PASS: Level 0 scene responded to movement swipe',flush=True)
+                        else:
+                            sh('input','touchscreen','swipe',str(x),str(y),str(int(w*.35)),str(y),'1800')
+                            a3=getshot('movement-side')
+                            if alive() and 'FIND RECORDERS' in ocr(a3).upper() and visual_motion(a0,a1,a3):
+                                print('MOVEMENT_PASS: Level 0 scene responded to sideways movement swipe',flush=True)
+                        same_pid=alive()
+                        if same_pid:
+                            time.sleep(16)
+                            stable=getshot('level0-soak')
+                            if alive()==same_pid and 'FIND RECORDERS' in ocr(stable).upper():
+                                print('SOAK_PASS: same Android process and playable Level 0 after at least four loop periods',flush=True)
             break
         if not pid and i>=1:break
     else: print('TIMEOUT: no verified menu before cutoff',flush=True)
