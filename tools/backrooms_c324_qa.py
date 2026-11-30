@@ -233,6 +233,15 @@ def visual_motion(before0,before,after):
 print('Android version / ABI:',sh('getprop','ro.build.version.release').decode().strip(),sh('getprop','ro.product.cpu.abilist').decode().strip(),flush=True)
 try:
     sh('input','keyevent','82')
+    # Let Android finish rotating before GL initialization, avoiding destruction
+    # of the launch activity while Godot is still starting its first render view.
+    sh('settings','put','system','accelerometer_rotation','0')
+    sh('settings','put','system','user_rotation','1')
+    for orientation_wait in range(12):
+        with Image.open(getshot('android-landscape-ready')) as f:
+            if f.width>f.height: break
+        time.sleep(1.)
+    else: raise AssertionError('The emulator did not settle into landscape')
     sh('settings','put','global','window_animation_scale','0')
     sh('settings','put','global','transition_animation_scale','0')
     sh('settings','put','global','animator_duration_scale','0')
