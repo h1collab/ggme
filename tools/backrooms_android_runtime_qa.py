@@ -28,7 +28,7 @@ def start():
     if '/' not in comp:raise ValueError(comp)
     print(sh('am','start','-W','-n',comp,t=95).decode(),flush=True)
 def click_words(p,needle):
-    rows=csv.DictReader(s.check_output(['tesseract',p,'stdout','--psm','11','tsv'],stderr=s.DEVNULL,text=True,timeout=25).splitlines(),delimiter='\t')
+    rows=csv.DictReader(s.check_output(['tesseract',p,'stdout','--psm','11','tsv'],stderr=s.DEVNULL,text=True,timeout=25).splitlines(),delimiter='\t',quoting=csv.QUOTE_NONE)
     for r in rows:
         if r.get('text','').upper() == needle:
             x,y=int(r['left'])+int(r['width'])//2,int(r['top'])+int(r['height'])//2
@@ -85,7 +85,14 @@ try:
             time.sleep(10)
             if not alive(): break
             print('TITLE_PASS: menu visible and process stable for 10 seconds',flush=True)
-            if click_words(p,'START'):
+            tapped=click_words(p,'START')
+            if not tapped and 'START RECORDING' in text and 'PLAY LEVEL 94' in text:
+                # Verified button location on the exact release's landscape title.
+                with Image.open(p) as frame:
+                    sw,shh=frame.size
+                sh('input','tap',str(int(sw*.13)),str(int(shh*.507)))
+                tapped=True
+            if tapped:
                 print('START_TAP: fresh-launch Start Recording tapped',flush=True)
                 sequence=[]
                 for j in range(13):
