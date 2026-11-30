@@ -255,16 +255,27 @@ def visual_motion(before0,before,after):
     return moved >= max(5.,idle*2.6+1.)
 print('Android version / ABI:',sh('getprop','ro.build.version.release').decode().strip(),sh('getprop','ro.product.cpu.abilist').decode().strip(),flush=True)
 try:
+    sh('input','keyevent','KEYCODE_WAKEUP')
+    sh('wm','dismiss-keyguard')
     sh('input','keyevent','82')
-    # Let Android finish rotating before GL initialization, avoiding destruction
-    # of the launch activity while Godot is still starting its first render view.
-    sh('settings','put','system','accelerometer_rotation','0')
-    sh('settings','put','system','user_rotation','1')
-    for orientation_wait in range(12):
+    sh('input','keyevent','KEYCODE_HOME')
+    # Force landscape in this disposable AVD before the first Godot Activity.
+    # This avoids racing a display configuration change during engine startup.
+    sh('wm','user-rotation','lock','1')
+    settled=0
+    for attempt in range(32):
+        if attempt in (5,16):
+            sh('wm','dismiss-keyguard')
+            sh('input','keyevent','KEYCODE_HOME')
+            sh('wm','fixed-to-user-rotation','enabled')
+            sh('wm','user-rotation','lock','1')
         with Image.open(getshot('android-landscape-ready')) as f:
-            if f.width>f.height: break
+            settled=settled+1 if f.width>f.height else 0
+        if settled>=2: break
         time.sleep(1.)
-    else: raise AssertionError('The emulator did not settle into landscape')
+    else:
+        (out/'rotation-diagnostics.txt').write_bytes(sh('dumpsys','window','displays'))
+        raise AssertionError('The emulator did not settle into landscape')
     sh('settings','put','global','window_animation_scale','0')
     sh('settings','put','global','transition_animation_scale','0')
     sh('settings','put','global','animator_duration_scale','0')
