@@ -20,6 +20,7 @@ func check(value: bool, message: String) -> void:
 
 func run() -> void:
 	await verify_brand_skip()
+	await verify_android_title()
 	await verify_interrupted_recording()
 	await verify_interrupted_transfer()
 	game=Scene.instantiate()
@@ -558,6 +559,37 @@ func run() -> void:
 	game.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
+
+func verify_android_title()->void:
+	var target:Game=Scene.instantiate()
+	root.add_child(target)
+	target.set_process(false);target.set_physics_process(false)
+	target.mobile_title=true
+	target._arm_startup()
+	target._studio_tick(5.)
+	check(target.state==Game.State.TITLE and target.world==null and target.title_front.flat_title,"Android menu is interactive before creating any 3D scene")
+	check(target.title_front.still.texture!=null and target.title_front.primary.text=="START RECORDING","Android uses the packaged lobby still without changing the primary action")
+	target._settle_title(3.0)
+	check(FileAccess.file_exists(Game.STARTUP_GUARD),"A delayed startup frame cannot clear the title guard")
+	for i in 15:
+		await process_frame
+		target._settle_title(.10)
+	check(not FileAccess.file_exists(Game.STARTUP_GUARD),"A settled menu clears the title guard")
+	target._archive(Game.State.TITLE)
+	check(target.title_front.still.texture==null,"Background image is released away from the menu")
+	target._mode(Game.State.TITLE)
+	check(target.title_front.still.texture!=null,"Back to the menu restores the image")
+	target.title_front.primary.pressed.emit()
+	check(target.state==Game.State.LOADING and target.loading.serial=="PROLOGUE" and target.title_front.still.texture==null,"Real Start Recording still requests the full prologue")
+	for i in 9:
+		await process_frame
+		target._loading_tick(.81)
+		if target.state==Game.State.INTRO: break
+	check(target.state==Game.State.INTRO and is_instance_valid(target.world.terminal),"Android launches the actual 3D recording after the menu tap")
+	target.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(Game.STARTUP_GUARD)
+	DirAccess.remove_absolute(Game.TRANSFER_GUARD)
 
 func verify_lobby_collision_index(w:World)->void:
 	check(not w.lobby_collision_bins.is_empty(),"Original collision rectangles are indexed before PLAY")

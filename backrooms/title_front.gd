@@ -7,7 +7,8 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.13"
+const BUILD:="1.9.14"
+const STILL_PATH:="res://backrooms/loading_art/lobby.webp"
 const NORMAL=0
 const OPTIONS=1
 const CONFIRM=2
@@ -18,6 +19,9 @@ var callbacks:Dictionary
 var column:VBoxContainer
 var cluster:Control
 var gradient:TextureRect
+var still:TextureRect
+var flat_title:=false
+var phase:=0.
 var primary:Button
 var actions:Dictionary={}
 var current_dim:=1.
@@ -25,6 +29,14 @@ var is_touch:=false
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	clip_contents=true
+	still=TextureRect.new();still.show_behind_parent=true
+	still.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	still.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	still.modulate=Color("afa58b")
+	add_child(still)
+	still.hide()
 	gradient=TextureRect.new()
 	var ramp:=Gradient.new()
 	ramp.offsets=PackedFloat32Array([0.,.27,.48,.73,1.])
@@ -43,6 +55,24 @@ func _ready()->void:
 	cluster.add_child(column)
 	resized.connect(_layout)
 	hide()
+
+# Android's front page uses a single owned scene still, not the 3D preview shader.
+# The menu stays fully interactive; only the decorative background is different.
+func use_still(enable:bool)->void:
+	if flat_title==enable: return
+	flat_title=enable
+	if enable:
+		still.texture=load(STILL_PATH) if ResourceLoader.exists(STILL_PATH) else null
+	else:
+		still.texture=null
+	still.visible=enable and still.texture!=null
+	_layout()
+
+func still_motion(age:float)->void:
+	if not flat_title: return
+	phase=age
+	var shift:=Vector2(sin(age*.37)*12.,(1.-cos(age*.23))*4.)
+	still.position=Vector2(-27.,-14.)+shift
 
 func show_home(record:Dictionary,links:Dictionary,touch:bool)->void:
 	data=record
@@ -171,6 +201,8 @@ func _top()->float:
 func _layout()->void:
 	if cluster==null: return
 	var s:=_unit()
+	still.size=size+Vector2(54.,28.)
+	still_motion(phase)
 	gradient.size=Vector2(minf(size.x,maxf(670.*s,size.x*.52)),size.y)
 	cluster.position=Vector2(_left(),_top()+(334. if page==NORMAL else 282.)*s)
 	cluster.scale=Vector2.ONE*s
@@ -187,6 +219,8 @@ func _draw()->void:
 	var s:=_unit()
 	var top:=_top()
 	var l:=_left()
+	if flat_title and not still.visible:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("171d17"))
 	draw_string(BODY,Vector2(l,top+82.*s),"ZORIX    /    FIELD ARCHIVE",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("d3c1a3"))
 	if page==NORMAL:
 		draw_string(HEAD,Vector2(l-2.*s,top+184.*s),"BACKROOMS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(119.*s),WHITE)
@@ -200,5 +234,5 @@ func _draw()->void:
 		draw_string(BODY,Vector2(l,top+228.*s),"Previous checkpoint: "+str(data["checkpoint"]),HORIZONTAL_ALIGNMENT_LEFT,-1,int(22.*s),MUTED)
 	var feed:=Vector2(w-188.*s,h-35.*s)
 	draw_circle(feed+Vector2(-12.,-5.)*s,2.5*s,Color("d59767"))
-	draw_string(BODY,feed,"LIVE    /    LEVEL 0",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("eee2c8"))
+	draw_string(BODY,feed,"ARCHIVE    /    LEVEL 0" if flat_title else "LIVE    /    LEVEL 0",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("eee2c8"))
 	draw_string(BODY,Vector2(l,h-29.*s),"BUILD "+BUILD,HORIZONTAL_ALIGNMENT_LEFT,-1,int(15.*s),Color("c2b59a"))

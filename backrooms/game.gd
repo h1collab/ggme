@@ -26,6 +26,7 @@ const GOLD := Color("e5bf78")
 const INK := Color("0e1511")
 const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
+const STARTUP_GUARD := "user://title-starting.flag"
 const INTRO_DURATION := 6.41
 enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO }
 
@@ -38,6 +39,12 @@ var intro_step_frame:=-1
 var intro_skip:=false
 var studio_armed:=false
 var studio_skipped:=false
+var mobile_title:=false
+var startup_retry:=false
+var startup_guard_active:=false
+var startup_title_frames:=0
+var startup_title_age:=0.
+var force_still_ident:=false
 var zone:=0
 var survey:Survey
 var layout_seed:=0
@@ -165,6 +172,10 @@ var room_time:=0.
 func _ready() -> void:
 	cautious_lobby=OS.has_feature("android") or "--lobby-compatible" in OS.get_cmdline_user_args()
 	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	mobile_title=OS.has_feature("android") or "--android-title" in OS.get_cmdline_user_args()
+	if mobile_title:
+		startup_retry=FileAccess.file_exists(STARTUP_GUARD)
+		_arm_startup()
 	var interrupted:=ConfigFile.new()
 	if interrupted.load(TRANSFER_GUARD)==OK:
 		var destination:Variant=interrupted.get_value("transition","destination",-2)
@@ -192,21 +203,55 @@ func _ready() -> void:
 	_interface()
 	torch.hide()
 	_mode(State.STUDIO)
-	studio.begin(reduced)
+	force_still_ident=startup_retry
+	studio.begin(reduced or force_still_ident)
 
 func _studio_tick(t:float)->void:
-	var handoff:=Studio.STILL_TRANSFER if reduced else Studio.TRANSFER_AT
-	var done:=Studio.STILL_END if reduced else Studio.END_AT
+	var use_still:=reduced or force_still_ident
+	var handoff:=Studio.STILL_TRANSFER if use_still else Studio.TRANSFER_AT
+	var done:=Studio.STILL_END if use_still else Studio.END_AT
 	if not studio_armed and (t>=handoff or studio_skipped):
 		studio_armed=true
-		_build(0,false,false,true)
-		_title_camera()
+		_prepare_title(false)
 	if t>=done or studio_skipped:
 		studio.dismiss()
-		sound.ambient(1)
+		if not mobile_title: sound.ambient(1)
 		_mode(State.TITLE)
 	else:
-		studio.frame(t,selected_music)
+		studio.frame(t,selected_music and not startup_retry)
+
+func _arm_startup()->void:
+	var file:=FileAccess.open(STARTUP_GUARD,FileAccess.WRITE)
+	if file!=null:
+		file.store_string("TITLE_NOT_READY")
+		file.flush()
+		startup_guard_active=true
+	startup_title_frames=0
+	startup_title_age=0.
+
+func _settle_title(dt:float)->void:
+	if not startup_guard_active: return
+	if state!=State.TITLE or app_suspended or not title_front.visible:
+		startup_title_frames=0
+		startup_title_age=0.
+		return
+	startup_title_frames+=1
+	startup_title_age+=clampf(dt,0.,.10)
+	if startup_title_frames>=12 and startup_title_age>=1.20:
+		_clear_startup()
+
+func _clear_startup()->void:
+	if startup_guard_active and DirAccess.remove_absolute(STARTUP_GUARD) in [OK,ERR_FILE_NOT_FOUND]:
+		startup_guard_active=false
+
+func _prepare_title(reset:bool)->void:
+	if mobile_title:
+		if is_instance_valid(world): _retire_world()
+		sound.bed.stop()
+		title_front.use_still(true)
+	else:
+		_build(0,reset,false,true)
+	_title_camera()
 
 func _skip_studio()->void:
 	studio_skipped=true
@@ -237,7 +282,8 @@ func _check_transfer(dt:float)->void:
 	if not transfer_guard_active: return
 	# Cutscenes, pause, map and loading don't count as a stable rendered destination.
 	# Keep the on-disk marker even after the lobby starts fading in.
-	if app_suspended or not is_instance_valid(world) or state not in [State.PLAY,State.TITLE]:
+	var valid_scene:=is_instance_valid(world) or (state==State.TITLE and mobile_title and title_front.visible)
+	if app_suspended or not valid_scene or state not in [State.PLAY,State.TITLE]:
 		guarded_for=0.
 		guard_frames=0
 		guard_last_frame=-1
@@ -432,8 +478,8 @@ func _menu_exit()->void:
 	_request_loading(0,_title)
 
 func _title() -> void:
-	_build(0,true,false,true)
-	sound.ambient(1)
+	_prepare_title(true)
+	if not mobile_title: sound.ambient(1)
 	_mode(State.TITLE)
 
 func _archive(open_from: int, page: int=0) -> void:
@@ -443,6 +489,8 @@ func _archive(open_from: int, page: int=0) -> void:
 
 func _mode(m: int) -> void:
 	state=m
+	if state!=State.TITLE and state!=State.STUDIO and mobile_title:
+		title_front.use_still(false)
 	if zone==Depths.POOL and is_instance_valid(world) and is_instance_valid(world.depths):
 		world.depths.flow.audible=selected_music
 		world.depths.flow.update_sound()
@@ -479,6 +527,7 @@ func _mode(m: int) -> void:
 		State.STUDIO:
 			shade.color=Color(0,0,0,0)
 		State.TITLE:
+			if mobile_title: title_front.use_still(true)
 			shade.color=Color(.063,.049,.031,.075)
 			_title_camera()
 			title_front.show_home(
@@ -523,6 +572,9 @@ func _toggle_camera_option()->void:
 	_save()
 
 func _title_camera()->void:
+	if mobile_title:
+		title_front.still_motion(0. if reduced or startup_retry else age)
+		return
 	# Smooth lateral dolly and forward tracking give actual parallax between pillars.
 	var t:=0. if reduced else age*.42
 	var lateral:=0. if reduced else sin(t)*.57
@@ -795,6 +847,8 @@ func _notification(what: int) -> void:
 		guarded_for=0.
 		guard_frames=0
 		guard_last_frame=-1
+		startup_title_frames=0
+		startup_title_age=0.
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		match state:
 			State.STUDIO: _skip_studio()
@@ -921,7 +975,7 @@ func _process(dt: float) -> void:
 		world.pulse_hall(age,reduced)
 	match state:
 		State.STUDIO: _studio_tick(state_time)
-		State.TITLE: _title_camera()
+		State.TITLE: _title_camera();_settle_title(dt)
 		State.INTRO: _intro(state_time)
 		State.CHASE_INTRO: _chase_intro_tick(state_time)
 		State.TRANSIT: _transit(state_time)
@@ -1454,6 +1508,8 @@ func _finish_chase_intro()->void:
 
 func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 	if state==State.LOADING: return
+	# A real menu action proves that startup is ready even if it came immediately.
+	if state==State.TITLE: _clear_startup()
 	var names: Dictionary={
 		-1:["PROLOGUE","THE TERMINAL","An incoming recording on an old computer."],
 		0:["LEVEL 0","THE LOBBY","The fluorescent hum never stops."],
