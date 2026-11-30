@@ -605,7 +605,7 @@ func _open_survey()->void:
 	if survey.reveal(position2,known): survey_dirty=true
 	if survey_dirty: _save()
 	_mode(State.MAP)
-	survey.present(known,position2,yaw)
+	survey.present(known,position2,yaw,reduced)
 
 func _close_survey()->void:
 	if state==State.MAP: _mode(State.PLAY)
@@ -837,6 +837,7 @@ func _film_action()->void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_reset_touch()
+		if is_instance_valid(survey): survey.cancel_gesture()
 		if what==NOTIFICATION_APPLICATION_PAUSED:
 			app_suspended=true
 			if survey_dirty and state in [State.PLAY,State.MAP,State.PAUSE]: _save()
@@ -870,11 +871,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if state==State.MAP:
-		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]) or (_pointer_press(event) and survey.close_hit(event.position)):
+		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]) or (_pointer_press(event) and (not event is InputEventMouseButton or event.device!=InputEvent.DEVICE_ID_EMULATION) and survey.close_hit(event.position)):
 			_close_survey()
+		else: survey.handle_gesture(event)
 		get_viewport().set_input_as_handled()
 		return
-	if state==State.PLAY and _pointer_press(event) and hints.map_hit(event.position):
+	if state==State.PLAY and _pointer_press(event) and (not event is InputEventMouseButton or event.device!=InputEvent.DEVICE_ID_EMULATION) and hints.map_hit(event.position):
 		_open_survey()
 		get_viewport().set_input_as_handled()
 		return

@@ -178,6 +178,47 @@ func run() -> void:
 	game._input(map_touch)
 	check(game.state==Game.State.MAP and game.survey.visible and game.movement_id==-1 and game.look_id==-1,"Map button consumes touch rather than looking")
 	check(game.survey.seen.size()>0 and game.survey.seen.size()<game.survey.dimensions.x*game.survey.dimensions.y,"Map starts gray outside the first region")
+	var survey:=game.survey
+	check(survey._tiles.size()==survey.seen.size() and not survey._tiles.is_empty(),"Only discovered tiles have geometry and terrain cached")
+	var snapshot:=survey._tiles.duplicate(true)
+	var start_pan:=survey._pan
+	var start_zoom:=survey._zoom
+	var direct_touch:=InputEventScreenTouch.new()
+	direct_touch.index=31;direct_touch.pressed=true
+	direct_touch.position=survey.get_global_transform_with_canvas()*survey._focus()
+	game._input(direct_touch)
+	var swipe:=InputEventScreenDrag.new()
+	swipe.index=31;swipe.position=direct_touch.position+Vector2(90,35)
+	game._input(swipe)
+	check(survey._goal_pan.distance_to(start_pan)>20. and (survey.reduced_motion or survey._pan==start_pan),"Touch drag moves the goal without snapping")
+	survey._process(.05)
+	check(survey._pan.distance_to(start_pan)>1. and survey._tiles==snapshot,"Map animates by transforming cached terrain")
+	var pinch:=InputEventScreenTouch.new()
+	pinch.index=32;pinch.pressed=true;pinch.position=swipe.position+Vector2(110,0)
+	game._input(pinch)
+	var spread:=InputEventScreenDrag.new()
+	spread.index=32;spread.position=pinch.position+Vector2(75,0)
+	var pinned:Vector2=(survey._local(swipe.position)-survey._focus()-survey._goal_pan)/survey._goal_zoom
+	game._input(spread)
+	var pinned_after:Vector2=(survey._local(swipe.position)-survey._focus()-survey._goal_pan)/survey._goal_zoom
+	check(survey._goal_zoom>start_zoom and pinned.distance_to(pinned_after)<.1,"Two-finger zoom preserves the world point under the stationary finger")
+	direct_touch.pressed=false;direct_touch.canceled=true;game._input(direct_touch)
+	pinch.pressed=false;game._input(pinch)
+	check(survey._touches.is_empty() and survey._velocity==Vector2.ZERO,"Cancelled gestures do not leave a stuck drag")
+	var plus:=InputEventScreenTouch.new()
+	plus.index=33;plus.pressed=true
+	plus.position=survey.get_global_transform_with_canvas()*Vector2(survey._zoom_bar().end.x-20.,survey._zoom_bar().get_center().y)
+	var before_plus:float=survey._goal_zoom
+	game._input(plus)
+	check(survey._goal_zoom>before_plus,"Zoom plus is reachable by touch")
+	plus.pressed=false;game._input(plus)
+	var home:=InputEventScreenTouch.new()
+	home.index=34;home.pressed=true;home.position=survey.get_global_transform_with_canvas()*survey.center_zone.get_center()
+	game._input(home)
+	check(survey._goal_pan==Vector2.ZERO and survey._goal_zoom==1.,"Recenter restores position and default zoom")
+	for frame in 50: survey._process(.016)
+	check(not survey.is_processing() and survey._tiles==snapshot,"Idle map settles and stops processing without recomputing fog")
+	check(game.movement_id==-1 and game.look_id==-1,"Survey gestures never leak into aim or movement")
 	var original_seed:=game.layout_seed
 	var original_fog:Dictionary=game.survey.seen.duplicate()
 	var original_map:Array=game.world.map.duplicate()
