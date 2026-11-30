@@ -46,6 +46,11 @@ try:
         time.sleep(4)
         p=getshot(f'start-{i:02d}')
         text=ocr(p).upper()
+        if 'VIEWING FULL SCREEN' in text and click_words(p,'GOT'):
+            print('Dismissed Android system first-run full-screen tutorial',flush=True)
+            time.sleep(1)
+            p=getshot(f'after-system-tip-{i:02d}')
+            text=ocr(p).upper()
         pid=alive()
         print(f'{tag} sample {i:02d} pid={pid} '+re.sub(r'\s+',' ',text)[:160],flush=True)
         if 'START RECORDING' in text or ('BACKROOMS' in text and 'SETTINGS' in text) or ('CONTINUE' in text and 'SETTINGS' in text):
