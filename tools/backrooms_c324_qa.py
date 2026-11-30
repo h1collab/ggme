@@ -216,10 +216,16 @@ def c324_walkout():
     (out/f'{tag}-c324-open-landing.png').write_bytes(landing.read_bytes())
     # No story quote before taking a real step past the doors.
     assert 'THEYNEVER' not in words
-    sh('input','touchscreen','swipe',*key_at(landing,.20,.64),*key_at(landing,.20,.33),'4100')
+    # A slow software GPU can advance less than a metre per wall-clock second.
+    # Walk until the objective disappears, rather than assuming one gesture
+    # covers four game metres. Never keep swiping once the fade has started.
+    def walk_forward(frame):
+        sh('input','touchscreen','swipe',*key_at(frame,.20,.78),*key_at(frame,.20,.23),'4300')
+    walk_forward(landing)
     saw_first=False
+    attempts=1
     for j in range(42):
-        time.sleep(.7 if j else .25)
+        time.sleep(.5 if j else .25)
         q=getshot(f'c324-finale-{j:02d}')
         words=ocr(q).upper().replace(' ','')
         if 'THEYNEVERMADEITOUT' in words: saw_first=True
@@ -228,6 +234,10 @@ def c324_walkout():
             assert alive()==pid
             print('C324_PASS: archive, survival index, loaded Floor 1000, real touchscreen walkout and both ending lines',flush=True)
             return
+        if j in (2,6,12) and not saw_first and 'STEPOUT' in words and '1000' in words:
+            attempts+=1
+            print(f'C-324 objective still active after gesture, continuing forward ({attempts})',flush=True)
+            walk_forward(q)
         assert alive()==pid,'C-324 ending process stopped'
     raise AssertionError('Walkout did not display both requested lines')
 
