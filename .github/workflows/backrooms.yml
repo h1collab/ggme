@@ -52,7 +52,7 @@ jobs:
           godot --headless --path . --import
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script backrooms/smoke.gd -- --touch --require-photo94 --lobby-compatible 2>&1 | tee /tmp/backrooms-smoke.log
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/backrooms-smoke.log
-      - name: Build and verify signed arm64 landscape APK
+      - name: Build and verify signed arm64 and x86_64 landscape APK
         shell: bash
         run: |
           mkdir -p "$HOME/.config/godot" build
@@ -69,9 +69,11 @@ jobs:
           godot --headless --path . --export-debug Android "build/$APK_NAME.apk"
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "build/$APK_NAME.apk"
           unzip -tq "build/$APK_NAME.apk"
+          unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/arm64-v8a/libgodot_android.so$'
+          unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/x86_64/libgodot_android.so$'
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "build/$APK_NAME.apk" | tee /tmp/backrooms-apk.txt
-          grep 'com.h1collab.backrooms.belowzero.startup' /tmp/backrooms-apk.txt
+          grep 'com.h1collab.backrooms.belowzero.androidcompat' /tmp/backrooms-apk.txt
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - name: Replay both chapters from the APK's exported resources
         shell: bash
