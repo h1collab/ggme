@@ -1,4 +1,4 @@
-name: Backrooms Android 16 gameplay verification
+name: Backrooms Android 16 audio isolation
 on:
   push:
     branches: [backrooms-android-qa]
@@ -8,15 +8,99 @@ permissions:
 jobs:
   run-apks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 17
+    timeout-minutes: 24
+    env:
+      GODOT_VERSION: '4.7.2'
+      APK_NAME: backrooms-below-zero
     strategy:
       fail-fast: false
       matrix:
-        gpu: [swangle]
+        lane: [baseline, dummy]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - if: matrix.lane == 'dummy'
+        uses: actions/checkout@v4
+        with:
+          ref: 9ce0d9e3dc0dc1d8ae21bf6f6183874145ef0d53
+          path: diagnostic-src
+          persist-credentials: false
+      - if: matrix.lane == 'dummy'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.lane == 'dummy'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.1 platforms;android-35'
+      - if: matrix.lane == 'dummy'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.lane == 'dummy'
+        name: Fetch and verify the photographic material sources
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          python tools/fetch_backrooms_94_assets.py
+      - if: matrix.lane == 'dummy'
+        name: Install Godot 4.7.2 and the Android template
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl --fail --location --retry 3 -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot* /usr/local/bin/godot
+          curl --fail --location --retry 3 -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          slot="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$slot"
+          unzip -p /tmp/templates.tpz templates/android_debug.apk > "$slot/android_debug.apk"
+          test -s "$slot/android_debug.apk"
+      - if: matrix.lane == 'dummy'
+        name: Build and verify signed arm64 and x86_64 landscape APK
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("export_presets.cfg")
+          text=p.read_text()
+          before="[preset.0.options]\n"
+          assert text.count(before)==1 and "command_line/extra_args=" not in text
+          p.write_text(text.replace(before,before+'command_line/extra_args="--audio-driver Dummy"\n'))
+          p=Path("backrooms/sound.gd")
+          text=p.read_text()
+          before="func _ready() -> void:\n"
+          assert text.count(before)==1
+          p.write_text(text.replace(before,before+'\tprint("QA_ACTIVE_AUDIO_DRIVER: ",AudioServer.get_driver_name())\n'))
+          PY
+          test "$(git diff --name-only | paste -sd ' ' -)" = "backrooms/sound.gd export_presets.cfg"
+          godot --headless --path . --import
+          mkdir -p "$HOME/.config/godot" build
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/backrooms-debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          keytool -genkeypair -keyalg RSA -keysize 2048 -alias androiddebugkey -keypass android -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+          godot --headless --path . --export-debug Android "build/$APK_NAME.apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "build/$APK_NAME.apk"
+          unzip -tq "build/$APK_NAME.apk"
+          unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/x86_64/libgodot_android.so$'
+          unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
+          unzip -p "build/$APK_NAME.apk" assets/_cl_ | strings | grep -Fx -- --audio-driver
+          unzip -p "build/$APK_NAME.apk" assets/_cl_ | strings | grep -Fx Dummy
+          (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools emulator system-images;android-36;google_apis;x86_64'
@@ -54,7 +138,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x Backrooms36
           export ADB_BIN="$ANDROID_HOME/platform-tools/adb" RESULT_DIR="$PWD/qa-evidence" SERIAL=emulator-5554
           "$ADB_BIN" start-server
-          args=(-avd Backrooms36 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3500 -cores 2 -gpu ${{ matrix.gpu }} -port 5554)
+          args=(-avd Backrooms36 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3500 -cores 2 -gpu swangle -port 5554)
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
           else
@@ -72,24 +156,26 @@ jobs:
           "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed | grep -q '^1'
           "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.sdk | tee qa-evidence/sdk.txt | grep -x 36
           "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.release | tee qa-evidence/release.txt
-          run_id=""
-          for attempt in $(seq 1 36); do
-            run_id="$(gh run list --workflow backrooms.yml --commit 9ce0d9e3dc0dc1d8ae21bf6f6183874145ef0d53 --status success --json databaseId --jq '.[0].databaseId // empty')"
-            if [ -n "$run_id" ]; then break; fi
-            sleep 5
-          done
-          test -n "$run_id"
-          gh run download "$run_id" -n backrooms-below-zero-android -D qa-input/native
-          (cd qa-input/native && echo '96c85b779cc2eedbedf33d30d6f0350318662d3aa0bf0ab20def70526f1716b9  backrooms-below-zero.apk' | sha256sum -c)
+          if [ '${{ matrix.lane }}' = dummy ]; then
+            (cd diagnostic-src/build && sha256sum -c SHA256SUMS.txt)
+            cp diagnostic-src/build/backrooms-below-zero.apk qa-input/native/
+          else
+            gh run download 46432180471 -n backrooms-below-zero-android -D qa-input/native
+            (cd qa-input/native && echo '96c85b779cc2eedbedf33d30d6f0350318662d3aa0bf0ab20def70526f1716b9  backrooms-below-zero.apk' | sha256sum -c)
+          fi
+          sha256sum qa-input/native/backrooms-below-zero.apk >qa-evidence/tested-apk.sha256
           unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
           python3 tools/backrooms_android_runtime_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.androidcompat 1915 | tee qa-evidence/1915-result.log
           "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.androidcompat | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
+          if [ '${{ matrix.lane }}' = dummy ]; then
+            grep 'QA_ACTIVE_AUDIO_DRIVER: Dummy' qa-evidence/1915-android-log.txt | tee qa-evidence/driver.txt
+          fi
           for mark in TITLE_PASS START_TAP CRT_PASS LEVEL_PASS MOVEMENT_PASS; do
             grep -q "^$mark:" qa-evidence/1915-result.log
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backrooms-android16-${{ matrix.gpu }}-evidence
+          name: backrooms-android16-${{ matrix.lane }}-evidence
           path: qa-evidence/
           if-no-files-found: ignore
