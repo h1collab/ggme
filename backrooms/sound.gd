@@ -76,6 +76,11 @@ func _clip(kind: int, sec: float, loop_it: bool) -> AudioStreamWAV:
 				13: x=(.8*smooth+.13*white+.38*sin(TAU*(134*t-38*t*t)))*envelope
 				14: x=(.66*sin(TAU*(48.*t+2.9*(1.-exp(-t*17.))))+.49*smooth+.10*white)*envelope
 		pcm.encode_s16(i*2,int(clampf(x,-1,1)*27700))
+	if loop_it:
+		# Godot's PCM mixer can read loop_end inclusively on a partial block.
+		# Supply the wrapped first sample without changing the audible loop length.
+		pcm.resize((size+1)*2)
+		pcm.encode_s16(size*2,pcm.decode_s16(0))
 	var out:=AudioStreamWAV.new();out.format=AudioStreamWAV.FORMAT_16_BITS
 	out.mix_rate=RATE;out.data=pcm
 	if loop_it:
