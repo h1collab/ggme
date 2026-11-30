@@ -199,7 +199,10 @@ def c324_walkout():
     if not click_words(legend,'RECORDS',(.34,.62,.65,.76)):
         press(legend,.50,.695)
     back=view_until('back-to-archive',has_archive)
-    assert click_words(back,'BACK'),('No return from archive',ocr(back))
+    # Archive prose itself contains the word 'back'. Match only the real
+    # footer action, confirmed in the native archive capture (x=760, y=548).
+    if not click_words(back,'BACK',(.53,.73,.68,.84)):
+        press(back,.594,.760)
     title=view_until('continue',lambda t:'CONTINUE' in t and 'BACKROOMS' in t)
     if not click_words(title,'CONTINUE'):
         press(title,.13,.507)
