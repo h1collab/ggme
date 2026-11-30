@@ -1,5 +1,7 @@
 extends Node3D
 
+const RecorderProp=preload("res://backrooms/recorder_prop.gd")
+const BreakerProp=preload("res://backrooms/breaker_prop.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
 const Photo = preload("res://backrooms/photo94.gd")
@@ -7,6 +9,7 @@ const FIELD_SKY = preload("res://backrooms/sky94.gdshader")
 const Layout=preload("res://backrooms/run_layout.gd")
 const Terminal=preload("res://backrooms/terminal_room.gd")
 const Field = preload("res://backrooms/field94.gd")
+const Skinstealer = preload("res://backrooms/skinstealer.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
 const COMPAT=preload("res://backrooms/lobby_compat.gdshader")
@@ -61,6 +64,7 @@ var layout_seed:=0
 var hall_course:Array[Vector2]=[]
 var pieces: Array[Node3D]=[]
 var hunter: Node3D
+var skinstealer: Skinstealer
 var hall_smiler:MeshInstance3D
 var hall_smiler_material:ShaderMaterial
 var door: Node3D
@@ -69,7 +73,7 @@ var lift_panels: Array[Node3D]=[]
 var lift_daylight: OmniLight3D
 var lift_button: MeshInstance3D
 var field: Field
-var switches: Array[Node3D]=[]
+var switches: Array[BreakerProp]=[]
 var breaker_env: Environment
 var zero_lamps: Array[Dictionary]=[]
 var red_lamps:Array[OmniLight3D]=[]
@@ -519,21 +523,22 @@ func _task(p: Vector2, i: int) -> void:
 		for x in [-.62,.62]:
 			_box(Vector3(q.x+x,.43,q.y),Vector3(.085,.86,.61),5)
 		_box(Vector3(q.x,.88,q.y),Vector3(1.57,.10,.74),8,true)
-		_box(Vector3(q.x,.96,q.y-.03),Vector3(.54,.055,.33),10)
-		_box(Vector3(q.x+.175,1.002,q.y-.05),Vector3(.10,.023,.09),13)
-		for x in [-.15,.05]:
-			_box(Vector3(q.x+x,1.005,q.y),Vector3(.10,.026,.10),5)
-		_label(Vector3(q.x,1.14,q.y-.075),"RECORDER 0%d"%(i+1),.88,.18,PI)
+		var recorder:=RecorderProp.new()
+		recorder.position=Vector3(q.x,.932,q.y)
+		recorder.rotation.y=PI-.12+float(i)*.15
+		add_child(recorder)
+		recorder.arrange("NORA   /   %02d"%(i+1))
+		items.back()["recorder"]=recorder
 	else:
-		_box(Vector3(q.x,.86,q.y),Vector3(1.02,1.72,.38),8,true)
-		_box(Vector3(q.x,1.29,q.y-.212),Vector3(.80,.57,.11),5)
-		var lever:=Node3D.new()
-		add_child(lever);lever.position=Vector3(q.x,1.20,q.y-.31)
-		prop(lever,Vector3(0,.13,0),Vector3(.11,.31,.16),6)
-		prop(lever,Vector3(.26,.11,-.007),Vector3(.095,.10,.075),11)
-		lever.set_meta("breaker",i)
-		switches.append(lever)
-		_label(Vector3(q.x,1.87,q.y-.235),"BREAKER 0%d"%(i+1),.80,.19,PI)
+		# Match original blocker exactly; visuals and moving handle do not participate in collision.
+		blocks.append(Rect2(q-Vector2(.51,.19),Vector2(1.02,.38)))
+		var breaker:=BreakerProp.new()
+		breaker.position=Vector3(q.x,0,q.y)
+		breaker.rotation.y=PI
+		breaker.set_meta("breaker",i)
+		add_child(breaker)
+		breaker.arrange(i)
+		switches.append(breaker)
 		_light(Vector3(q.x,2.27,q.y-.39),Color("e0af69"),.56,5.0)
 
 func _report(p: Vector2) -> void:
@@ -648,15 +653,14 @@ func ground(p: Vector2) -> float:
 	if is_instance_valid(depths): return depths.ground(p)
 	return field.eye_ground(p) if zone==94 else 0.
 
-func activate(i: int) -> void:
+func activate(i: int,animate:bool=false) -> void:
 	if zone==94:
 		field.mark(i)
 		return
-	for lever in switches:
-		if lever.get_meta("breaker")==i:
-			lever.rotation.z=PI/2
-			lever.get_child(1).material_override=materials[12]
-			_light(lever.position+Vector3(0,.48,-.70),Color("7bcdb1"),.52,3.8)
+	for breaker in switches:
+		if breaker.get_meta("breaker")==i and not breaker.engaged:
+			breaker.switch_on(animate)
+			_light(breaker.position+Vector3(0,1.68,-1.01),Color("7bcdb1"),.52,3.8)
 
 func _exit(p: Vector2) -> void:
 	var q:=p+Vector2(0,2.34)
@@ -804,36 +808,9 @@ func _place_hall_smiler()->void:
 	hunter.add_child(hall_smiler)
 
 func _entity() -> void:
-	hunter=Node3D.new()
+	skinstealer=Skinstealer.new()
+	hunter=skinstealer
 	add_child(hunter)
-	for spec in [
-		[Vector3(0,1.55,0),Vector3(.29,.66,.19)],
-		[Vector3(0,2.005,-.07),Vector3(.16,.23,.18)],
-		[Vector3(-.17,1.73,0),Vector3(.25,.17,.15)],
-		[Vector3(.17,1.73,0),Vector3(.25,.17,.15)],
-	]:
-		var mesh:=MeshInstance3D.new()
-		var shape:=SphereMesh.new()
-		shape.radial_segments=10
-		shape.rings=6
-		shape.material=materials[10]
-		mesh.mesh=shape
-		mesh.scale=spec[1]*2.0
-		mesh.position=spec[0]
-		hunter.add_child(mesh)
-	for i in 4:
-		var pivot:=Node3D.new()
-		hunter.add_child(pivot)
-		var arm:=i<2
-		var side: float=-1.0 if i%2==0 else 1.0
-		pivot.position=Vector3(side*(.29 if arm else .15),1.75 if arm else 1.12,0)
-		pivot.rotation.z=side*(.22 if arm else .10)
-		var upper:=prop(pivot,Vector3(0,-.28,0),Vector3(.105,.62,.108),10)
-		upper.rotation.z=side*.17
-		var lower:=prop(pivot,Vector3(side*.05,-.72,.04),Vector3(.064,.63,.091),10)
-		lower.rotation.x=-.20
-		pieces.append(pivot)
-	for s in [-1,1]: prop(hunter,Vector3(s*.062,2.028,-.246),Vector3(.030,.018,.010),13)
 
 func pose_enemy(pos: Vector2,angle: float,t: float,pace: float) -> void:
 	if not is_instance_valid(hunter): return
@@ -843,8 +820,9 @@ func pose_enemy(pos: Vector2,angle: float,t: float,pace: float) -> void:
 		hall_smiler.position.y=1.70+sin(t*3.1)*(.029+.037*pace)
 		hall_smiler.rotation.z=sin(t*1.4)*.055
 		return
-	for i in pieces.size():
-		pieces[i].rotation.x=sin(t*9.2+i*PI+(1.4 if i>=2 else 0.0))*.69*pace
+	if zone==2 and is_instance_valid(skinstealer):
+		hunter.position.y=0.0
+		skinstealer.set_gait(pace)
 
 func center(c: Vector2i) -> Vector2:
 	return Vector2(c)*CELL

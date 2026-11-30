@@ -1,0 +1,174 @@
+name: Backrooms Android 16 Field props Android verification
+on:
+  push:
+    branches: [backrooms-field-models]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run-apks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: '4.7.2'
+      APK_NAME: backrooms-below-zero
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [models]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: diagnostic-src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.1 platforms;android-35'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify the photographic material sources
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          python tools/fetch_backrooms_94_assets.py
+      - name: Install Godot 4.7.2 and the Android template
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl --fail --location --retry 3 -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 /tmp/godot/Godot* /usr/local/bin/godot
+          curl --fail --location --retry 3 -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          slot="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$slot"
+          unzip -p /tmp/templates.tpz templates/android_debug.apk > "$slot/android_debug.apk"
+          test -s "$slot/android_debug.apk"
+      - name: Build and verify signed arm64 and x86_64 landscape APK
+        shell: bash
+        working-directory: diagnostic-src
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          godot --headless --path . --import
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script backrooms/smoke.gd -- --touch --require-photo94 --lobby-compatible 2>&1 | tee /tmp/backrooms-model-smoke.log
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/backrooms-model-smoke.log
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_recorder_regression.gd
+          mkdir -p "$HOME/.config/godot" build
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/backrooms-debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          keytool -genkeypair -keyalg RSA -keysize 2048 -alias androiddebugkey -keypass android -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+          godot --headless --path . --export-debug Android "build/$APK_NAME.apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "build/$APK_NAME.apk"
+          unzip -tq "build/$APK_NAME.apk"
+          unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/x86_64/libgodot_android.so$'
+          unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
+          unzip -Z1 "build/$APK_NAME.apk" > "$RUNNER_TEMP/fieldmodels-apk-paths.txt"
+          for asset in recorder_prop.gdc recorder_spill.gdshader breaker_prop.gdc skinstealer.gdc models/skinstealer.glb.import; do
+            grep -Fx "assets/backrooms/$asset" "$RUNNER_TEMP/fieldmodels-apk-paths.txt"
+          done
+          (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
+      - name: Capture props and patrol in the actual rendered game
+        working-directory: diagnostic-src
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          mkdir -p "$GITHUB_WORKSPACE/qa-evidence/models"
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a timeout 130 godot --audio-driver Dummy --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1008x567 --path . --script tools/backrooms_field_model_frames.gd -- "$GITHUB_WORKSPACE/qa-evidence/models" 2>&1 | tee "$GITHUB_WORKSPACE/qa-evidence/models/render.log"
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$GITHUB_WORKSPACE/qa-evidence/models/render.log"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-36;google_apis;x86_64'
+      - name: Run the exact multi-ABI APK natively inside Android 16
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-evidence qa-input/native
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          python3 -c 'import PIL' || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil; }
+          export ANDROID_EMULATOR_HOME="$RUNNER_TEMP/backrooms-emulator"
+          export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME/Backrooms36.avd"
+          printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/Backrooms36.avd" 'target=android-36' >"$ANDROID_AVD_HOME/Backrooms36.ini"
+          cat >"$ANDROID_AVD_HOME/Backrooms36.avd/config.ini" <<'AVDCFG'
+          AvdId=Backrooms36
+          PlayStore.enabled=false
+          abi.type=x86_64
+          avd.ini.displayname=Backrooms36
+          avd.ini.encoding=UTF-8
+          disk.dataPartition.size=3200M
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.gpu.enabled=yes
+          hw.lcd.width=720
+          hw.lcd.height=1280
+          hw.lcd.density=320
+          hw.keyboard=yes
+          image.sysdir.1=system-images/android-36/google_apis/x86_64/
+          tag.display=Google APIs
+          tag.id=google_apis
+          AVDCFG
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x Backrooms36
+          export ADB_BIN="$ANDROID_HOME/platform-tools/adb" RESULT_DIR="$PWD/qa-evidence" SERIAL=emulator-5554
+          "$ADB_BIN" start-server
+          args=(-avd Backrooms36 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3500 -cores 2 -gpu swangle -port 5554)
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          else
+            export ANDROID_I_WANT_MY_TCG=yes
+            args+=(-accel off)
+          fi
+          "$ANDROID_HOME/emulator/emulator" "${args[@]}" >qa-evidence/emulator.log 2>&1 &
+          emu=$!
+          trap 'kill "$emu" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 100); do
+            kill -0 "$emu" || { tail -50 qa-evidence/emulator.log; exit 1; }
+            if timeout 5 "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q '^1'; then break; fi
+            sleep 3
+          done
+          "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed | grep -q '^1'
+          "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.sdk | tee qa-evidence/sdk.txt | grep -x 36
+          "$ADB_BIN" -s "$SERIAL" shell getprop ro.build.version.release | tee qa-evidence/release.txt
+          (cd diagnostic-src/build && sha256sum -c SHA256SUMS.txt)
+          cp diagnostic-src/build/backrooms-below-zero.apk qa-input/native/
+          sha256sum qa-input/native/backrooms-below-zero.apk >qa-evidence/tested-apk.sha256
+          unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
+          python3 tools/backrooms_field_models_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.fieldmodels 1917 | tee qa-evidence/1917-result.log
+          "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.fieldmodels | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
+          for mark in TITLE_PASS START_TAP CRT_PASS LEVEL_PASS MOVEMENT_PASS SOAK_PASS LEVEL1_PASS; do
+            grep -q "^$mark:" qa-evidence/1917-result.log
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backrooms-android16-${{ matrix.lane }}-evidence
+          path: qa-evidence/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backrooms-below-zero-1.9.17-android
+          path: |
+            diagnostic-src/build/backrooms-below-zero.apk
+            diagnostic-src/build/SHA256SUMS.txt
+          if-no-files-found: error

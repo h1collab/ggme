@@ -281,6 +281,11 @@ func run() -> void:
 				approach(item)
 				press_use()
 				check(game.state==Game.State.READING and game.collected[i],"Playback and progress for tape "+str(i+1))
+				var recorder:Node3D=item.get("recorder")
+				check(is_instance_valid(recorder) and recorder.reels.size()==2 and recorder.moving,"Original interaction activates both modeled cassette spindles")
+				var reel_angle:float=recorder.reels[0].rotation.y
+				recorder._process(.25)
+				check(not is_equal_approx(reel_angle,recorder.reels[0].rotation.y),"Playing cassette advances actual 3D reel motion")
 				if game.state==Game.State.READING: game._mode(Game.State.PLAY)
 	check(game.unlocked==7,"All three Nora recordings were archived")
 	game._archive(Game.State.PLAY,3)
@@ -361,7 +366,24 @@ func run() -> void:
 	await verify_loading()
 	check(game.state==Game.State.PLAY and game.zone==2 and game.saved_stage==2,"Level 1 checkpoint")
 	check(game.survey.title.begins_with("LEVEL 1") and game._survey_here().is_empty(),"A different level has a separate unopened map")
-	check(game.world.hall_smiler==null and game.world.pieces.size()==4,"Level 1 keeps its existing separate patrol")
+	check(game.world.hall_smiler==null and game.world.pieces.is_empty() and game.world.hunter==game.world.skinstealer,"Level 1 uses the original patrol AI with a separate skeletal Skinstealer")
+	var patrol=game.world.skinstealer
+	check(is_instance_valid(patrol.rig) and patrol.rig.get_bone_count()>=30,"Skinstealer has a full weighted bone rig")
+	var body=patrol.find_children("*","MeshInstance3D",true,false)
+	check(body.size()==1 and body[0].mesh is ArrayMesh and body[0].mesh.get_surface_count()==1 and is_instance_valid(body[0].skin),"Skinstealer body is one skinned mesh and one material")
+	var skin_finish:=body[0].get_active_material(0) as StandardMaterial3D
+	check(skin_finish.vertex_color_use_as_albedo and skin_finish.normal_enabled and is_instance_valid(skin_finish.normal_texture),"Skinstealer's painted face and pores are active in the actual Godot material")
+	check(patrol.locomotion.has_animation(&"Watch") and patrol.locomotion.has_animation(&"Patrol") and patrol.locomotion.has_animation(&"Pursuit"),"Skinstealer has separate skeletal search, patrol and pursuit loops")
+	game.world.pose_enemy(game.enemy,0,0,.44)
+	check(patrol.active_clip==&"Patrol","Quiet patrol selects walking gait")
+	var thigh:int=patrol.rig.find_bone("Thigh.L")
+	patrol.locomotion.advance(.36)
+	var first_knee:Quaternion=patrol.rig.get_bone_pose_rotation(thigh)
+	patrol.locomotion.advance(.29)
+	check(first_knee.angle_to(patrol.rig.get_bone_pose_rotation(thigh))>.09,"Walk animation actually rotates the skinned leg bones")
+	game.world.pose_enemy(game.enemy,0,0,.89)
+	check(patrol.active_clip==&"Pursuit","Alert patrol selects pursuit gait")
+	game.world.pose_enemy(game.enemy,0,0,0.)
 	game.torch_on=false
 	var elevator: Dictionary={}
 	var report: Dictionary={}
@@ -376,6 +398,10 @@ func run() -> void:
 				approach(item)
 				press_use()
 				check(game.collected[i],"Warehouse power breaker "+str(i+1))
+				var active_breakers:=0
+				for control in game.world.switches:
+					if control.engaged: active_breakers+=1
+				check(active_breakers==i+1,"Breaker lever and status-light state match saved gameplay progress")
 				if i==0:
 					game._retry("test")
 					check(game.collected[0],"Captured players keep restored breakers")
@@ -480,6 +506,7 @@ func run() -> void:
 	check(game._near().get("kind","")=="field_bedside","Bedside tape can be selected inside")
 	press_use()
 	check("NORA'S TAPE" in game.subtitle.text,"Bedside tape gives a new optional line")
+	check(bedroom.bedside_recorder.moving,"Bedside playback spins the physical cassette")
 	walk(house+Vector2(0.,.9),false)
 	walk(house+Vector2(1.72,.16),false)
 	game.yaw=-1.
@@ -491,6 +518,7 @@ func run() -> void:
 	e_tap.position=game.hints.action.get_child(0).get_global_rect().get_center()
 	game._input(e_tap);e_tap.pressed=false;game._input(e_tap)
 	check(game.state==Game.State.FUTURE and game.future_stamp.visible and not game.hints.action.visible and game.hints.mode==4,"Tape takes over camera and controls")
+	check(bedroom.future_recorder.reels.size()==2 and bedroom.future_recorder.moving,"Future tape preserves its cutscene and animates physical reels")
 	game._future_tick(3.)
 	var first_cam:=game.cam.position
 	check("03:17:45" in game.future_stamp.text and "MAR. 08 1991" in game.future_stamp.text,"Time appears in large white text for the following day")

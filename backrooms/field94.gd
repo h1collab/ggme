@@ -218,8 +218,8 @@ func _house(p: Vector2,i: int,active: bool) -> void:
 		add_child(bedroom)
 		bedroom.make(_photo_material("siding",Color("9d8058")),outer)
 		items.append({"kind":"field_house","i":0,"at":p+House.ENTRY})
-		items.append({"kind":"field_bedside","i":0,"at":p+House.TAPE})
-		items.append({"kind":"field_future","i":0,"at":p+House.FUTURE_TAPE})
+		items.append({"kind":"field_bedside","i":0,"at":p+House.TAPE,"recorder":bedroom.bedside_recorder})
+		items.append({"kind":"field_future","i":0,"at":p+House.FUTURE_TAPE,"recorder":bedroom.future_recorder})
 	else:
 		_box(Vector3(p.x,base+2.63,p.y),Vector3(6.22,5.0,5.08),siding,true).material_override=outer
 		_box(Vector3(p.x,base+1.34,p.y+2.58),Vector3(1.22,2.19,.13),frame).material_override=Facade.material("d3ceb4",0)

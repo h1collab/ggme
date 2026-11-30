@@ -1157,6 +1157,7 @@ func _interact() -> void:
 	if state!=State.PLAY or zone==1: return
 	var item:=_near()
 	if item.is_empty(): return
+	if item.has("recorder"): item.recorder.play_mechanism()
 	if is_instance_valid(world.depths):
 		_depth_action(item)
 	elif item.kind=="field_future":
@@ -1195,7 +1196,7 @@ func _interact() -> void:
 			_unlock_record(i)
 			_recording(i)
 		elif newly:
-			world.activate(i)
+			world.activate(i,true)
 			sound.cue(3)
 			_note("LIFT 01  /  Ready. Passenger request: Nora Vale." if collected.count(true)==3 else Archive.BREAKERS[i],4.)
 		if newly and saved_stage==zone:

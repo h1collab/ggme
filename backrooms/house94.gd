@@ -1,5 +1,6 @@
 extends Node3D
 
+const RecorderProp=preload("res://backrooms/recorder_prop.gd")
 const Facade=preload("res://backrooms/facade94.gd")
 const LINEN=preload("res://backrooms/linen94.gdshader")
 const TYPE=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -18,6 +19,8 @@ var mat_cache: Dictionary={}
 var mattress: MeshInstance3D
 var quilt: MeshInstance3D
 var glass_count:=0
+var bedside_recorder: RecorderProp
+var future_recorder: RecorderProp
 
 func make(wood_material: Material, outer_material: Material) -> void:
 	wood=wood_material;siding=outer_material
@@ -145,19 +148,21 @@ func _furnish() -> void:
 	var warm:=StandardMaterial3D.new();warm.albedo_color=Color("baad87");warm.emission_enabled=true
 	warm.emission=Color("dcb482");warm.emission_energy_multiplier=.31;warm.roughness=.96;shade.material=warm
 	var fixture:=MeshInstance3D.new();fixture.mesh=shade;fixture.position=Vector3(-1.98,1.237,-1.42);add_child(fixture)
-	_box(Vector3(-1.95,.815,-1.061),Vector3(.243,.059,.157),_color("393b36"))
-	_box(Vector3(-1.95,.849,-1.047),Vector3(.173,.014,.053),_color("b6905e"))
+	bedside_recorder=RecorderProp.new()
+	bedside_recorder.position=Vector3(-1.965,.775,-1.098)
+	bedside_recorder.rotation.y=.29
+	bedside_recorder.scale=Vector3.ONE*.64
+	add_child(bedside_recorder)
+	bedside_recorder.arrange("NORA   /   LAST SHIFT")
 	# Low cabinet and a framed detail on the right wall establish scale.
 	_box(Vector3(2.43,.581,-.61),Vector3(.61,.69,.95),plain_wood,true)
 	_box(Vector3(2.43,.954,-.61),Vector3(.70,.069,1.03),plain_wood)
-	var cassette:=Node3D.new();cassette.position=Vector3(2.37,1.007,-.29);cassette.rotation.y=-.24;add_child(cassette)
-	_box(Vector3.ZERO,Vector3(.31,.049,.207),_color("272e2f"),false,cassette)
-	_box(Vector3(0,.026,-.017),Vector3(.244,.008,.076),_color("e0dfce"),false,cassette)
-	for side in [-1.,1.]:
-		_box(Vector3(side*.066,.026,.051),Vector3(.047,.007,.036),_color("81a29a"),false,cassette)
-	var tape_mark:=Label3D.new();tape_mark.font=TYPE;tape_mark.font_size=32;tape_mark.pixel_size=.0011
-	tape_mark.text="03:17  /  ME";tape_mark.modulate=Color("303239");tape_mark.outline_size=0
-	tape_mark.position=Vector3(0,.032,-.017);tape_mark.rotation.x=-PI/2;cassette.add_child(tape_mark)
+	future_recorder=RecorderProp.new()
+	future_recorder.position=Vector3(2.37,.99,-.29)
+	future_recorder.rotation.y=-.24
+	future_recorder.scale=Vector3.ONE*1.08
+	add_child(future_recorder)
+	future_recorder.arrange("03:17   /   ME",false)
 
 	_box(Vector3(2.886,1.681,-.51),Vector3(.075,.48,.65),plain_wood)
 	_box(Vector3(2.834,1.683,-.51),Vector3(.047,.367,.53),_color("a0a9a0"))
