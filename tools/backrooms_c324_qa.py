@@ -1,7 +1,7 @@
 import csv,os,re,sys,time,subprocess as s
 from pathlib import Path
 os.environ['OMP_THREAD_LIMIT']='1'
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageStat, ImageOps, ImageEnhance
 import xml.etree.ElementTree as ET
 apk,pkg,tag=sys.argv[1:]
 out=Path(os.environ['RESULT_DIR']); adb=os.environ['ADB_BIN']; dev=os.environ['SERIAL']
@@ -165,29 +165,49 @@ def c324_walkout():
         with Image.open(p) as frame:
             w,h=frame.size
         return str(round(x*w)),str(round(y*h))
-    assert click_words(title,'ARCHIVE',(0.,.42,.51,.95)),('Cannot open title Field Archive',ocr(title))
-    time.sleep(1.0)
-    archive=getshot('c324-archive')
-    words=ocr(archive).upper()
-    assert ('OF 8 READ' in words.replace('OF8','OF 8') or '8 READ' in words) and 'DIFFICULTY' in words,('Eight-record archive absent',words)
-    assert click_words(archive,'DIFFICULTY'),('Cannot find survival difficulty button',words)
-    time.sleep(.9)
-    legend=getshot('c324-survival-index')
-    words=ocr(legend).upper()
-    assert 'DEADZONE' in words.replace(' ','') and 'UNKNOWN' in words and 'EXTREME' in words,('Survival classification cards did not render',words)
-    assert click_words(legend,'RECORDS'),('No return from survival classification',words)
-    time.sleep(.8)
-    back=getshot('c324-back-to-archive')
-    assert click_words(back,'BACK'),('No return from archive',ocr(back))
-    time.sleep(.8)
-    title=getshot('c324-continue')
-    assert click_words(title,'CONTINUE'),('Cannot continue to C-324',ocr(title))
     pid=alive()
+    def view_until(label, recognize, n=18):
+        for attempt in range(n):
+            time.sleep(.65 if attempt==0 else .8)
+            assert alive()==pid,(label,'process changed')
+            picture=getshot(f'c324-{label}-{attempt:02d}')
+            terms=ocr(picture).upper()
+            if recognize(terms):
+                (out/f'{tag}-c324-{label}.png').write_bytes(picture.read_bytes())
+                return picture
+        raise AssertionError((label,'did not render expected screen',terms))
+    def press(p,x,y):
+        at=key_at(p,x,y)
+        sh('input','touchscreen','swipe',*at,*at,'170')
+    def has_archive(terms):
+        return bool(re.search(r'8\s*OF\s*8\s*READ',terms)) and 'DIFFICULTY' in terms
+    # The condensed title font sometimes fuses FIELD ARCHIVE at native density.
+    # This point is inside the actual button bounds in the settled 1280x720 capture.
+    if not click_words(title,'ARCHIVE',(0.,.67,.35,.79)):
+        press(title,.17,.731)
+    archive=view_until('archive',has_archive)
+    assert click_words(archive,'DIFFICULTY'),('Cannot find survival difficulty button',ocr(archive))
+    legend=view_until('survival-index',lambda t:'SURVIVAL INDEX' in t or 'SURVIVALINDEX' in t.replace(' ',''))
+    with Image.open(legend) as image:
+        w,h=image.size
+        cards=ImageOps.grayscale(image.crop((int(w*.30),int(h*.25),int(w*.70),int(h*.76))))
+        cards=ImageEnhance.Contrast(cards).enhance(1.4)
+        enlarged=out/f'{tag}-c324-survival-ocr.png'
+        cards.resize((cards.width*3,cards.height*3),Image.Resampling.BICUBIC).save(enlarged)
+    words=ocr(enlarged).upper().replace(' ','')
+    assert all(t in words for t in ('DEADZONE','UNKNOWN','EXTREME')),('Survival classification cards did not render',words)
+    if not click_words(legend,'RECORDS',(.34,.62,.65,.76)):
+        press(legend,.50,.695)
+    back=view_until('back-to-archive',has_archive)
+    assert click_words(back,'BACK'),('No return from archive',ocr(back))
+    title=view_until('continue',lambda t:'CONTINUE' in t and 'BACKROOMS' in t)
+    if not click_words(title,'CONTINUE'):
+        press(title,.13,.507)
     for j in range(34):
         time.sleep(.9)
         landing=getshot(f'c324-arrival-{j:02d}')
         words=ocr(landing).upper().replace(' ','')
-        if 'STEPOUT' in words and '1000' in words:break
+        if '1000' in words and ('STEPOUT' in words or 'WALKOUTWHEN' in words):break
         assert alive()==pid,'C-324 checkpoint process did not stay alive'
     else: raise AssertionError('C-324 Floor 1000 objective absent')
     (out/f'{tag}-c324-open-landing.png').write_bytes(landing.read_bytes())
