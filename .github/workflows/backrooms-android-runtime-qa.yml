@@ -16,17 +16,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools emulator system-images;android-30;google_apis;x86_64'
-      - name: Run the exact ARM64 APKs inside Android 11
+      - name: Run the exact multi-ABI APK natively inside Android 11
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p qa-evidence qa-input/old qa-input/new
-          gh run download 46428068327 -n backrooms-below-zero-android -D qa-input/old
-          gh run download 46430019857 -n backrooms-below-zero-android -D qa-input/new
-          (cd qa-input/old && echo '15ecbb8c841337c93a91f4355c41b23e40363300b4d62ba892d5502e8b64b1d0  backrooms-below-zero.apk' | sha256sum -c)
-          (cd qa-input/new && echo 'a2e16a820c61d8240915223ae0f4bb1a60c521b0555fb83a05a0c0bb58f86c12  backrooms-below-zero.apk' | sha256sum -c)
+          mkdir -p qa-evidence qa-input/native
           if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
           export ANDROID_EMULATOR_HOME="$RUNNER_TEMP/backrooms-emulator"
           export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
@@ -69,9 +65,19 @@ jobs:
             sleep 3
           done
           "$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed | grep -q '^1'
-          python3 tools/backrooms_android_runtime_qa.py qa-input/old/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.storycut 1913 | tee qa-evidence/1913-result.log || true
-          python3 tools/backrooms_android_runtime_qa.py qa-input/new/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.startup 1914 | tee qa-evidence/1914-result.log
-          grep -q TITLE_PASS qa-evidence/1914-result.log
+          run_id=""
+          for attempt in $(seq 1 36); do
+            run_id="$(gh run list --workflow backrooms.yml --commit 9ce0d9e3dc0dc1d8ae21bf6f6183874145ef0d53 --status success --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run_id" ]; then break; fi
+            sleep 5
+          done
+          test -n "$run_id"
+          gh run download "$run_id" -n backrooms-below-zero-android -D qa-input/native
+          (cd qa-input/native && sha256sum -c SHA256SUMS.txt)
+          unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
+          python3 tools/backrooms_android_runtime_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.androidcompat 1915 | tee qa-evidence/1915-result.log
+          "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.androidcompat | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
+          grep -q TITLE_PASS qa-evidence/1915-result.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
