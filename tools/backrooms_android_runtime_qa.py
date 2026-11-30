@@ -1,5 +1,7 @@
 import csv,os,re,sys,time,subprocess as s
 from pathlib import Path
+from PIL import Image, ImageChops, ImageStat
+import xml.etree.ElementTree as ET
 apk,pkg,tag=sys.argv[1:]
 out=Path(os.environ['RESULT_DIR']); adb=os.environ['ADB_BIN']; dev=os.environ['SERIAL']
 def a(*p,t=65):return s.check_output([adb,'-s',dev,*p],timeout=t,stderr=s.STDOUT)
@@ -32,12 +34,37 @@ def click_words(p,needle):
             x,y=int(r['left'])+int(r['width'])//2,int(r['top'])+int(r['height'])//2
             sh('input','tap',str(x),str(y));return True
     return False
+def dismiss_tip():
+    dest='/sdcard/backrooms-qa-window.xml'
+    try:
+        sh('uiautomator','dump',dest,t=15)
+        for node in ET.fromstring(sh('cat',dest,t=8)).iter('node'):
+            if node.get('package')!='com.android.systemui': continue
+            if not (node.get('resource-id','').endswith(':id/ok') or node.get('text','').lower()=='got it'): continue
+            x1,y1,x2,y2=map(int,re.findall(r'\d+',node.get('bounds','')))
+            sh('input','tap',str((x1+x2)//2),str((y1+y2)//2))
+            return True
+    except (s.CalledProcessError,s.TimeoutExpired,ET.ParseError,ValueError): pass
+    return False
+def visual_motion(before0,before,after):
+    def crop(path):
+        with Image.open(path) as im:
+            w,h=im.size
+            return im.convert('L').crop((int(w*.25),int(h*.20),int(w*.75),int(h*.72))).resize((160,86))
+    a0,a1,a2=map(crop,[before0,before,after])
+    idle=ImageStat.Stat(ImageChops.difference(a0,a1)).mean[0]
+    moved=ImageStat.Stat(ImageChops.difference(a1,a2)).mean[0]
+    print(f'Movement luminance difference: idle={idle:.2f}, after swipe={moved:.2f}',flush=True)
+    return moved >= max(5.,idle*2.6+1.)
 print('Android version / ABI:',sh('getprop','ro.build.version.release').decode().strip(),sh('getprop','ro.product.cpu.abilist').decode().strip(),flush=True)
 try:
     sh('input','keyevent','82')
     sh('settings','put','global','window_animation_scale','0')
     sh('settings','put','global','transition_animation_scale','0')
     sh('settings','put','global','animator_duration_scale','0')
+    sh('settings','--user','current','put','secure','immersive_mode_confirmations','confirmed')
+    confirmation=sh('settings','--user','current','get','secure','immersive_mode_confirmations').decode().strip()
+    print('Android immersive tutorial setting:',confirmation,flush=True)
     a('logcat','-c')
     print(a('install','-r',apk,t=120).decode(),flush=True)
     sh('am','force-stop',pkg)
@@ -46,7 +73,7 @@ try:
         time.sleep(4)
         p=getshot(f'start-{i:02d}')
         text=ocr(p).upper()
-        if 'VIEWING FULL SCREEN' in text and click_words(p,'GOT'):
+        if 'VIEWING FULL SCREEN' in text and (dismiss_tip() or click_words(p,'GOT')):
             print('Dismissed Android system first-run full-screen tutorial',flush=True)
             time.sleep(1)
             p=getshot(f'after-system-tip-{i:02d}')
@@ -58,17 +85,38 @@ try:
             time.sleep(10)
             if not alive(): break
             print('TITLE_PASS: menu visible and process stable for 10 seconds',flush=True)
-            if click_words(p,'START') or click_words(p,'CONTINUE'):
-                for j in range(22):
-                    time.sleep(5)
-                    q=getshot(f'level-{j:02d}')
+            if click_words(p,'START'):
+                print('START_TAP: fresh-launch Start Recording tapped',flush=True)
+                sequence=[]
+                for j in range(13):
+                    sequence.append(getshot(f'prologue-{j:02d}'))
+                    time.sleep(.25)
+                sequence.extend(getshot(f'handoff-{j:02d}') for j in range(3))
+                for j in range(24):
+                    q=sequence[j] if j<len(sequence) else getshot(f'level-{j:02d}')
                     words=ocr(q).upper()
-                    print(f'{tag} level sample {j:02d} pid={alive()} '+re.sub(r'\s+',' ',words)[:110],flush=True)
-                    if 'FIND RECORDERS' in words and ('YELLOW ROOMS' in words or 'LEVEL 0' in words):
-                        (out/f'{tag}-level-0.png').write_bytes(q.read_bytes())
-                        print('LEVEL_PASS: title tap, CRT and playable Level 0 reached',flush=True)
-                        break
+                    print(f'{tag} scene sample {j:02d} pid={alive()} '+re.sub(r'\s+',' ',words)[:240],flush=True)
+                    if ('03:17' in words and 'TERMINAL' in words) or 'SIGNAL IS COMING' in words:
+                        (out/f'{tag}-crt.png').write_bytes(q.read_bytes())
+                        print('CRT_PASS: terminal prologue recognized',flush=True)
+                    if 'FIND RECORDERS' in words: break
                     if not alive():break
+                    if j>=len(sequence):time.sleep(3)
+                if 'FIND RECORDERS' in words and alive():
+                    q=getshot('level-0')
+                    if 'FIND RECORDERS' in ocr(q).upper():
+                        print('LEVEL_PASS: live Level 0 objective after fresh Start',flush=True)
+                        time.sleep(2.8)
+                        a0=getshot('movement-idle0')
+                        time.sleep(.9)
+                        a1=getshot('movement-idle1')
+                        with Image.open(a1) as frame:
+                            w,h=frame.size
+                        x,y=int(w*.20),int(h*.73)
+                        sh('input','touchscreen','swipe',str(x),str(y),str(x),str(int(h*.43)),'2000')
+                        a2=getshot('movement-after')
+                        if alive() and 'FIND RECORDERS' in ocr(a2).upper() and visual_motion(a0,a1,a2):
+                            print('MOVEMENT_PASS: Level 0 scene responded to movement swipe',flush=True)
             break
         if not pid and i>=1:break
     else: print('TIMEOUT: no verified menu before cutoff',flush=True)
