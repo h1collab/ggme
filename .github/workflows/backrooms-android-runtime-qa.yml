@@ -28,7 +28,29 @@ jobs:
           (cd qa-input/old && echo '15ecbb8c841337c93a91f4355c41b23e40363300b4d62ba892d5502e8b64b1d0  backrooms-below-zero.apk' | sha256sum -c)
           (cd qa-input/new && echo 'a2e16a820c61d8240915223ae0f4bb1a60c521b0555fb83a05a0c0bb58f86c12  backrooms-below-zero.apk' | sha256sum -c)
           if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
-          echo no | avdmanager create avd --force -n Backrooms30 -k 'system-images;android-30;google_apis;x86_64'
+          export ANDROID_EMULATOR_HOME="$RUNNER_TEMP/backrooms-emulator"
+          export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME/Backrooms30.avd"
+          printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/Backrooms30.avd" 'target=android-30' >"$ANDROID_AVD_HOME/Backrooms30.ini"
+          cat >"$ANDROID_AVD_HOME/Backrooms30.avd/config.ini" <<'AVDCFG'
+          AvdId=Backrooms30
+          PlayStore.enabled=false
+          abi.type=x86_64
+          avd.ini.displayname=Backrooms30
+          avd.ini.encoding=UTF-8
+          disk.dataPartition.size=3200M
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.gpu.enabled=yes
+          hw.lcd.width=720
+          hw.lcd.height=1280
+          hw.lcd.density=320
+          hw.keyboard=yes
+          image.sysdir.1=system-images/android-30/google_apis/x86_64/
+          tag.display=Google APIs
+          tag.id=google_apis
+          AVDCFG
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x Backrooms30
           export ADB_BIN="$ANDROID_HOME/platform-tools/adb" RESULT_DIR="$PWD/qa-evidence" SERIAL=emulator-5554
           "$ADB_BIN" start-server
           args=(-avd Backrooms30 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 2450 -cores 2 -gpu swiftshader_indirect -port 5554)
