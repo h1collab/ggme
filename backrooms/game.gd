@@ -47,6 +47,7 @@ var startup_title_age:=0.
 var force_still_ident:=false
 var zone:=0
 var survey:Survey
+var survey_back_tick:=-1000
 var layout_seed:=0
 var explored:Dictionary={}
 var survey_dirty:=false
@@ -607,8 +608,14 @@ func _open_survey()->void:
 	_mode(State.MAP)
 	survey.present(known,position2,yaw,reduced)
 
-func _close_survey()->void:
-	if state==State.MAP: _mode(State.PLAY)
+func _close_survey(back:bool=false)->void:
+	if state==State.MAP:
+		if back: survey_back_tick=Time.get_ticks_msec()
+		_mode(State.PLAY)
+
+func _echo_after_survey_back()->bool:
+	# Android can deliver one Back as both Escape and a window notification.
+	return state==State.PLAY and Time.get_ticks_msec()-survey_back_tick<340
 
 func _checkpoint_name() -> String:
 	if campaign_done: return "END OF RECORDING"
@@ -851,10 +858,11 @@ func _notification(what: int) -> void:
 		startup_title_frames=0
 		startup_title_age=0.
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _echo_after_survey_back(): return
 		match state:
 			State.STUDIO: _skip_studio()
 			State.TITLE: title_front.go_back()
-			State.MAP: _close_survey()
+			State.MAP: _close_survey(true)
 			State.PLAY: _mode(State.PAUSE)
 			State.PAUSE,State.READING: _mode(State.PLAY)
 			State.ARCHIVE: _mode(archive_from)
@@ -871,7 +879,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if state==State.MAP:
-		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]) or (_pointer_press(event) and (not event is InputEventMouseButton or event.device!=InputEvent.DEVICE_ID_EMULATION) and survey.close_hit(event.position)):
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_M,KEY_ESCAPE]:
+			_close_survey(event.physical_keycode==KEY_ESCAPE and OS.has_feature("mobile"))
+		elif _pointer_press(event) and (not event is InputEventMouseButton or event.device!=InputEvent.DEVICE_ID_EMULATION) and survey.close_hit(event.position):
 			_close_survey()
 		else: survey.handle_gesture(event)
 		get_viewport().set_input_as_handled()
@@ -882,6 +892,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode==KEY_ESCAPE:
+			if _echo_after_survey_back(): return
 			match state:
 				State.TITLE: title_front.go_back()
 				State.PLAY: _mode(State.PAUSE)
