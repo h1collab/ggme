@@ -44,19 +44,6 @@ def seeded_level1(title_pid):
         words=ocr(q).upper()
         if 'CONTINUE' in words and 'BACKROOMS' in words:
             (out/f'{tag}-garage-title.png').write_bytes(q.read_bytes())
-            if release_sanity:
-                assert click_words(p,'ACHIEVEMENTS'), 'No achievements button visible on release title'
-                time.sleep(2)
-                achievements = getshot('achievements')
-                ach_words = ocr(achievements).upper()
-                assert ('FIRST EXIT' in ach_words and 'HIDDEN ACHIEVEMENT' in ach_words), ach_words
-                assert not any(w in ach_words for w in ('IT SAW YOU','YOU NEVER LEFT','DON’T LOOK BACK')), ach_words
-                print('ACHIEVEMENTS_UI_PASS: first exit shown and unearned hidden titles concealed',flush=True)
-                assert click_words(achievements,'BACK'), 'No back button in achievements'
-                time.sleep(2)
-                p = getshot('title-return')
-                text = ocr(p).upper()
-                assert 'START RECORDING' in text, text
             tapped=False
             try: tapped=click_words(q,'CONTINUE')
             except s.TimeoutExpired: pass
@@ -278,6 +265,35 @@ try:
             time.sleep(10)
             if not alive(): break
             print('TITLE_PASS: menu visible and process stable for 10 seconds',flush=True)
+            if release_sanity:
+                # The disposable, forced-landscape AVD has a 1280x720 title.
+                # OCR occasionally skips the title button's condensed black font.
+                if not click_words(p, 'ACHIEVEMENTS', (.04, .68, .34, .78)):
+                    with Image.open(p) as frame:
+                        w,h=frame.size
+                    sh('input','tap',str(round(w*.13)),str(round(h*.733)))
+                for k in range(8):
+                    time.sleep(.8)
+                    achievements = getshot(f'achievements-{k:02d}')
+                    ach_words = ocr(achievements).upper()
+                    key = re.sub(r'[^A-Z0-9]', '', ach_words)
+                    if 'HIDDENACHIEVEMENT' in key and ('FIRSTEXIT' in key or 'FINDTHEFIRSTWAYOUT' in key):
+                        break
+                else:
+                    raise AssertionError(('Visible and hidden cards were not detected', ach_words))
+                assert not any(w in key for w in ('ITSAWYOU','YOUNEVERLEFT','DONTLOOKBACK','THATDOORWASNTTHERE')), ach_words
+                print('ACHIEVEMENTS_UI_PASS: first exit shown and unearned hidden titles concealed',flush=True)
+                if not click_words(achievements, 'BACK', (.36, .76, .64, .90)):
+                    with Image.open(achievements) as frame:
+                        w,h=frame.size
+                    sh('input','tap',str(round(w*.5)),str(round(h*.825)))
+                for k in range(8):
+                    time.sleep(.8)
+                    p = getshot(f'title-return-{k:02d}')
+                    text = ocr(p).upper()
+                    if 'START RECORDING' in text: break
+                else:
+                    raise AssertionError(('Could not return from achievements to title',text))
             tapped=False
             if 'START RECORDING' in text and 'PLAY LEVEL 94' in text:
                 # Verified button location on the exact release's landscape title.
