@@ -1,0 +1,65 @@
+name: Backrooms licensed hazmat source check
+on:
+  push:
+    branches: [backrooms-ppe-source-check]
+    paths: [.github/workflows/backrooms-ppe-source.yml]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify two exact CC BY 4.0 sources
+        shell: bash
+        env:
+          SKETCHFAB_TOKEN: ${{ secrets.SKETCHFAB_TOKEN }}
+          SKETCHFAB_OAUTH_ACCESS_TOKEN: ${{ secrets.SKETCHFAB_OAUTH_ACCESS_TOKEN }}
+        run: |
+          PYTHONPATH=tools python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from fetch_neon_sketchfab import api_json, AssetError, trusted_download, request_bytes, unpack, MAX_DOWNLOAD
+          candidates = {
+            "aebb820813d24ef3bb244521fd0dac7e": ("Hazmat Suit Worker Character", "SKP_GAMES"),
+            "b4a96fe273c0431fabd54c9d65926d59": ("Hazmat Suit 3", "07productionz"),
+          }
+          token = os.environ.get("SKETCHFAB_TOKEN", "").strip()
+          bearer = os.environ.get("SKETCHFAB_OAUTH_ACCESS_TOKEN", "").strip()
+          if not token and not bearer:
+              sys.exit("No Sketchfab credentials are available to this workflow.")
+          result = 0
+          for uid, (expected_name, expected_author) in candidates.items():
+              try:
+                  metadata = api_json(uid, "Sketchfab metadata")
+                  if metadata.get("uid") != uid or metadata.get("name") != expected_name or metadata.get("user", {}).get("displayName") != expected_author or not metadata.get("isDownloadable") or (metadata.get("license") or {}).get("slug") != "by" or (metadata.get("license") or {}).get("url","").replace("http:","https:",1) != "https://creativecommons.org/licenses/by/4.0/":
+                      raise AssetError("Attribution or redistribution rights did not match.")
+                  for credentials in (("Bearer "+bearer if bearer else ""),("Token "+token if token else "")):
+                      if not credentials: continue
+                      try:
+                          response = api_json(uid, "Sketchfab authenticated asset request", credentials, "/download")
+                          break
+                      except AssetError:
+                          response = {}
+                  url = ((response.get("glb") or response.get("gltf") or {}).get("url") or "")
+                  if not trusted_download(url):
+                      raise AssetError("No authorized download URL returned.")
+                  archive = request_bytes(url, MAX_DOWNLOAD, "Sketchfab model data")
+                  dst = Path("ppe-source")/uid
+                  unpack(archive, dst)
+                  (dst/"CREDIT.json").write_text(json.dumps({"uid":uid,"title":expected_name,"author":expected_author,"source":metadata.get("viewerUrl"),"license":"CC BY 4.0","faces":metadata.get("faceCount"),"animations":metadata.get("animationCount")},ensure_ascii=False))
+                  print("Verified", expected_name, "by", expected_author)
+                  result += 1
+              except (AssetError, OSError, ValueError, KeyError) as error:
+                  print("Source unavailable or failed validation:", expected_name, type(error).__name__)
+          if not result: sys.exit("No redistributable source was retrieved.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backrooms-ppe-credited-source
+          path: ppe-source/
+          if-no-files-found: error
+          retention-days: 7
