@@ -1,0 +1,108 @@
+name: Backrooms Exit Protocol AAB
+on:
+  push:
+    branches: [backrooms-exit-protocol]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: '4.7.2'
+      BUNDLETOOL_VERSION: '1.18.2'
+      BACKROOMS_PGS_PROJECT_ID: ${{ vars.BACKROOMS_PGS_PROJECT_ID }}
+      BACKROOMS_PGS_ACHIEVEMENT_IDS: ${{ vars.BACKROOMS_PGS_ACHIEVEMENT_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.1.0 platforms;android-36 ndk;29.0.14206865'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned photos and Godot Android Gradle template
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          python tools/fetch_backrooms_94_assets.py
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/godot.zip" "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo install -m 0755 "$RUNNER_TEMP/godot"/Godot* /usr/local/bin/godot
+          curl -fL --retry 3 -o "$RUNNER_TEMP/templates.tpz" "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          slot="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$slot" android/build "$HOME/.config/godot" build stage
+          unzip -p "$RUNNER_TEMP/templates.tpz" templates/android_source.zip > "$slot/android_source.zip"
+          unzip -q "$slot/android_source.zip" -d android/build
+          printf '%s\n' "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+      - name: Test achievements and normal story offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script backrooms/smoke.gd -- --touch --require-photo94 --lobby-compatible 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/smoke.log"
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_focus_test.gd
+          shopt -s nullglob
+          for test in tools/*achievement*test.gd; do
+            test -f "$test"
+            XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script "$test"
+          done
+      - name: Compile the release AAB with the native Play Games bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/apply_backrooms_play_games.py
+          XDG_DATA_HOME="$HOME/.local/share" godot --headless --path . --export-release "Google Play AAB" build/backrooms-exit-protocol-unsigned.aab | tee "$RUNNER_TEMP/aab-build.log"
+          test -s build/backrooms-exit-protocol-unsigned.aab
+          unzip -tq build/backrooms-exit-protocol-unsigned.aab
+      - name: Validate bundle layout, SDK and page-size alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          aab=build/backrooms-exit-protocol-unsigned.aab
+          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          bt=(java -jar "$RUNNER_TEMP/bundletool.jar")
+          "${bt[@]}" validate --bundle="$aab"
+          "${bt[@]}" dump manifest --bundle="$aab" --module=base > stage/manifest.xml
+          "${bt[@]}" dump config --bundle="$aab" > stage/bundle-config.json
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          root = E.parse('stage/manifest.xml').getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert root.get('package') == 'com.zorixgames.backrooms.exitprotocol', root.attrib
+          assert root.find('uses-sdk').get(android+'targetSdkVersion') == '36'
+          assert root.get(android+'versionCode') == '54'
+          PY
+          unzip -Z1 "$aab" > stage/bundle-contents.txt
+          for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done
+          grep -x 'assetPackInstallTime/assets/backrooms/main.tscn' stage/bundle-contents.txt
+          grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-LAB.txt' stage/bundle-contents.txt
+          python3 tools/check_backrooms_bundle_alignment.py "$aab" stage/bundle-config.json
+          cp "$aab" stage/
+          cp backrooms/CREDITS-LAB.txt stage/
+          cp release-assets/*.png release-assets/*.csv release-assets/*.md release-assets/*.zip release-assets/*.pem stage/
+          (cd stage && sha256sum backrooms-exit-protocol-unsigned.aab > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backrooms-exit-protocol-1.10.0-build
+          path: stage/
+          if-no-files-found: error

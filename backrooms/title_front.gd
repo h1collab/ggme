@@ -7,7 +7,7 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.9.20"
+const BUILD:="1.10.0"
 const STILL_PATH:="res://backrooms/loading_art/lobby.webp"
 const NORMAL=0
 const OPTIONS=1
@@ -224,7 +224,7 @@ func _draw()->void:
 	draw_string(BODY,Vector2(l,top+82.*s),"ZORIX    /    FIELD ARCHIVE",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("d3c1a3"))
 	if page==NORMAL:
 		draw_string(HEAD,Vector2(l-2.*s,top+184.*s),"BACKROOMS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(119.*s),WHITE)
-		draw_string(HEAD,Vector2(l,top+249.*s),"BELOW ZERO",HORIZONTAL_ALIGNMENT_LEFT,-1,int(82.*s),WHITE)
+		draw_string(HEAD,Vector2(l,top+249.*s),"EXIT PROTOCOL",HORIZONTAL_ALIGNMENT_LEFT,-1,int(77.*s),WHITE)
 		draw_string(BODY,Vector2(l,top+289.*s),"The signal ends where the walls begin.",HORIZONTAL_ALIGNMENT_LEFT,-1,int(19.*s),Color("d1c8b2"))
 	elif page==OPTIONS:
 		draw_string(HEAD,Vector2(l,top+181.*s),"SETTINGS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(90.*s),WHITE)

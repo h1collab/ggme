@@ -25,3 +25,10 @@ ferry/desk_asset/
 # Locked photographic Level 94 sources are fetched for local builds and CI.
 backrooms/field94_art/*.jpg
 backrooms/field94_art/*.png
+
+# Local release material; never commit signing keys or Android template output.
+/android/
+*.jks
+*.keystore
+*.p12
+*.aab

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="base" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#181913"/><stop offset="1" stop-color="#070b0b"/></linearGradient>
+ <linearGradient id="left" x2="1" y2=".6"><stop stop-color="#302d1b"/><stop offset=".78" stop-color="#8d793d"/><stop offset="1" stop-color="#b69a48"/></linearGradient>
+ <linearGradient id="right" x2="1" y2=".6"><stop stop-color="#a08a46"/><stop offset=".32" stop-color="#796631"/><stop offset="1" stop-color="#211e13"/></linearGradient>
+ <linearGradient id="ceiling" x2="0" y2="1"><stop stop-color="#211e13"/><stop offset="1" stop-color="#7a6937"/></linearGradient>
+ <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#655537"/><stop offset="1" stop-color="#171915"/></linearGradient>
+ <linearGradient id="portal" x2=".95" y2="1"><stop stop-color="#fff3b3"/><stop offset=".5" stop-color="#f2bc54"/><stop offset="1" stop-color="#a45b23"/></linearGradient>
+ <radialGradient id="vignette"><stop offset=".32" stop-opacity="0"/><stop offset="1" stop-color="#060909" stop-opacity=".85"/></radialGradient>
+ <radialGradient id="light"><stop stop-color="#ffe592" stop-opacity=".34"/><stop offset="1" stop-color="#e6ab45" stop-opacity="0"/></radialGradient>
+ <pattern id="wall" width="7" height="8" patternUnits="userSpaceOnUse"><path d="M1 0v8M4 0v8" stroke="#262213" opacity=".23"/><path d="M2 0v8" stroke="#d4ae57" opacity=".19"/></pattern>
+</defs>
+<path fill="url(#base)" d="M0 0h512v512H0z"/>
+<path fill="url(#left)" d="M0 0l204 164v157L0 512z"/>
+<path fill="url(#right)" d="M512 0L314 164v157l198 191z"/>
+<path fill="url(#ceiling)" d="M0 0h512L314 164H204z"/>
+<path fill="url(#floor)" d="M0 512l204-191h110l198 191z"/>
+<path fill="#796635" d="M201 161h115v161H201z"/>
+<path fill="url(#wall)" opacity=".8" d="M0 0l204 164v157L0 512zm512 0L314 164v157l198 191zM204 164h110v158H204z"/>
+<path fill="none" stroke="#201f14" stroke-opacity=".55" stroke-width="2" d="M108 0l131 164M403 0L283 164M0 426l204-107m308 107L314 319M129 512l103-190m158 190L293 322M0 126l204 94m308-94L314 220M0 172l204 65m308-65L314 237M0 511l204-191h110l198 191"/>
+<path fill="#0b0e0b" fill-opacity=".72" d="M0 472l204-154h110l198 154v10L311 324H207L0 482z"/>
+<path fill="url(#light)" d="M40 104h440v310H40z"/>
+<path fill="#241b0e" d="M208 188h103v140H208z"/>
+<path fill="#c68535" d="M214 189h93v133h-93z"/>
+<path fill="#ffe59a" d="M220 195h81v127h-81z"/>
+<path fill="url(#portal)" d="M226 200h70v122h-70z"/>
+<path fill="#fff3b0" opacity=".35" d="M226 200h27l-27 53z"/>
+<path fill="#1a180d" d="M231 205l52 13v98l-52 7z"/>
+<path fill="#2f2815" d="M236 210l41 11v91l-41 7z"/>
+<path fill="#eec36b" d="M267 265h7v3h-7z"/>
+<path fill="#d39843" opacity=".55" d="M228 323h68l55 73H155z"/>
+<path fill="#e6b45e" opacity=".25" d="M230 323h61l36 51H179z"/>
+<path fill="#1a1b10" d="M190 111h142l-18 17H206z"/>
+<path stroke="#b8994d" stroke-width="7" opacity=".56" d="M209 120h104"/>
+<path stroke="#ffedaa" stroke-width="3" d="M211 120h100"/>
+<path fill="url(#vignette)" d="M0 0h512v512H0z"/>
+</svg>
