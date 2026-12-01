@@ -3,6 +3,8 @@ config_version=5
 
 [application]
 config/name="Backrooms: Exit Protocol"
+config/version="1.10.4"
+config/android_version_code=58
 config/quit_on_go_back=false
 config/icon="res://backrooms/branding/launcher.png"
 run/main_scene="res://backrooms/main.tscn"
@@ -13,6 +15,7 @@ boot_splash/show_image=false
 [autoload]
 BackroomsAchievements="*res://backrooms/achievements.gd"
 BackroomsPlayGames="*res://backrooms/play_games.gd"
+BackroomsAndroidUpdate="*res://backrooms/android_update.gd"
 
 [display]
 window/size/viewport_width=1280

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "package": "com.zorixgames.backrooms.exitprotocol",
+  "channel": "early_access",
+  "versionCode": 57,
+  "versionName": "1.10.3",
+  "notes": "Google Play Games achievement sign-in and privacy policy access."
+}

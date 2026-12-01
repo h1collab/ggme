@@ -7,7 +7,8 @@ const GOLD:=Color("e1ba7a")
 const WHITE:=Color("f1ecdc")
 const MUTED:=Color("c6bcaa")
 const INK:=Color("1b1b15")
-const BUILD:="1.10.1"
+const PRIVACY_URL:="https://zorix.it/privacy-policy"
+var build_label:=str(ProjectSettings.get_setting("application/config/version","1.10.4"))
 const STILL_PATH:="res://backrooms/loading_art/lobby.webp"
 const NORMAL=0
 const OPTIONS=1
@@ -110,6 +111,7 @@ func _set_page(value:int)->void:
 			primary=_action(column,"audio","AUDIO  /  "+("ON" if data["audio"] else "OFF"),"01",false,_toggle_audio)
 			_action(column,"camera","CAMERA MOTION  /  "+("REDUCED" if data["reduced"] else "FULL"),"02",false,_toggle_motion)
 			_caption(column,"LEFT DRAG  MOVE   /   RIGHT SWIPE  LOOK" if is_touch else "WASD  MOVE   /   MOUSE  LOOK   /   M  MAP",MUTED,18)
+			_action(column,"privacy","PRIVACY POLICY","",false,_open_privacy_policy)
 			_action(column,"back","BACK TO TITLE","",true,func():_set_page(NORMAL))
 		CONFIRM:
 			_caption(column,"A new recording replaces this campaign’s checkpoint and map progress.",MUTED,21,true)
@@ -119,6 +121,10 @@ func _set_page(value:int)->void:
 	column.queue_sort()
 	if not is_touch: primary.grab_focus()
 	queue_redraw()
+
+func _open_privacy_policy()->void:
+	if OS.shell_open(PRIVACY_URL)!=OK and actions.has("privacy"):
+		(actions["privacy"] as Button).text=PRIVACY_URL
 
 func _toggle_audio()->void:
 	data["audio"]=not data["audio"]
@@ -236,4 +242,4 @@ func _draw()->void:
 	var feed:=Vector2(w-188.*s,h-35.*s)
 	draw_circle(feed+Vector2(-12.,-5.)*s,2.5*s,Color("d59767"))
 	draw_string(BODY,feed,"ARCHIVE    /    LEVEL 0" if flat_title else "LIVE    /    LEVEL 0",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),Color("eee2c8"))
-	draw_string(BODY,Vector2(l,h-29.*s),"BUILD "+BUILD,HORIZONTAL_ALIGNMENT_LEFT,-1,int(15.*s),Color("c2b59a"))
+	draw_string(BODY,Vector2(l,h-29.*s),"BUILD "+build_label,HORIZONTAL_ALIGNMENT_LEFT,-1,int(15.*s),Color("c2b59a"))

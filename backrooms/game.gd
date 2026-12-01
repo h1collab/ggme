@@ -575,6 +575,8 @@ func _archive(open_from: int, page: int=0) -> void:
 
 func _mode(m: int) -> void:
 	state=m
+	var updater:=get_node_or_null("/root/BackroomsAndroidUpdate")
+	if updater!=null: updater.call("set_screen", state in [State.TITLE,State.PAUSE], state==State.PLAY)
 	if state!=State.TITLE and state!=State.STUDIO and mobile_title:
 		title_front.use_still(false)
 	if zone==Depths.POOL and is_instance_valid(world) and is_instance_valid(world.depths):
