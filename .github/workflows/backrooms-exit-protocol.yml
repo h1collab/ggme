@@ -60,6 +60,7 @@ jobs:
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script backrooms/smoke.gd -- --touch --require-photo94 --lobby-compatible 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/smoke.log"
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_focus_test.gd
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_android_update_test.gd
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script tools/backrooms_achievements_test.gd -- --touch --lobby-compatible 2>&1 | tee "$RUNNER_TEMP/achievements.log"
           grep -E '^ACHIEVEMENTS_TEST: [1-9][0-9]* checks, 0 failures' "$RUNNER_TEMP/achievements.log"
           python3 tools/check_backrooms_play_games_overlay.py "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip"
@@ -88,7 +89,13 @@ jobs:
           android = '{http://schemas.android.com/apk/res/android}'
           assert root.get('package') == 'com.zorixgames.backrooms.exitprotocol', root.attrib
           assert root.find('uses-sdk').get(android+'targetSdkVersion') == '36'
-          assert root.get(android+'versionCode') == '55'
+          import re
+          preset = Path('export_presets.cfg').read_text()
+          code = re.search(r'^version/code=(\d+)$', preset, re.M).group(1)
+          name = re.search(r'^version/name="([^"]+)"$', preset, re.M).group(1)
+          assert root.get(android+'versionCode') == code
+          assert root.get(android+'versionName') == name
+          assert any(n.get(android+'name') == 'android.permission.INTERNET' for n in root.findall('uses-permission'))
           PY
           unzip -Z1 "$aab" > stage/bundle-contents.txt
           for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done
@@ -101,7 +108,7 @@ jobs:
           (cd stage && sha256sum backrooms-exit-protocol-unsigned.aab > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: backrooms-exit-protocol-1.10.1-build
+          name: backrooms-exit-protocol-android-build
           path: stage/
           if-no-files-found: error
       - uses: android-actions/setup-android@v3
