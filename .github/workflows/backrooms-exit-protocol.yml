@@ -92,7 +92,7 @@ jobs:
           PY
           unzip -Z1 "$aab" > stage/bundle-contents.txt
           for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done
-          grep -x 'assetPackInstallTime/assets/backrooms/main.tscn' stage/bundle-contents.txt
+          grep -x 'assetPackInstallTime/assets/backrooms/main.tscn.remap' stage/bundle-contents.txt
           grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-LAB.txt' stage/bundle-contents.txt
           python3 tools/check_backrooms_bundle_alignment.py "$aab" stage/bundle-config.json
           cp "$aab" stage/
