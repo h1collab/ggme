@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://backrooms/lobby/carpet.gdshaderinc"
 uniform vec3 tint : source_color = vec3(0.6);
 uniform vec3 lamp : source_color = vec3(1.0,0.88,0.68);
 uniform int surface = 0;
@@ -15,16 +16,6 @@ float hash21(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.545);}
 float noise2(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.0-2.0*f);
 return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
 float mask(float d,float width,float aa){return 1.-smoothstep(width,width+aa,d);}
-vec2 paper(vec2 q,float aa){
-    vec2 repeat_size=vec2(.275,.182);
-    vec2 t=q/repeat_size;
-    t.x+=mod(floor(t.y),2.0)*.5;
-    vec2 r=(fract(t)-.5)*repeat_size;
-    float line=mask(abs(abs(r.x)*.58+abs(r.y)-.056),.0013,aa);
-    float petal=mask(abs(length(vec2(abs(r.x)*1.13-.021,r.y*1.29))-.018),.0015,aa);
-    float bud=mask(length(r),.0073,aa);
-    return vec2(max(line*.44,max(petal*.68,bud)),max(line*.42,petal*.63));
-}
 float mottles(vec2 q){
     return noise2(q*vec2(.83,.50))*.48+noise2(q*vec2(3.5,1.8))*.30+noise2(q*14.)*.22;
 }
@@ -118,13 +109,12 @@ if(zone==0){
 }
 vec3 shade=tint*v;
 float aaf=max(.001,length(fwidth(q)));
-float coarse=1.-smoothstep(.05,.18,aaf);
 float micro=1.-smoothstep(.012,.055,aaf);
 float normal_bump=0.;
 vec2 scanned_normal=vec2(0.);
 if(zone==0){
     if(surface==0){
-        vec2 brocade=paper(q,max(.0015,aaf*.61))*coarse;
+        float brocade=lobby_brocade(q,aaf);
         float seam=mask(abs(fract((q.x+.11)/.54)-.5)*.54,.0014,max(.003,aaf*.65));
         float panel=noise2(vec2(floor((q.x+.11)/.54),0.31));
         float damp=mottles(q+vec2(7.3,1.9));
@@ -132,9 +122,9 @@ if(zone==0){
         float tide=smoothstep(.49,.78,damp)*rising;
         float ceiling_damp=(.3+.7*smoothstep(.59,.79,damp))*smoothstep(2.71,3.06,p.y);
         float paper_grain=(noise2(q*vec2(476.,126.))-.5)*micro;
-        shade=tint*(.885+.125*panel+.06*paper_grain+.105*brocade.y-seam*.075);
+        shade=tint*(.885+.125*panel+.06*paper_grain+.036*brocade-seam*.037);
         shade=mix(shade,tint*vec3(.64,.55,.42),tide*.81+ceiling_damp*.23);
-        shade*=1.-brocade.x*.235;
+        shade*=1.-brocade*.125;
         float lifted=mask(abs(fract((q.x+.11)/.54)-.498)*.54,.0009,max(.0018,aaf*.45));
         float adhesive=noise2(vec2(floor((q.x+.11)/.54)*2.7,q.y*7.4));
         float bond=smoothstep(.38,.68,adhesive)*lifted;
@@ -146,24 +136,12 @@ if(zone==0){
             shade*=mix(.76,1.11,smoothstep(.10,.68,actual_grain));
             scanned_normal=(texture(wall_bump,uv).xy*2.-1.)*.31;
         }
-        normal_bump=brocade.y*.0028+paper_grain*.0012-seam*.0018+bond*.0013;
+        normal_bump=brocade*.00085+paper_grain*.0012-seam*.0018+bond*.0013;
         sheen=.88;
     } else if(surface==1){
-        float damp=mottles(q*.51);
-        float boundary=smoothstep(.40,.67,damp);
-        float flatter=noise2(q*vec2(6.7,1.4));
-        float rows=cos(q.x*506.+noise2(q*65.)*3.9)*cos(q.y*484.)*micro;
-        float fibers=(noise2(q*vec2(298.,121.))-.5)*micro;
-        float abrasion=smoothstep(.64,.79,noise2(q*vec2(.56,.94)));
-        shade=tint*(.79+flatter*.12+rows*.13+fibers*.42+abrasion*.17);
-        shade=mix(shade,shade*vec3(.63,.62,.55),boundary*.68);
-        if(use_wall_scan){
-            vec2 threads=mat2(vec2(.91,.42),vec2(-.42,.91))*q;
-            float web=texture(wall_scan,threads*2.35+vec2(.28,.59)).g;
-            shade*=.76+.55*web;
-        }
-        normal_bump=rows*.0016+fibers*.0035;
-        sheen=.99;
+        float compressed;
+        shade=lobby_carpet(q,tint,compressed);
+        sheen=mix(.98,.85,compressed);
     } else if(surface==2){
         vec2 grid=q/.6;
         vec2 ij=floor(grid);
@@ -171,9 +149,9 @@ if(zone==0){
         float gasket=1.-smoothstep(.006,.012+min(aaf*.33,.02),min(tile.x,tile.y));
         float leak=smoothstep(.66,.89,noise2(ij*.36+4.1))*noise2(q*6.);
         float holes=smoothstep(.62,.86,hash21(floor(q*155.)))*micro;
-        float chroma=.88+.22*hash21(ij)-leak*.23-holes*.16;
-        shade=tint*chroma*(1.-gasket*.50);
-        normal_bump=-gasket*.0019-holes*.0021;
+        float chroma=.88+.22*hash21(ij)-leak*.15-holes*.068;
+        shade=tint*chroma*(1.+gasket*.10);
+        normal_bump=-gasket*.00035-holes*.00048;
         sheen=.97;
     } else if(surface==5){
         shade=tint*(.67+.27*noise2(q*vec2(122.,3.1))+.20*noise2(q*2.4));

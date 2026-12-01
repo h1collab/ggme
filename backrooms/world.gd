@@ -16,6 +16,7 @@ const Field = preload("res://backrooms/field94.gd")
 const Skinstealer = preload("res://backrooms/skinstealer.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
+const CARPET=preload("res://backrooms/lobby/carpet.webp")
 const COMPAT=preload("res://backrooms/lobby_compat.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
 const TYPE = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -83,6 +84,8 @@ var zero_lamps: Array[Dictionary]=[]
 var red_lamps:Array[OmniLight3D]=[]
 var red_base:Array[float]=[]
 var lobby_lightmap: ImageTexture
+var lobby_edges: Array[Rect2]=[]
+var lobby_contact_map: ImageTexture
 var zero_event: Blackout
 var depths: Depths
 var c324: Elevator324
@@ -138,7 +141,7 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 func _palette() -> void:
 	var sets := {
 		-1:["909784","5d655b","a7a899","8b9188","676d67","384046","bbc9c4","d8e1ba","747e6e"],
-		0:["c2ab6c","847452","b9ae91","978357","8e845f","635239","b5ac7a","fff5d3","6d634f"],
+		0:["baa466","beac85","b7aa8a","978357","8e845f","635239","b5ac7a","fff5d3","6d634f"],
 		1:["a18d85","6d5c5a","87807a","90837b","847a74","4f4946","a62f33","ff6954","55524c"],
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
@@ -159,10 +162,8 @@ func _palette() -> void:
 					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
 					m.set_shader_parameter("use_wall_scan",true)
 			else: _wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
-		if zone==0 and i==1 and ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
-			# Share the existing scan with the carpet; don't retain a second high-resolution asset.
-			m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
-			m.set_shader_parameter("use_wall_scan",true)
+		if zone==0 and i==1:
+			m.set_shader_parameter("carpet_data",CARPET)
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
@@ -311,12 +312,15 @@ func _tube(x: float,z: float,y: float, long: bool=false, red: bool=false) -> voi
 			for sign_side in [-1.,1.]:
 				var edge:=Vector3(sign_side*s.x*.464,0.,0.) if long else Vector3(0.,0.,sign_side*s.z*.464)
 				_box(Vector3(x,y-.076,z)+edge,trim,14)
-		for side in [-1.,1.]:
+		for side in ([-1.53,-.51,.51,1.53] if zone==0 else [-1.,1.]):
 			var across:=Vector3(side*s.x*.212,0,0) if long else Vector3(0,0,side*s.z*.212)
-			var bulb:=Vector3(.106,.031,s.z*.81) if long else Vector3(s.x*.81,.031,.106)
+			var width:=.048 if zone==0 else .106
+			var bulb:=Vector3(width,.031,s.z*.81) if long else Vector3(s.x*.81,.031,width)
 			_box(Vector3(x,y-.083,z)+across,bulb,18 if red else 9)
 			# Metal end plates contain the tubes and cover the gap to the ceiling grid.
-			var fore:=Vector3(0,0,side*s.z*.447) if long else Vector3(side*s.x*.447,0,0)
+			if zone==0 and absf(side)<1.: continue
+			var end_sign:=signf(side)
+			var fore:=Vector3(0,0,end_sign*s.z*.447) if long else Vector3(end_sign*s.x*.447,0,0)
 			var end:=Vector3(s.x*.93,.043,.051) if long else Vector3(.051,.043,s.z*.93)
 			_box(Vector3(x,y-.078,z)+fore,end,14)
 		if red:
@@ -381,15 +385,19 @@ func build_lobby_batch(rows:int=2)->bool:
 	if lobby_phase==1:
 		_lobby_optics()
 		_bin_lobby_collisions()
-		zero_event=Blackout.new()
-		add_child(zero_event)
 		lobby_phase=2
 		return false
 	if lobby_phase==2:
+		_bake_carpet_contact()
+		zero_event=Blackout.new()
+		add_child(zero_event)
+		lobby_phase=3
+		return false
+	if lobby_phase==3:
 		# Do not upload all MultiMesh buffers in the same process frame.
 		_flush(3)
 		if not batches.is_empty(): return false
-		lobby_phase=3
+		lobby_phase=4
 	return true
 
 func _grid(layout:Array)->void:
@@ -412,7 +420,10 @@ func _grid_row(y:int,h:float)->void:
 				var edge:=p+Vector2(d)*3.03
 				var thick:=Vector3(.22,h,6.18) if d.x else Vector3(6.18,h,.22)
 				_box(Vector3(edge.x,h/2,edge.y),thick,0 if zone==0 else 3,true)
-				_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
+				if zone==0:
+					_lobby_skirt(edge,Vector2(thick.x,thick.z))
+				else:
+					_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
 				if zone==0 and (x*9+y*5+absi(d.x))%5==0:
 					_lobby_outlet(edge,d)
 				if zone==0 and (x*11+y*7+absi(d.y))%13==1:
@@ -469,7 +480,7 @@ func _title_lobby()->void:
 		var ct:Vector2=part[0]
 		var panel:Vector2=part[1]
 		_box(Vector3(ct.x,1.53,ct.y),Vector3(panel.x,3.06,panel.y),0)
-		_box(Vector3(ct.x,.074,ct.y),Vector3(panel.x+.046,.145,panel.y+.046),5)
+		_lobby_skirt(ct,panel)
 	for x in range(22):
 		_box(Vector3(x*.98,3.056,18.),Vector3(.014,.016,29.6),27)
 	for z in range(31):
@@ -488,6 +499,46 @@ func _title_lobby()->void:
 	for id in range(10):
 		var mat:=materials[id] as ShaderMaterial
 		if mat!=null: mat.set_shader_parameter("lobby_fixtures",lobby_lightmap)
+
+	_bake_carpet_contact()
+
+func _lobby_skirt(at:Vector2, panel:Vector2)->void:
+	var size:=panel+Vector2(.046,.046)
+	# Slim hard toe and raised cap, no blocker changes.
+	_box(Vector3(at.x,.034,at.y),Vector3(size.x,.084,size.y),5)
+	_box(Vector3(at.x,.079,at.y),Vector3(size.x+.009,.012,size.y+.009),5)
+	var half:=size*.5
+	lobby_edges.append(Rect2(at-half,size))
+
+func _bake_carpet_contact()->void:
+	# Local contact occlusion baked from the actual walls, including seeded openings.
+	# One small R8 map and no contact lights, per-frame baking, or new draw batches.
+	var bounds:=Rect2(Vector2(-3.,-3.),Vector2(90.,66.))
+	const PIXELS:=4.
+	const REACH:=.78
+	var size:=Vector2i(bounds.size*PIXELS)
+	var data:=PackedByteArray()
+	data.resize(size.x*size.y)
+	for edge in lobby_edges:
+		var padded:=edge.grow(REACH)
+		var lo:=Vector2i(((padded.position-bounds.position)*PIXELS).floor()).max(Vector2i.ZERO)
+		var hi:=Vector2i(((padded.end-bounds.position)*PIXELS).ceil()).min(size)
+		for y in range(lo.y,hi.y):
+			var z:=bounds.position.y+(float(y)+.5)/PIXELS
+			var dz:=maxf(0.,maxf(edge.position.y-z,z-edge.end.y))
+			for x in range(lo.x,hi.x):
+				var u:=bounds.position.x+(float(x)+.5)/PIXELS
+				var dx:=maxf(0.,maxf(edge.position.x-u,u-edge.end.x))
+				var distance:=Vector2(dx,dz).length()
+				var shade:=1.-smoothstep(0.,REACH,distance)
+				var row:=y*size.x+x
+				var value:=roundi(shade*shade*255.)
+				if value>data[row]: data[row]=value
+	lobby_contact_map=ImageTexture.create_from_image(Image.create_from_data(size.x,size.y,false,Image.FORMAT_R8,data))
+	var carpet:=materials[1] as ShaderMaterial
+	carpet.set_shader_parameter("carpet_edges",lobby_contact_map)
+	carpet.set_shader_parameter("carpet_bounds",Vector4(bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y))
+	lobby_edges.clear()
 
 func _lobby_optics()->void:
 	var lamps:=Image.create(map[0].length(),map.size(),false,Image.FORMAT_RGBA8)
@@ -523,7 +574,7 @@ func _lobby_vent(edge:Vector2,d:Vector2i,h:float)->void:
 
 func _stub(p: Vector2,h: float) -> void:
 	_box(Vector3(p.x-1.95,h/2,p.y-1.85),Vector3(.72,h,.76),0,true)
-	_box(Vector3(p.x-1.95,.11,p.y-1.85),Vector3(.79,.22,.83),5)
+	_lobby_skirt(p+Vector2(-1.95,-1.85),Vector2(.72,.76))
 
 func _crates(p: Vector2) -> void:
 	_box(Vector3(p.x+1.62,.084,p.y+1.70),Vector3(1.55,.16,1.1),8,true)

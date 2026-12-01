@@ -152,7 +152,9 @@ func run() -> void:
 		if "--require-photo94" in OS.get_cmdline_user_args():
 			var scan:Variant=wall.get_shader_parameter("wall_scan")
 			check(scan!=null,"Android keeps the scanned wallpaper")
-			check(game.world.materials[1].get_shader_parameter("wall_scan")==scan and game.world.materials[1].get_shader_parameter("use_wall_scan")==true,"Wallpaper and carpet reuse one imported scan without increasing texture memory")
+			var carpet:Texture2D=game.world.materials[1].get_shader_parameter("carpet_data")
+			check(carpet==World.CARPET and carpet.get_size()==Vector2(512,512) and carpet.get_image().has_mipmaps(),"Android uses the shared small, mipmapped carpet texture instead of the wallpaper scan")
+			check(game.world.materials[1].get_shader_parameter("carpet_edges")==game.world.lobby_contact_map,"New carpet retains the staged contact map after the intro")
 	elif "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
 	var lamp_layout:=game.world.lobby_lightmap.get_image()
 	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")
