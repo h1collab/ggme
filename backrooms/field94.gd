@@ -421,6 +421,8 @@ func eye_ground(p: Vector2) -> float:
 	var y:=elevation(p)
 	if not is_instance_valid(bedroom): return y
 	var q:=bedroom.local(p)
+	if bedroom.secret_revealed and Rect2(2.72,.60,2.86,1.50).has_point(q):
+		return bedroom.position.y+.247
 	if absf(q.x)<2.89 and q.y>=-2.42 and q.y<3.60:
 		var ramp:=1.-smoothstep(2.53,3.57,q.y)
 		return lerpf(y,bedroom.position.y+.25,ramp)

@@ -50,9 +50,8 @@ public final class BackroomsPlayGamesPlugin extends GodotPlugin {
         activity.runOnUiThread(() -> {
             if (!usable(activity) || keyList == null || keyList.isEmpty()) return;
             for (String key : keyList.split(",")) {
-                if (earned.containsKey(key) || !key.matches("[a-z][a-z0-9_]{1,39}") || key.equals("project_id")) continue;
-                String resource = "backrooms_pgs_" + key;
-                int id = activity.getResources().getIdentifier(resource, "string", activity.getPackageName());
+                if (earned.containsKey(key)) continue;
+                int id = BackroomsPlayGamesIds.resourceId(key);
                 if (id != 0) earned.put(key, activity.getString(id));
             }
             checkAndFlush(activity);

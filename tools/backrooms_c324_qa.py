@@ -4,6 +4,7 @@ os.environ['OMP_THREAD_LIMIT']='1'
 from PIL import Image, ImageChops, ImageStat, ImageOps, ImageEnhance
 import xml.etree.ElementTree as ET
 apk,pkg,tag=sys.argv[1:]
+release_sanity=os.getenv('BACKROOMS_RELEASE_SANITY')=='1'
 out=Path(os.environ['RESULT_DIR']); adb=os.environ['ADB_BIN']; dev=os.environ['SERIAL']
 def a(*p,t=65):return s.check_output([adb,'-s',dev,*p],timeout=t,stderr=s.STDOUT)
 def sh(*p,t=65):return a('shell',*p,t=t)
@@ -43,6 +44,19 @@ def seeded_level1(title_pid):
         words=ocr(q).upper()
         if 'CONTINUE' in words and 'BACKROOMS' in words:
             (out/f'{tag}-garage-title.png').write_bytes(q.read_bytes())
+            if release_sanity:
+                assert click_words(p,'ACHIEVEMENTS'), 'No achievements button visible on release title'
+                time.sleep(2)
+                achievements = getshot('achievements')
+                ach_words = ocr(achievements).upper()
+                assert ('FIRST EXIT' in ach_words and 'HIDDEN ACHIEVEMENT' in ach_words), ach_words
+                assert not any(w in ach_words for w in ('IT SAW YOU','YOU NEVER LEFT','DON’T LOOK BACK')), ach_words
+                print('ACHIEVEMENTS_UI_PASS: first exit shown and unearned hidden titles concealed',flush=True)
+                assert click_words(achievements,'BACK'), 'No back button in achievements'
+                time.sleep(2)
+                p = getshot('title-return')
+                text = ocr(p).upper()
+                assert 'START RECORDING' in text, text
             tapped=False
             try: tapped=click_words(q,'CONTINUE')
             except s.TimeoutExpired: pass
@@ -315,9 +329,10 @@ try:
                             stable=getshot('level0-soak')
                             if alive()==same_pid and 'FIND RECORDERS' in ocr(stable).upper():
                                 print('SOAK_PASS: same Android process and playable Level 0 after at least four loop periods',flush=True)
-                                atlas(same_pid,stable,0)
-                                seeded_level1(same_pid)
-                                c324_walkout()
+                                if not release_sanity:
+                                    atlas(same_pid,stable,0)
+                                    seeded_level1(same_pid)
+                                    c324_walkout()
             break
         if not pid and i>=1:break
     else: print('TIMEOUT: no verified menu before cutoff',flush=True)

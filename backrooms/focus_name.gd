@@ -6,7 +6,7 @@ const WHITE := Color("fbfcff")
 
 static func point_height(kind: String, zone: int) -> float:
 	match kind:
-		"exit", "field_exit", "field_house", "pool_exit", "court_exit": return 1.48
+		"exit", "field_exit", "field_house", "pool_exit", "court_exit", "field_secret_door": return 1.48
 		"task": return 1.02 if zone == 0 else 1.46
 		"report", "court_log", "window", "valve", "c324_console": return 1.22
 		"field_task": return 1.13
@@ -15,7 +15,7 @@ static func point_height(kind: String, zone: int) -> float:
 
 static func radius(kind: String) -> float:
 	match kind:
-		"exit", "field_exit", "field_house", "pool_exit", "court_exit": return .53
+		"exit", "field_exit", "field_house", "pool_exit", "court_exit", "field_secret_door": return .53
 		"task", "report", "court_log", "window", "valve", "c324_console": return .30
 		_: return .21
 

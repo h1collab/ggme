@@ -104,6 +104,7 @@ func _set_page(value:int)->void:
 			_action(column,"new","NEW RECORDING" if archived else "PLAY LEVEL 94","02",false,func():_set_page(CONFIRM) if archived else callbacks["field"].call())
 			if int(data["records"])>0:
 				_action(column,"archive","FIELD ARCHIVE","%02d / %02d"%[data["records"],int(data.get("record_total",5))],false,callbacks["archive"])
+			_action(column,"achievements","ACHIEVEMENTS","",false,callbacks["achievements"])
 			_action(column,"settings","SETTINGS","",false,func():_set_page(OPTIONS))
 		OPTIONS:
 			primary=_action(column,"audio","AUDIO  /  "+("ON" if data["audio"] else "OFF"),"01",false,_toggle_audio)

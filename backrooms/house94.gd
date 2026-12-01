@@ -7,6 +7,9 @@ const TYPE=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const ENTRY := Vector2(0.,2.88)
 const TAPE := Vector2(-1.93,-.73)
 const FUTURE_TAPE := Vector2(2.37,-.29)
+const SECRET_DOOR := Vector2(2.88,1.35)
+const SECRET_RECEIVER := Vector2(4.87,1.34)
+const SECRET_THRESHOLD := Rect2(3.21,.69,2.18,1.40)
 var solid: Array[Rect2]=[]
 var door: Node3D
 var opened:=false
@@ -21,6 +24,14 @@ var quilt: MeshInstance3D
 var glass_count:=0
 var bedside_recorder: RecorderProp
 var future_recorder: RecorderProp
+var secret_room: Node3D
+var secret_wall: Node3D
+var secret_leaf: Node3D
+var secret_latch: MeshInstance3D
+var secret_revealed:=false
+var secret_open:=false
+var secret_swing:=0.
+var secret_solid: Array[Rect2]=[]
 
 func make(wood_material: Material, outer_material: Material) -> void:
 	wood=wood_material;siding=outer_material
@@ -63,9 +74,24 @@ func _shell() -> void:
 	var carpet:=_cloth("647479",178.)
 	_box(Vector3(0,.226,0),Vector3(5.94,.045,4.82),carpet)
 	for side in [-1,1]:
-		_box(Vector3(side*3.018,2.62,0),Vector3(.184,4.96,5.10),siding,true)
-		_box(Vector3(side*2.908,2.63,0),Vector3(.047,4.96,4.95),_color("91b0bb"))
-		_box(Vector3(side*2.880,.327,0),Vector3(.067,.147,4.8),pale)
+		if side<0:
+			_box(Vector3(-3.018,2.62,0),Vector3(.184,4.96,5.10),siding,true)
+			_box(Vector3(-2.908,2.63,0),Vector3(.047,4.96,4.95),_color("91b0bb"))
+			_box(Vector3(-2.880,.327,0),Vector3(.067,.147,4.8),pale)
+		else:
+			# One segment is a flush skin until the future tape plays to the end.
+			for span:Vector2 in [Vector2(-2.55,.65),Vector2(2.05,2.55)]:
+				var z:float=(span.x+span.y)*.5
+				var w:float=span.y-span.x
+				_box(Vector3(3.018,2.62,z),Vector3(.184,4.96,w),siding,true)
+				_box(Vector3(2.908,2.63,z),Vector3(.047,4.96,w),_color("91b0bb"))
+				_box(Vector3(2.880,.327,z),Vector3(.067,.147,w),pale)
+			_box(Vector3(3.018,3.825,1.35),Vector3(.184,2.57,1.40),siding)
+			_box(Vector3(2.908,3.825,1.35),Vector3(.047,2.57,1.40),_color("91b0bb"))
+			secret_wall=Node3D.new();add_child(secret_wall)
+			_box(Vector3(3.018,1.343,1.35),Vector3(.184,2.394,1.40),siding,false,secret_wall)
+			_box(Vector3(2.908,1.343,1.35),Vector3(.047,2.394,1.40),_color("91b0bb"),false,secret_wall)
+			_box(Vector3(2.880,.327,1.35),Vector3(.067,.147,1.40),pale,false,secret_wall)
 	# Front facade: leave a full-width doorway in the collidable shell.
 	_wall(-3.10,-.64,.22,5.12,2.51,false,true)
 	_wall(.64,3.10,.22,5.12,2.51,false,true)
@@ -198,11 +224,72 @@ func _lamp(where: Vector3,tint: Color,en: float,radius: float) -> OmniLight3D:
 	add_child(l)
 	return l
 
+func _secret_box(at:Vector3,s:Vector3,mat:Material,solid_box:bool=false)->MeshInstance3D:
+	if solid_box:
+		secret_solid.append(Rect2(Vector2(at.x,at.z)-Vector2(s.x,s.z)*.5,Vector2(s.x,s.z)))
+	return _box(at,s,mat,false,secret_room)
+
+func reveal_secret() -> void:
+	if secret_revealed: return
+	secret_revealed=true
+	secret_wall.hide()
+	secret_room=Node3D.new()
+	secret_room.name="HiddenSignalRoom"
+	add_child(secret_room)
+	var trim:=Facade.material("694f3f",4)
+	var plaster:=Facade.material("574e42",1)
+	var dark:=Facade.material("382e2b",0)
+	var floor_surface:=Facade.material("5f6559",1)
+	_secret_box(Vector3(4.24,.19,1.35),Vector3(2.65,.108,1.80),floor_surface)
+	_secret_box(Vector3(4.23,2.58,1.35),Vector3(2.73,.14,1.86),dark)
+	for z in [.49,2.21]:
+		_secret_box(Vector3(4.24,1.33,z),Vector3(2.65,2.42,.16),plaster,true)
+		_secret_box(Vector3(4.24,.31,z+(.085 if z<1. else -.085)),Vector3(2.65,.12,.037),trim)
+	_secret_box(Vector3(5.58,1.33,1.35),Vector3(.16,2.42,1.86),plaster,true)
+	for z in [.69,2.01]:
+		_secret_box(Vector3(2.91,1.39,z),Vector3(.21,2.25,.079),trim)
+	_secret_box(Vector3(2.91,2.51,1.35),Vector3(.21,.105,1.40),trim)
+	secret_leaf=Node3D.new();secret_room.add_child(secret_leaf)
+	secret_leaf.position=Vector3(3.015,.247,.715)
+	_box(Vector3(0,1.077,.63),Vector3(.072,2.152,1.26),dark,false,secret_leaf)
+	for z in [.10,1.16]:
+		_box(Vector3(-.043,1.08,z),Vector3(.025,2.02,.049),trim,false,secret_leaf)
+	_box(Vector3(-.055,1.043,1.103),Vector3(.07,.22,.102),trim,false,secret_leaf)
+	secret_latch=_box(Vector3(-.104,1.048,1.102),Vector3(.071,.047,.12),Facade.material("c0875c",4),false,secret_leaf)
+	_secret_box(Vector3(5.12,.664,1.35),Vector3(.71,.84,.90),dark,true)
+	_secret_box(Vector3(5.10,1.106,1.35),Vector3(.57,.104,.72),trim)
+	_secret_box(Vector3(5.10,1.253,1.35),Vector3(.36,.20,.51),Facade.material("31393a",4))
+	_secret_box(Vector3(4.91,1.257,1.35),Vector3(.02,.07,.30),_color("b1796d"))
+	for slot in 7:
+		_secret_box(Vector3(4.903,1.201,1.15+slot*.067),Vector3(.018,.02,.031),_color("251b19"))
+	_secret_box(Vector3(4.94,1.47,1.14),Vector3(.04,.31,.043),trim)
+	var radio:=Label3D.new()
+	radio.name="ReceiverDisplay"
+	radio.font=TYPE;radio.font_size=54;radio.pixel_size=.0022
+	radio.text="1000"
+	radio.modulate=Color("f9a58e")
+	radio.outline_size=0
+	radio.position=Vector3(4.89,1.275,1.35)
+	radio.rotation.y=-PI*.5
+	secret_room.add_child(radio)
+	var red:=_lamp(Vector3(5.14,2.27,1.34),Color("f47d6d"),.75,3.4)
+	red.reparent(secret_room)
+	_secret_box(Vector3(5.13,2.476,1.35),Vector3(.21,.054,.64),trim)
+
+func open_secret(instant:bool=false) -> void:
+	if not secret_revealed: return
+	secret_open=true
+	if instant: secret_swing=1.
+	secret_leaf.rotation.y=1.77*smoothstep(0.,1.,secret_swing)
+
+func inside_secret(p:Vector2) -> bool:
+	return secret_revealed and secret_swing>=.72 and SECRET_THRESHOLD.has_point(local(p))
+
 func local(p: Vector2) -> Vector2:
 	return p-Vector2(position.x,position.z)
 
 func contains(p: Vector2) -> bool:
-	return Rect2(-2.86,-2.40,5.72,4.90).has_point(local(p))
+	return Rect2(-2.86,-2.40,5.72,4.90).has_point(local(p)) or inside_secret(p)
 
 func open_door() -> void:
 	opened=true
@@ -210,7 +297,10 @@ func open_door() -> void:
 func blocked(p: Vector2,r: float) -> bool:
 	var q:=local(p)
 	if swing<.72 and Rect2(-.605,2.44,1.21,.13).grow(r).has_point(q): return true
+	if secret_swing<.72 and Rect2(2.90,.65,.215,1.40).grow(r).has_point(q): return true
 	for b in solid:
+		if b.grow(r).has_point(q): return true
+	for b in secret_solid:
 		if b.grow(r).has_point(q): return true
 	return false
 
@@ -218,5 +308,8 @@ func animate(dt: float,dusk: float) -> void:
 	if opened:
 		swing=move_toward(swing,1.0,dt*1.75)
 		door.rotation.y=1.65*smoothstep(0.,1.,swing)
+	if secret_open:
+		secret_swing=move_toward(secret_swing,1.,dt*1.52)
+		secret_leaf.rotation.y=1.77*smoothstep(0.,1.,secret_swing)
 	day_fill.light_energy=lerpf(.93,.43,dusk)
 	side_light.light_energy=lerpf(.32,.58,dusk)

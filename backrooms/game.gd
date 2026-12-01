@@ -1,5 +1,6 @@
 extends Node3D
 
+const AchievementStore=preload("res://backrooms/achievements.gd")
 const Studio=preload("res://backrooms/studio_ident.gd")
 const Title=preload("res://backrooms/title_front.gd")
 const Survey=preload("res://backrooms/survey_map.gd")
@@ -48,7 +49,7 @@ const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const STARTUP_GUARD := "user://title-starting.flag"
 const INTRO_DURATION := 6.41
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE, ACHIEVEMENTS, SECRET_END }
 
 var state:=State.STUDIO
 var studio:Studio
@@ -140,6 +141,20 @@ var deaths:=0
 var saved_stage:=-1
 var chapter_one_done:=false
 var field_done:=false
+var field_secret_revealed:=false
+var field_secret_open:=false
+var field_secret_signal:=false
+var back_echo:=false
+var achievements_from:=State.TITLE
+var achievement_store:AchievementStore
+var achievement_panel:PanelContainer
+var achievement_title:Label
+var achievement_queue:Array[String]=[]
+var achievement_age:=0.
+var secret_end_heading:Label
+var secret_end_copy:Label
+var secret_end_back:Button
+var secret_end_beat:=-1
 var reduced:=false
 var display_touch:=false
 var movement_id:=-1
@@ -233,6 +248,8 @@ func _ready() -> void:
 	add_child(sound)
 	sound.mute(not selected_music)
 	_interface()
+	achievement_store=get_node("/root/BackroomsAchievements") as AchievementStore
+	achievement_store.unlocked.connect(_queue_achievement)
 	torch.hide()
 	_mode(State.STUDIO)
 	force_still_ident=startup_retry
@@ -346,6 +363,9 @@ func _load_save() -> void:
 		var legacy:=int(c.get_value("game","stage",-1))
 		chapter_one_done=bool(c.get_value("game","chapter_one_done",false)) or legacy==3
 		field_done=bool(c.get_value("game","field_done",false))
+		field_secret_revealed=bool(c.get_value("game","field_secret_revealed",false))
+		field_secret_open=bool(c.get_value("game","field_secret_open",false)) and field_secret_revealed
+		field_secret_signal=bool(c.get_value("game","field_secret_signal",false)) and field_secret_open
 		zero_cleared=bool(c.get_value("game","zero_blackout_cleared",false))
 		saved_stage=legacy if legacy in [-1,0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT,C324] else -1
 		reduced=bool(c.get_value("options","reduced_motion",false))
@@ -366,6 +386,9 @@ func _save() -> void:
 	c.set_value("game","stage",saved_stage)
 	c.set_value("game","chapter_one_done",chapter_one_done)
 	c.set_value("game","field_done",field_done)
+	c.set_value("game","field_secret_revealed",field_secret_revealed)
+	c.set_value("game","field_secret_open",field_secret_open)
+	c.set_value("game","field_secret_signal",field_secret_signal)
 	c.set_value("game","zero_blackout_cleared",zero_cleared)
 	c.set_value("options","reduced_motion",reduced)
 	c.set_value("options","sound",selected_music)
@@ -397,6 +420,9 @@ func _reset_recording()->void:
 	_new_layout()
 	deaths=0
 	field_done=false
+	field_secret_revealed=false
+	field_secret_open=false
+	field_secret_signal=false
 	campaign_done=false
 	read_mask=0
 	c324_at_landing=false
@@ -431,7 +457,9 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	arrival_fade=0.;cam.fov=73.
 	cam.far=218. if zone==FIELD_ZONE else 165.
 	depth_progress=0
-	if zone==FIELD_ZONE: world.items=world.field.items
+	if zone==FIELD_ZONE:
+		world.items=world.field.items
+		if field_secret_revealed: _restore_field_secret()
 	if zone==C324:
 		world.items=world.c324.items.duplicate()
 		for item in world.items:
@@ -460,6 +488,7 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	enemy=Vector2(0,-5) if zone==1 else Vector2(60,42)
 	enemy_tick=0.0; enemy_alarm=0.0; enemy_nodes.clear();patrol_at=0
 	grace=2.40 if zone==1 else 1.8
+	back_echo=false
 	dialogue_flag=0
 	if zone in [2,FIELD_ZONE]:
 		for i in 3:
@@ -520,6 +549,9 @@ func _field_prepared()->bool:
 func _queue_field_shortcut()->void:
 	_new_layout()
 	field_done=false
+	field_secret_revealed=false
+	field_secret_open=false
+	field_secret_signal=false
 	campaign_done=false
 	c324_at_landing=false
 	_request_loading(FIELD_ZONE,_field_shortcut)
@@ -572,7 +604,7 @@ func _mode(m: int) -> void:
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.CLASS_GUIDE]
+	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.CLASS_GUIDE,State.ACHIEVEMENTS,State.SECRET_END]
 	c324_film.visible=state in [State.C324_RIDE,State.C324_FINALE]
 	if c324_film.visible:
 		c324_lens.set_shader_parameter("reduced_motion",reduced)
@@ -592,7 +624,7 @@ func _mode(m: int) -> void:
 			_title_camera()
 			title_front.show_home(
 				{"saved":saved_stage>=0 or chapter_one_done,"checkpoint":_checkpoint_name(),"records":_archive_count(),"record_total":RECORD_TOTAL,"audio":selected_music,"reduced":reduced},
-				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":_menu_new_recording,"audio":_toggle_audio_option,"motion":_toggle_camera_option},
+				{"continue":_menu_continue,"archive":func():_archive(State.TITLE),"field":_queue_field_shortcut,"new":_menu_new_recording,"audio":_toggle_audio_option,"motion":_toggle_camera_option,"achievements":func():_show_achievements(State.TITLE)},
 				display_touch)
 		State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO:
 			shade.color=Color(0,0,0,0)
@@ -606,10 +638,13 @@ func _mode(m: int) -> void:
 			else: _text("WASD  MOVE     SHIFT  SPRINT     E  USE     F  LIGHT     M  MAP     ESC  PAUSE",20,PAPER)
 			_button("RESUME",func():_mode(State.PLAY),true)
 			_button("FIELD ARCHIVE   /   %d OF %d"%[_archive_count(),RECORD_TOTAL],func():_archive(State.PAUSE))
+			_button("ACHIEVEMENTS",func():_show_achievements(State.PAUSE))
 			_button("AUDIO: "+("ON" if selected_music else "OFF"),func():selected_music=not selected_music;sound.mute(not selected_music);_save();_mode(State.PAUSE))
 			_button("CAMERA MOTION: "+("REDUCED" if reduced else "FULL"),func():reduced=not reduced;_save();_mode(State.PAUSE))
 			_button("MAIN MENU",_menu_exit)
 		State.ARCHIVE: _archive_screen()
+		State.ACHIEVEMENTS: _achievements_screen()
+		State.SECRET_END: _secret_ending_screen()
 		State.CLASS_GUIDE:
 			_text("FIELD ARCHIVE   /   SURVIVAL INDEX",25,GOLD)
 			core.add_child(ArchiveClasses.legend())
@@ -623,6 +658,8 @@ func _mode(m: int) -> void:
 			_text("LEVEL C-324  /  FLOOR 1000",23,Color("c4d4bd"))
 			_text("RESEARCH SUIT  /  SKP_GAMES  ·  CC BY 4.0",15,Color("a7a998"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
+			if field_secret_signal:
+				_button("REPLAY SECOND CALL" if achievement_store.has_unlocked("you_never_left") else "ANSWER THE SECOND CALL",_start_secret_ending)
 			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
@@ -903,6 +940,7 @@ func _interface() -> void:
 	survey=Survey.new();_fill(survey,ui);survey.hide()
 	studio=Studio.new();_fill(studio,ui)
 	_c324_film_interface(ui)
+	_create_achievement_notice()
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -973,6 +1011,8 @@ func _notification(what: int) -> void:
 			State.PAUSE,State.READING: _mode(State.PLAY)
 			State.ARCHIVE: _leave_archive()
 			State.CLASS_GUIDE: _mode(State.ARCHIVE)
+			State.ACHIEVEMENTS: _mode(achievements_from)
+			State.SECRET_END: _mode(State.END)
 			State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO: _film_action()
 
 
@@ -1006,6 +1046,8 @@ func _input(event: InputEvent) -> void:
 				State.PAUSE,State.READING: _mode(State.PLAY)
 				State.ARCHIVE: _leave_archive()
 				State.CLASS_GUIDE: _mode(State.ARCHIVE)
+				State.ACHIEVEMENTS: _mode(achievements_from)
+				State.SECRET_END: _mode(State.END)
 				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 				State.INTRO: _skip_intro()
 				State.FUTURE: _stop_future()
@@ -1096,6 +1138,7 @@ func _process(dt: float) -> void:
 			aim_clock=.045
 			_update_aimed_name()
 	age+=dt;state_time+=dt
+	_tick_achievement_notice(dt)
 	_check_transfer(dt)
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
@@ -1110,6 +1153,7 @@ func _process(dt: float) -> void:
 		State.FUTURE: _future_tick(state_time)
 		State.C324_RIDE: _c324_ride(state_time)
 		State.C324_FINALE: _c324_finale(state_time)
+		State.SECRET_END: _tick_secret_ending(state_time)
 		State.PLAY:
 			hints.assist(state_time,zone==0 and not world.zero_event.triggered)
 			if arrival_fade>0.:
@@ -1173,6 +1217,8 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 			sound.cue(4)
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
+	if zone==FIELD_ZONE and field_secret_open and world.field.bedroom.inside_secret(position2):
+		achievement_store.unlock("that_door_wasnt_there")
 	if is_instance_valid(world.depths): world.depths.tick(dt)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
@@ -1188,9 +1234,11 @@ func _blackout_tick(dt: float) -> void:
 	var forward:=Vector3(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
 	var delta:=Vector2(Blackout.MARK.x,Blackout.MARK.z)-position2
 	var facing: bool=false
-	if torch_on and delta.length_squared()<256.:
+	if delta.length_squared()<256. and (torch_on or (event.running_time>=Blackout.SHOW_AFTER and not achievement_store.has_unlocked("it_saw_you"))):
 		facing=world.clear_line(position2,Vector2(Blackout.MARK.x,Blackout.MARK.z))
 	event.advance(dt,Vector3(position2.x,1.62,position2.y),forward,torch_on,facing)
+	if event.intensity>.24 and facing and forward.dot(Vector3(delta.x,Blackout.MARK.y-1.62,delta.y).normalized())>.72:
+		achievement_store.unlock("it_saw_you")
 	world.blackout_lights(event.power_clock)
 	if not event.dismissed and event.waves<Blackout.GROUP_TICKS.size() and event.running_time>=Blackout.GROUP_TICKS[event.waves]:
 		event.waves+=1
@@ -1232,12 +1280,14 @@ func _chase(dt: float) -> void:
 		var forward:=clampf(position2.y-enemy.y,-speed*dt,speed*dt)
 		enemy=world.slide(enemy,Vector2(move_toward(enemy.x,lane,dt*4.8)-enemy.x,forward),.15)
 	world.pose_enemy(enemy,PI,age,.96 if grace<=0 else .0)
+	_try_back_echo()
 	if grace<=0 and enemy.distance_to(position2)<.98:
 		_retry("The hall dragged the recording back. Run, then switch sides around the carts.")
 
 func _patrol(dt: float,loud: bool) -> void:
 	var seen:=enemy.distance_to(position2)<(9.8 if torch_on else 5.4) and world.clear_line(enemy,position2)
 	if seen or (loud and enemy.distance_to(position2)<8.4): enemy_alarm=2.8
+	if seen: achievement_store.unlock("it_saw_you")
 	else: enemy_alarm=maxf(0,enemy_alarm-dt)
 	var loop: Array[Vector2i]=[Vector2i(10,7),Vector2i(10,3),Vector2i(6,3),Vector2i(3,7),Vector2i(8,7)]
 	var close:=world.cell(enemy)
@@ -1300,6 +1350,19 @@ func _interact() -> void:
 		_depth_action(item)
 	elif item.kind=="field_future":
 		_start_future()
+	elif item.kind=="field_secret_door":
+		field_secret_open=true
+		world.field.bedroom.open_secret()
+		_sync_field_secret_items()
+		_save()
+		sound.cue(12)
+		_note("YOU  /  There was a wall here before.",4.8)
+	elif item.kind=="field_secret_receiver":
+		if not world.field.bedroom.inside_secret(position2): return
+		field_secret_signal=true
+		_save()
+		sound.cue(7)
+		_note("RECEIVER  /  Second call queued for Floor 1000.",5.2)
 	elif item.kind=="field_house":
 		world.field.bedroom.open_door()
 		sound.cue(12)
@@ -1312,6 +1375,7 @@ func _interact() -> void:
 		if not collected[n]:
 			collected[n]=true
 			world.activate(n)
+			if collected.count(true)==3: achievement_store.unlock("on_the_air")
 			stored_mask|=1<<n
 			_save()
 			sound.cue(7)
@@ -1335,6 +1399,7 @@ func _interact() -> void:
 			_recording(i)
 		elif newly:
 			world.activate(i,true)
+			if collected.count(true)==3: achievement_store.unlock("power_restored")
 			sound.cue(3)
 			_note("LIFT 01  /  Ready. Passenger request: Nora Vale." if collected.count(true)==3 else Archive.BREAKERS[i],4.)
 		if newly and saved_stage==zone:
@@ -1391,6 +1456,8 @@ func _refresh() -> void:
 		elif item.kind=="field_house": prompt="OPEN HOUSE 01"
 		elif item.kind=="field_bedside": prompt="PLAY BEDSIDE TAPE"
 		elif item.kind=="field_future": prompt="PLAY FUTURE TAPE"
+		elif item.kind=="field_secret_door": prompt="OPEN UNMARKED DOOR"
+		elif item.kind=="field_secret_receiver" and world.field.bedroom.inside_secret(position2): prompt="TUNE SECOND CALL" if not field_secret_signal else "CHECK RECEIVER"
 		elif item.kind=="field_task" and not collected[item.i]: prompt="TUNE RELAY %02d"%(item.i+1)
 		elif item.kind=="report": prompt="READ LIFT LOG"
 		elif zone==0: prompt=("REPLAY 0%d" if collected[item.i] else "PLAY TAPE 0%d")%(item.i+1)
@@ -1555,6 +1622,8 @@ func _finish_intro() -> void:
 	_note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
 
 func _start_transit(level: int,label: String) -> void:
+	if zone==0 and level==1: achievement_store.unlock("first_exit")
+	if zone==1 and level==2: achievement_store.unlock("steel_door")
 	next_stage=level;transition_label=label
 	_mode(State.TRANSIT)
 	sound.cue(5 if level==3 else 4)
@@ -1624,6 +1693,7 @@ func _chase_intro_tick(t:float)->void:
 		sound.cue(2)
 	if t>=2.26 and (chase_cues&2)==0:
 		chase_cues|=2
+		achievement_store.unlock("it_saw_you")
 		sound.ambient(9)
 		sound.cue(14)
 	if t>=2.63 and (chase_cues&4)==0:
@@ -1769,6 +1839,7 @@ func _depth_action(item: Dictionary) -> void:
 			var flag:=1<<int(item.i)
 			if (depth_progress & flag)==0:
 				_set_depth_progress(depth_progress|flag)
+				if depth_progress==3: achievement_store.unlock("below_the_surface")
 				sound.cue(7)
 				_note("PUMP ONLINE  /  Observation exit is open." if depth_progress==3 else "PUMP ONLINE  /  One more line has to be primed.",4.)
 			else: _note("PUMP PANEL  /  Line is already live.",2.5)
@@ -1832,7 +1903,7 @@ func _start_future() -> void:
 	_mode(State.FUTURE)
 	_future_tick(0.)
 
-func _stop_future() -> void:
+func _stop_future(complete:bool=false) -> void:
 	if state!=State.FUTURE: return
 	world.remove_child(future)
 	future.queue_free()
@@ -1842,11 +1913,18 @@ func _stop_future() -> void:
 	_mode(State.PLAY)
 	cam.fov=73.
 	_camera(0.)
-	_note("YOU  /  That was my suit. The tape is dated tomorrow.",4.8)
+	if complete and not field_secret_revealed:
+		field_secret_revealed=true
+		_restore_field_secret()
+		_save()
+		sound.cue(11)
+		_note("YOU  /  The date is tomorrow. Was that door here before?",5.8)
+	else:
+		_note("YOU  /  That was my suit. The tape is dated tomorrow.",4.8)
 
 func _future_tick(t: float) -> void:
 	if t>=Future.LENGTH:
-		_stop_future()
+		_stop_future(true)
 		return
 	var shot:=0 if t<5. else (1 if t<11.4 else 2)
 	if shot!=future_chapter:
@@ -2091,5 +2169,196 @@ func _c324_finale(t:float)->void:
 	c324_second_line.modulate.a=smoothstep(5.7,7.33,t)*(1.-smoothstep(11.25,12.65,t)) if c324_cleared_sill else 0.
 	if t>=C324_FINALE_LENGTH and c324_cleared_sill:
 		campaign_done=true
+		achievement_store.unlock("floor_1000")
 		_save()
 		_mode(State.END)
+
+func _show_achievements(origin:int)->void:
+	achievements_from=origin
+	_mode(State.ACHIEVEMENTS)
+
+func _achievements_screen()->void:
+	var rows:=AchievementStore.DEFINITIONS
+	var earned:=achievement_store.unlocked_ids()
+	var xp:=0
+	for id in earned: xp+=int(achievement_store.definition(id).xp)
+	_text("PLAYER RECORD  /  %02d OF %02d  ·  %d XP"%[earned.size(),rows.size(),xp],22,GOLD)
+	_text("ACHIEVEMENTS",59,PAPER,HEAD)
+	var grid:=GridContainer.new()
+	grid.columns=2
+	grid.add_theme_constant_override("h_separation",12)
+	grid.add_theme_constant_override("v_separation",7)
+	core.add_child(grid)
+	for data in rows:
+		var has:bool=achievement_store.has_unlocked(data.id)
+		var hidden:bool=data.hidden and not has
+		var headline:="Hidden Achievement" if hidden else str(data.title)
+		var body:="Keep exploring." if hidden else str(data.description)
+		var plaque:=PanelContainer.new()
+		plaque.custom_minimum_size=Vector2(465,62)
+		plaque.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var style:=_panel(Color("233128") if has else Color("171e19"),Color("856445") if has else Color("48433a"),14)
+		style.content_margin_top=3;style.content_margin_bottom=4
+		plaque.add_theme_stylebox_override("panel",style)
+		var stack:=VBoxContainer.new()
+		stack.add_theme_constant_override("separation",0)
+		plaque.add_child(stack)
+		var heading:=Label.new()
+		heading.text=headline if hidden else "%s   ·   %s"%["UNLOCKED" if has else "LOCKED",headline]
+		heading.add_theme_font_override("font",HEAD)
+		heading.add_theme_font_size_override("font_size",25)
+		heading.add_theme_color_override("font_color",GOLD if has else PAPER)
+		stack.add_child(heading)
+		var detail:=Label.new()
+		detail.text=body if hidden else "%s  /  %d XP"%[body,data.xp]
+		detail.add_theme_font_override("font",BODY)
+		detail.add_theme_font_size_override("font_size",19)
+		detail.add_theme_color_override("font_color",Color("bdc4b8"))
+		stack.add_child(detail)
+		grid.add_child(plaque)
+	var play_games:=get_node_or_null("/root/BackroomsPlayGames")
+	if play_games!=null and play_games.call("is_configured"):
+		_button("GOOGLE PLAY ACHIEVEMENTS",func():play_games.call("open_achievements"))
+	_button("BACK",func():_mode(achievements_from),true)
+
+func _create_achievement_notice()->void:
+	achievement_panel=PanelContainer.new()
+	achievement_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(achievement_panel)
+	achievement_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	achievement_panel.offset_left=-362;achievement_panel.offset_right=-24
+	achievement_panel.offset_top=100
+	var style:=_panel(Color(.055,.080,.062,.97),Color("b68956"),15)
+	style.set_border_width_all(1);style.border_width_left=3
+	style.content_margin_top=6;style.content_margin_bottom=8
+	achievement_panel.add_theme_stylebox_override("panel",style)
+	var stack:=VBoxContainer.new()
+	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation",0)
+	achievement_panel.add_child(stack)
+	var label:=Label.new()
+	label.text="ACHIEVEMENT UNLOCKED"
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font",HEAD)
+	label.add_theme_font_size_override("font_size",18)
+	label.add_theme_color_override("font_color",GOLD)
+	stack.add_child(label)
+	achievement_title=Label.new()
+	achievement_title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	achievement_title.add_theme_font_override("font",BODY)
+	achievement_title.add_theme_font_size_override("font_size",23)
+	achievement_title.add_theme_color_override("font_color",PAPER)
+	stack.add_child(achievement_title)
+	achievement_panel.hide()
+
+func _queue_achievement(id:String)->void:
+	achievement_queue.append(id)
+
+func _tick_achievement_notice(dt:float)->void:
+	if state not in [State.PLAY,State.END,State.PAUSE,State.SECRET_END]:
+		achievement_panel.hide()
+		return
+	if achievement_age<=0.:
+		if achievement_queue.is_empty():
+			achievement_panel.hide()
+			return
+		var data:=achievement_store.definition(achievement_queue.pop_front())
+		achievement_title.text="%s  ·  %d XP"%[data.title,data.xp]
+		achievement_age=3.45
+	achievement_age=maxf(0.,achievement_age-dt)
+	achievement_panel.modulate.a=smoothstep(.03,.25,achievement_age)
+	achievement_panel.show()
+
+func _try_back_echo()->void:
+	if back_echo or state!=State.PLAY or zone!=1: return
+	var delta:=enemy-position2
+	var facing:=Vector2(-sin(yaw),-cos(yaw))
+	# Turning is voluntary and must line up with the live entity, not a cutscene.
+	if delta.y>-.65 or delta.length_squared()>169. or facing.dot(delta.normalized())<.78:
+		return
+	if not world.clear_line(position2,enemy): return
+	back_echo=true
+	sound.cue(14)
+	_note("BEHIND YOU  /  The scream has your voice.",4.1)
+	achievement_store.unlock("dont_look_back")
+	achievement_store.unlock("it_saw_you")
+
+func _restore_field_secret()->void:
+	var house:=world.field.bedroom
+	if not is_instance_valid(house): return
+	house.reveal_secret()
+	if field_secret_open: house.open_secret(true)
+	_sync_field_secret_items()
+
+func _sync_field_secret_items()->void:
+	var house:=world.field.bedroom
+	for i in range(world.items.size()-1,-1,-1):
+		if world.items[i].kind in ["field_secret_door","field_secret_receiver"]: world.items.remove_at(i)
+	var anchor:=Vector2(house.position.x,house.position.z)
+	if not field_secret_open:
+		world.items.append({"kind":"field_secret_door","i":0,"at":anchor+house.SECRET_DOOR,"focus_name":"Unmarked Door"})
+	else:
+		world.items.append({"kind":"field_secret_receiver","i":0,"at":anchor+house.SECRET_RECEIVER,"focus_name":"Second Call Receiver"})
+
+func _start_secret_ending()->void:
+	if state!=State.END or not campaign_done or not field_secret_signal: return
+	secret_end_beat=-1
+	_mode(State.SECRET_END)
+	_tick_secret_ending(0.)
+
+func _secret_ending_screen()->void:
+	shade.color=Color("120d0e")
+	var dark_plate:=PanelContainer.new()
+	dark_plate.custom_minimum_size=Vector2(600,294)
+	var rim:=_panel(Color("130f10"),Color("72463c"),26)
+	rim.content_margin_top=27;rim.content_margin_bottom=30
+	dark_plate.add_theme_stylebox_override("panel",rim)
+	var words:=VBoxContainer.new()
+	words.add_theme_constant_override("separation",9)
+	dark_plate.add_child(words)
+	core.add_child(dark_plate)
+	var channel:=Label.new()
+	channel.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	channel.text="SECOND CALL   /   23:47"
+	channel.add_theme_font_override("font",BODY)
+	channel.add_theme_font_size_override("font_size",23)
+	channel.add_theme_color_override("font_color",Color("d6a082"))
+	words.add_child(channel)
+	secret_end_heading=Label.new()
+	secret_end_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	secret_end_heading.add_theme_font_override("font",HEAD)
+	secret_end_heading.add_theme_font_size_override("font_size",66)
+	secret_end_heading.add_theme_color_override("font_color",Color("eac9af"))
+	words.add_child(secret_end_heading)
+	secret_end_copy=Label.new()
+	secret_end_copy.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	secret_end_copy.add_theme_font_override("font",BODY)
+	secret_end_copy.add_theme_font_size_override("font_size",27)
+	secret_end_copy.add_theme_color_override("font_color",Color("d8b8b0"))
+	words.add_child(secret_end_copy)
+	var btn:=_btn("RETURN TO ENDING",Vector2(295,48),true)
+	btn.pressed.connect(func():_mode(State.END))
+	core.add_child(btn)
+	secret_end_back=btn
+	secret_end_back.hide()
+
+func _tick_secret_ending(t:float)->void:
+	var beat:=0 if t<2.65 else (1 if t<5.4 else (2 if t<8.75 else 3))
+	if beat!=secret_end_beat:
+		secret_end_beat=beat
+		secret_end_heading.text=["FLOOR 1000","PASSENGER FOUND","LEVEL 0","YOU NEVER LEFT"][beat]
+		secret_end_copy.text=[
+			"The handset rings on the other side of the door.",
+			"DISPATCH  /  You're late for the night shift.",
+			"Under the carpet, the lift is still moving.",
+			"Dispatch? My radio isn't receiving anything.",
+		][beat]
+		sound.cue([6,9,10,11][beat])
+		if beat==3:
+			achievement_store.unlock("you_never_left")
+			secret_end_back.show()
+	if not reduced:
+		var edge:float=[0.,2.65,5.4,8.75][beat]
+		var alpha:=smoothstep(edge-.025,edge+.28,t)
+		secret_end_heading.modulate.a=alpha
+		secret_end_copy.modulate.a=alpha

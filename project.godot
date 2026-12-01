@@ -10,6 +10,10 @@ config/features=PackedStringArray("4.7","Mobile")
 boot_splash/bg_color=Color(0.0196,0.0471,0.1098,1)
 boot_splash/show_image=false
 
+[autoload]
+BackroomsAchievements="*res://backrooms/achievements.gd"
+BackroomsPlayGames="*res://backrooms/play_games.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
