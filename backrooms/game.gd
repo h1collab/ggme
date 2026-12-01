@@ -49,6 +49,10 @@ const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const STARTUP_GUARD := "user://title-starting.flag"
 const INTRO_DURATION := 6.41
+const SwitchProfile=preload("res://backrooms/switch_profile.gd")
+var switch_mode:=false
+var switch_pad:=-1
+
 enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE, ACHIEVEMENTS, SECRET_END }
 
 var state:=State.STUDIO
@@ -217,8 +221,14 @@ var in_bedroom:=false
 var room_time:=0.
 
 func _ready() -> void:
+	switch_mode=SwitchProfile.enabled()
+	if switch_mode:
+		get_viewport().size_changed.connect(_switch_render_budget)
+		_switch_render_budget()
+		Input.joy_connection_changed.connect(_switch_pad_changed)
+		if not Input.get_connected_joypads().is_empty(): switch_pad=Input.get_connected_joypads()[0]
 	cautious_lobby=OS.has_feature("android") or "--lobby-compatible" in OS.get_cmdline_user_args()
-	display_touch=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+	display_touch=not switch_mode and (OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args())
 	mobile_title=OS.has_feature("android") or "--android-title" in OS.get_cmdline_user_args()
 	if mobile_title:
 		startup_retry=FileAccess.file_exists(STARTUP_GUARD)
@@ -228,7 +238,7 @@ func _ready() -> void:
 		var destination:Variant=interrupted.get_value("transition","destination",-2)
 		if destination is int and destination in TRANSFER_DESTINATIONS: interrupted_destination=destination
 	recovery_mode=interrupted_destination!=-2
-	if OS.has_feature("mobile"):
+	if not switch_mode and OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
 		_mobile_budget()
 	_load_save()
@@ -309,6 +319,7 @@ func _mobile_budget() -> void:
 	_apply_mobile_budget(zone)
 
 func _apply_mobile_budget(target:int) -> void:
+	if switch_mode: return
 	var vp:=get_viewport()
 	var pixels:=Vector2(get_window().size)
 	# Level 0 retains exactly the original mobile resolution, even on retry.
@@ -585,9 +596,9 @@ func _mode(m: int) -> void:
 	_say("")
 	_reset_touch()
 	var playable:=state==State.PLAY
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if playable and not display_touch and not switch_mode else (Input.MOUSE_MODE_HIDDEN if switch_mode else Input.MOUSE_MODE_VISIBLE)
 	hud.visible=playable or state in [State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO]
-	hints.apply_mode(4 if state==State.FUTURE else (3 if state in [State.LIFT,State.INTRO,State.CHASE_INTRO] else ((2 if display_touch else 1) if playable else 0)))
+	hints.apply_mode(4 if state==State.FUTURE else (3 if state in [State.LIFT,State.INTRO,State.CHASE_INTRO] else ((2 if display_touch else (5 if switch_mode else 1)) if playable else 0)))
 	prompt_ready=false
 	room_stamp.visible=playable and in_bedroom
 	for element in [future_filter,future_stamp,future_rec,future_caption]:
@@ -631,7 +642,10 @@ func _mode(m: int) -> void:
 		State.PAUSE:
 			_text("FIELD ARCHIVE   /   01",20,GOLD)
 			_text("RECORDING PAUSED",64,PAPER,HEAD)
-			if display_touch:
+			if switch_mode:
+				_text("LEFT STICK  MOVE   /   RIGHT STICK  LOOK   /   L  SPRINT",20,PAPER)
+				_text("A  USE   /   B  BACK   /   X  MAP   /   Y  LIGHT   /   +  PAUSE",20,PAPER)
+			elif display_touch:
 				_text("DRAG LEFT TO MOVE   /   SWIPE RIGHT TO LOOK",20,PAPER)
 				_text("TAP THE E PROMPT TO USE   /   PUSH LEFT FARTHER TO SPRINT",19,PAPER)
 				_text("TWO-FINGER TAP ON THE RIGHT: FLASHLIGHT",19,PAPER)
@@ -665,6 +679,7 @@ func _mode(m: int) -> void:
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state!=State.MAP: survey.hide()
 	if state==State.PLAY: _refresh()
+	if switch_mode and modal.visible: _switch_focus_first(core)
 
 func _toggle_audio_option()->void:
 	selected_music=not selected_music
@@ -812,7 +827,15 @@ func _button(s: String,f: Callable,primary: bool=false) -> void:
 
 func _btn(s: String,minsize: Vector2,primary: bool=false) -> Button:
 	var b:=Button.new()
-	b.text=s;b.custom_minimum_size=minsize;b.focus_mode=Control.FOCUS_NONE
+	b.text=s;b.custom_minimum_size=minsize
+	b.focus_mode=Control.FOCUS_ALL if switch_mode else Control.FOCUS_NONE
+	if switch_mode:
+		var ring:=StyleBoxFlat.new()
+		ring.draw_center=false
+		ring.border_color=Color("fff0b0")
+		ring.set_border_width_all(3)
+		ring.set_corner_radius_all(4)
+		b.add_theme_stylebox_override("focus",ring)
 	b.add_theme_font_override("font",HEAD)
 	b.add_theme_font_size_override("font_size",25)
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
@@ -1020,6 +1043,12 @@ static func _pointer_press(event:InputEvent)->bool:
 	return (event is InputEventScreenTouch and event.pressed and not event.canceled) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
 
 func _input(event: InputEvent) -> void:
+	if switch_mode and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		if event is InputEventJoypadButton and event.pressed and not app_suspended:
+			if switch_pad<0: switch_pad=event.device
+			if event.device==switch_pad: _switch_button(event.button_index)
+		get_viewport().set_input_as_handled()
+		return
 	if state==State.STUDIO:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]) or (_pointer_press(event) and studio.skip_hit(event.position)):
 			_skip_studio()
@@ -1175,14 +1204,24 @@ func _process(dt: float) -> void:
 					room_stamp.text="REC   23:47:%02d\nMAR. 07 1991"%posmod(int(room_time),60)
 
 func _physics_process(dt: float) -> void:
-	if app_suspended or state!=State.PLAY: return
+	if app_suspended: return
+	if switch_mode and state==State.MAP:
+		survey.controller_pan(SwitchProfile.stick(switch_pad,SwitchProfile.MOVE_X,SwitchProfile.MOVE_Y),dt)
+	if state!=State.PLAY: return
 	grace=maxf(0,grace-dt)
 	_pace_touch(dt)
 	var key:=Vector2(
 		float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))
 	)
-	_play_tick((movement+key).limit_length(),Input.is_physical_key_pressed(KEY_SHIFT) or sprint_touch or (zone==1 and not display_touch),dt)
+	if switch_mode:
+		var look:=SwitchProfile.stick(switch_pad,SwitchProfile.LOOK_X,SwitchProfile.LOOK_Y)
+		_look(look * (Vector2(.7,.68) + look.abs() * Vector2(1.75,1.35)),dt)
+		var walk:=SwitchProfile.stick(switch_pad,SwitchProfile.MOVE_X,SwitchProfile.MOVE_Y)
+		var run:=switch_pad>=0 and Input.is_joy_button_pressed(switch_pad,SwitchProfile.SPRINT)
+		_play_tick((key+walk).limit_length(),run or Input.is_physical_key_pressed(KEY_SHIFT) or zone==1,dt)
+	else:
+		_play_tick((movement+key).limit_length(),Input.is_physical_key_pressed(KEY_SHIFT) or sprint_touch or (zone==1 and not display_touch),dt)
 
 func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	if zone!=1:
@@ -2362,3 +2401,70 @@ func _tick_secret_ending(t:float)->void:
 		var alpha:=smoothstep(edge-.025,edge+.28,t)
 		secret_end_heading.modulate.a=alpha
 		secret_end_copy.modulate.a=alpha
+
+func _switch_render_budget()->void:
+	var vp:=get_viewport()
+	vp.scaling_3d_scale=SwitchProfile.scale_for(Vector2(get_window().size))
+	vp.msaa_3d=Viewport.MSAA_DISABLED
+	Engine.max_fps=30
+
+func _switch_pad_changed(device:int,connected:bool)->void:
+	if connected or switch_pad!=device: return
+	switch_pad=-1
+	if state in [State.PLAY,State.MAP]:
+		if survey_dirty: _save()
+		_mode(State.PAUSE)
+
+func _switch_focus_first(parent:Control)->void:
+	for child in parent.find_children("*","Button",true,false):
+		var b:=child as Button
+		if b.is_visible_in_tree() and not b.disabled and b.focus_mode!=Control.FOCUS_NONE:
+			b.grab_focus()
+			return
+
+func _switch_button(button:int)->void:
+	if state==State.STUDIO:
+		if button in [SwitchProfile.CONFIRM,SwitchProfile.BACK,SwitchProfile.PAUSE]: _skip_studio()
+		return
+	if state==State.MAP:
+		match button:
+			SwitchProfile.BACK,SwitchProfile.MAP: _close_survey()
+			SwitchProfile.PAUSE: _mode(State.PAUSE)
+			SwitchProfile.SPRINT: survey.controller_zoom(-1)
+			JOY_BUTTON_RIGHT_SHOULDER: survey.controller_zoom(1)
+			JOY_BUTTON_RIGHT_STICK: survey.recenter()
+		return
+	if state==State.PLAY:
+		match button:
+			SwitchProfile.PAUSE: _mode(State.PAUSE)
+			SwitchProfile.MAP: _open_survey()
+			SwitchProfile.CONFIRM:
+				if prompt_ready: _interact()
+			SwitchProfile.LIGHT:
+				if _light_available(): _toggle_light()
+		return
+	if state in [State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO]:
+		if button in [SwitchProfile.BACK,SwitchProfile.PAUSE]: _film_action()
+		return
+	if button in [SwitchProfile.BACK,SwitchProfile.PAUSE]:
+		match state:
+			State.TITLE: title_front.go_back()
+			State.PAUSE,State.READING: _mode(State.PLAY)
+			State.ARCHIVE: _leave_archive()
+			State.CLASS_GUIDE: _mode(State.ARCHIVE)
+			State.ACHIEVEMENTS: _mode(achievements_from)
+			State.SECRET_END: _mode(State.END)
+		return
+	if state!=State.TITLE and not modal.visible: return
+	var focused:=get_viewport().gui_get_focus_owner()
+	if not is_instance_valid(focused):
+		_switch_focus_first(title_front if state==State.TITLE else core)
+		return
+	if button==SwitchProfile.CONFIRM:
+		var action:=focused as Button
+		if is_instance_valid(action) and action.is_visible_in_tree() and not action.disabled: action.pressed.emit()
+		return
+	var side:int={JOY_BUTTON_DPAD_UP:SIDE_TOP,JOY_BUTTON_DPAD_DOWN:SIDE_BOTTOM,JOY_BUTTON_DPAD_LEFT:SIDE_LEFT,JOY_BUTTON_DPAD_RIGHT:SIDE_RIGHT}.get(button,-1)
+	if side<0: return
+	var target:=focused.find_valid_focus_neighbor(side)
+	if is_instance_valid(target): target.grab_focus()

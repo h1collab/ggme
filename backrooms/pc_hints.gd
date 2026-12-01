@@ -1,5 +1,6 @@
 extends Control
 ## Keyboard prompts, not a toolbar. Nodes never intercept movement/look touches.
+const SwitchProfile=preload("res://backrooms/switch_profile.gd")
 const FONT=preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const TEXT:=Color("f4eddb")
 const MUTED:=Color("c9c8b9")
@@ -16,13 +17,13 @@ const TAP_RING:=11.0
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	action=_row(Vector2(.5,.5),Rect2(-310,47,620,54),HORIZONTAL_ALIGNMENT_CENTER)
-	_keycap(action,"E",Vector2(42,42))
+	_keycap(action,"A" if SwitchProfile.enabled() else "E",Vector2(42,42))
 	action_caption=_text(action,"",25,TEXT)
 	map_key=_row(Vector2(1,0),Rect2(-412,24,254,54),HORIZONTAL_ALIGNMENT_RIGHT)
-	_keycap(map_key,"M",Vector2(43,40))
+	_keycap(map_key,"X" if SwitchProfile.enabled() else "M",Vector2(43,40))
 	_text(map_key,"MAP",20,TEXT)
 	corner=_row(Vector2(1,0),Rect2(-292,24,266,54),HORIZONTAL_ALIGNMENT_RIGHT)
-	_keycap(corner,"ESC",Vector2(54,40))
+	_keycap(corner,"+" if SwitchProfile.enabled() else "ESC",Vector2(54,40))
 	corner_caption=_text(corner,"PAUSE",19,MUTED)
 	tutorial=_text(self,"",18,MUTED)
 	tutorial.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -92,24 +93,24 @@ func _safe_layout()->void:
 func apply_mode(next:int)->void:
 	mode=next
 	visible=mode!=0
-	map_key.visible=mode in [1,2]
-	corner.visible=mode in [2,3,4]
+	map_key.visible=mode in [1,2,5]
+	corner.visible=mode in [2,3,4,5]
 	if corner.visible:
-		corner_caption.text="PAUSE" if mode==2 else ("SKIP" if mode==3 else "STOP PLAYBACK")
+		corner_caption.text="PAUSE" if mode in [2,5] else ("SKIP" if mode==3 else "STOP PLAYBACK")
 	action.hide()
 	tutorial.hide()
 	_safe_layout()
 
 func set_action(message:String)->void:
-	var show_action:=mode in [1,2] and not message.is_empty()
+	var show_action:=mode in [1,2,5] and not message.is_empty()
 	if action.visible==show_action and action_caption.text==message: return
 	action.visible=show_action
 	action_caption.text=message
 	action.queue_redraw()
 
 func assist(t:float,enabled:bool)->void:
-	tutorial.visible=mode==2 and t<9. and enabled
-	tutorial.text="LEFT DRAG TO MOVE    •    RIGHT DRAG TO LOOK    •    TWO-FINGER TAP FOR LIGHT"
+	tutorial.visible=mode in [2,5] and t<9. and enabled
+	tutorial.text="LEFT STICK TO MOVE    •    RIGHT STICK TO LOOK    •    Y FOR LIGHT" if mode==5 else "LEFT DRAG TO MOVE    •    RIGHT DRAG TO LOOK    •    TWO-FINGER TAP FOR LIGHT"
 	tutorial.modulate.a=clampf((9.-t)*.55,0.,.87)
 
 func raise_tutorial(above_subtitle:bool)->void:

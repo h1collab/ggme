@@ -1,4 +1,5 @@
 extends Control
+const SwitchProfile=preload("res://backrooms/switch_profile.gd")
 
 const BODY=preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const HEAD=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -62,6 +63,19 @@ var center_zone:Rect2:
 		return Rect2(size.x-114.*s,size.y-144.*s,64.*s,64.*s)
 
 func _ready()->void:
+	if SwitchProfile.enabled():
+		var controls:=Label.new()
+		controls.text="LEFT STICK  PAN    /    L · R  ZOOM    /    R STICK CLICK  RECENTER    /    B  CLOSE"
+		controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		controls.add_theme_font_size_override("font_size",19)
+		controls.add_theme_color_override("font_shadow_color",Color.BLACK)
+		controls.add_theme_constant_override("shadow_offset_y",2)
+		add_child(controls)
+		controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		controls.offset_left=-470.;controls.offset_right=470.
+		controls.offset_top=-46.;controls.offset_bottom=-17.
+
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var bg:=ColorRect.new()
 	bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -493,3 +507,11 @@ func _draw()->void:
 		if pair.y>0.: _line(pos-Vector2(0.,6.*s),pos+Vector2(0.,6.*s),PAPER)
 	draw_rect(Rect2(left,size.y-44.*s,12.*s,12.*s),UNKNOWN)
 	draw_string(BODY,Vector2(left+20.*s,size.y-32.*s),"UNEXPLORED",HORIZONTAL_ALIGNMENT_LEFT,-1,int(16.*s),MUTED)
+
+func controller_pan(direction:Vector2,dt:float)->void:
+	if direction.is_zero_approx(): return
+	_velocity=Vector2.ZERO
+	_move(-direction * 570.0 * dt,false)
+
+func controller_zoom(direction:int)->void:
+	_zoom_at(_goal_zoom * pow(1.20,float(direction)),_focus())

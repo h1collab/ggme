@@ -1,4 +1,5 @@
 extends Control
+const SwitchProfile=preload("res://backrooms/switch_profile.gd")
 
 const STRIP=preload("res://backrooms/title_paper.gdshader")
 const HEAD=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
@@ -109,7 +110,7 @@ func _set_page(value:int)->void:
 		OPTIONS:
 			primary=_action(column,"audio","AUDIO  /  "+("ON" if data["audio"] else "OFF"),"01",false,_toggle_audio)
 			_action(column,"camera","CAMERA MOTION  /  "+("REDUCED" if data["reduced"] else "FULL"),"02",false,_toggle_motion)
-			_caption(column,"LEFT DRAG  MOVE   /   RIGHT SWIPE  LOOK" if is_touch else "WASD  MOVE   /   MOUSE  LOOK   /   M  MAP",MUTED,18)
+			_caption(column,"LEFT DRAG  MOVE   /   RIGHT SWIPE  LOOK" if is_touch else ("LEFT STICK  MOVE   /   RIGHT STICK  LOOK   /   X  MAP" if SwitchProfile.enabled() else "WASD  MOVE   /   MOUSE  LOOK   /   M  MAP"),MUTED,18)
 			_action(column,"back","BACK TO TITLE","",true,func():_set_page(NORMAL))
 		CONFIRM:
 			_caption(column,"A new recording replaces this campaign’s checkpoint and map progress.",MUTED,21,true)
