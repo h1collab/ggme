@@ -88,7 +88,7 @@ jobs:
           android = '{http://schemas.android.com/apk/res/android}'
           assert root.get('package') == 'com.zorixgames.backrooms.exitprotocol', root.attrib
           assert root.find('uses-sdk').get(android+'targetSdkVersion') == '36'
-          assert root.get(android+'versionCode') == '54'
+          assert root.get(android+'versionCode') == '55'
           PY
           unzip -Z1 "$aab" > stage/bundle-contents.txt
           for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done
@@ -101,7 +101,7 @@ jobs:
           (cd stage && sha256sum backrooms-exit-protocol-unsigned.aab > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: backrooms-exit-protocol-1.10.0-build
+          name: backrooms-exit-protocol-1.10.1-build
           path: stage/
           if-no-files-found: error
       - uses: android-actions/setup-android@v3
@@ -172,6 +172,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backrooms-exit-protocol-1.10.0-android16-evidence
+          name: backrooms-exit-protocol-1.10.1-android16-evidence
           path: qa-evidence/
           if-no-files-found: ignore

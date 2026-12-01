@@ -1,0 +1,64 @@
+name: Publish signed Exit Protocol Play Games AAB
+on:
+  push:
+    branches: [backrooms-exit-protocol-pgs-signed-delivery]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency: exit-protocol-v1101-pgs-signed-release
+jobs:
+  deliver:
+    if: github.repository == 'h1collab/ggme' && github.ref == 'refs/heads/backrooms-exit-protocol-pgs-signed-delivery'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: backrooms-exit-protocol-v1.10.1
+      ASSET: Backrooms-Exit-Protocol-1.10.1-Play-Games.aab
+      ASSET_SHA: 047bc25d00aba41c6d2a65d7ab52c6e818254af3be7a686849219c0575730eb0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Recover and verify the already signed app bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed"
+          gh release download backrooms-exit-protocol-v1.10.0 --repo "$GITHUB_REPOSITORY" --pattern Backrooms-Exit-Protocol-1.10.0.aab --dir "$RUNNER_TEMP/unsigned"
+          base="$RUNNER_TEMP/unsigned/Backrooms-Exit-Protocol-1.10.0.aab"
+          signed="$RUNNER_TEMP/signed/$ASSET"
+          printf '%s  %s\n' 43cc57c3b4b434bcc0e70c57f77f7722b7e0f3ac75d3fa3bf47aafec55d6cf8a "$base" | sha256sum --check
+          zstd -q --long=28 -d --patch-from="$base" release-assets/play-games-1.10.1.aab.delta.zst -o "$signed"
+          printf '%s  %s\n' "$ASSET_SHA" "$signed" | sha256sum --check
+          keytool -importcert -noprompt -storetype PKCS12 -keystore "$RUNNER_TEMP/public-certificate.p12" -storepass public-only -alias exit-protocol-upload -file release-assets/exit-protocol-upload-certificate.pem
+          jarsigner -verify -strict -keystore "$RUNNER_TEMP/public-certificate.p12" -storepass public-only "$signed" exit-protocol-upload
+      - name: Publish only the verified AAB as a GitHub release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat >"$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          Signed Android App Bundle for Backrooms: Exit Protocol 1.10.1 (version code 55, target Android 16).
+
+          This AAB is for Play Console upload; it is not a directly installable APK. This build includes Google Play Games achievements for closed-track testing. Install the Play-distributed build with an eligible tester profile to verify sign-in and native unlocks. This GitHub upload does not submit the game to Google Play.
+          NOTES
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Backrooms: Exit Protocol 1.10.1 — Play Games Closed Test" --notes-file "$RUNNER_TEMP/release-notes.md" --draft --prerelease
+          fi
+          state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)"
+          if jq -e '.isDraft and (.assets | length == 0)' <<<"$state" >/dev/null; then
+            gh release upload "$TAG" "$RUNNER_TEMP/signed/$ASSET" --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$ASSET"
+          mkdir -p "$RUNNER_TEMP/verification"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir "$RUNNER_TEMP/verification"
+          printf '%s  %s\n' "$ASSET_SHA" "$RUNNER_TEMP/verification/$ASSET" | sha256sum --check
+          if jq -e '.isDraft' <<<"$state" >/dev/null; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,assets
