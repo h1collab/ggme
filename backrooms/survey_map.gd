@@ -1,5 +1,7 @@
 extends Control
 
+const AfterRoute=preload("res://backrooms/afterlight/route.gd")
+
 const BODY=preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const HEAD=preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const GRID=preload("res://backrooms/survey_grid.gdshader")
@@ -116,6 +118,7 @@ func configure(next) -> void:
 		_:
 			title={0:"LEVEL 0   /   THE YELLOW ROOMS",2:"LEVEL 1   /   THE SERVICE GARAGE",37:"LEVEL 37   /   SUBLIMITY"}.get(world.zone,"SERVICE LEVEL")
 			bounds=Rect2(-3.,-3.,6.*world.map[0].length(),6.*world.map.size()) if not world.map.is_empty() else Rect2(-4.,-18.,8.,26.)
+	if is_instance_valid(world.afterlight): title=AfterRoute.header(world.afterlight.index)
 	dimensions=Vector2i(ceil(bounds.size.x/unit),ceil(bounds.size.y/unit))
 
 func _tile(p:Vector2)->Vector2i:

@@ -61,6 +61,9 @@ jobs:
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/smoke.log"
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_focus_test.gd
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_android_update_test.gd
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script tools/backrooms_afterlight_test.gd -- --touch --android-title 2>&1 | tee "$RUNNER_TEMP/afterlight.log"
+          grep -E '^AFTERLIGHT_TEST: [1-9][0-9]* checks, 0 failures' "$RUNNER_TEMP/afterlight.log"
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/afterlight.log"
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script tools/backrooms_achievements_test.gd -- --touch --lobby-compatible 2>&1 | tee "$RUNNER_TEMP/achievements.log"
           grep -E '^ACHIEVEMENTS_TEST: [1-9][0-9]* checks, 0 failures' "$RUNNER_TEMP/achievements.log"
           python3 tools/check_backrooms_play_games_overlay.py "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip"
@@ -68,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_NAME" == "backrooms-android-update-check" ]]; then
+          if [[ "$GITHUB_REF_NAME" == "backrooms-android-update-check" || "$GITHUB_REF_NAME" == "backrooms-afterlight" ]]; then
             PYTHONPATH=tools python3 -c 'from apply_backrooms_play_games import load_config; p, i = load_config(); assert p == "288040303013" and len(i) == 10, "Configure the live Play Games project and ten achievement IDs before building"'
           fi
           python3 tools/apply_backrooms_play_games.py
@@ -100,7 +103,7 @@ jobs:
           assert root.get(android+'versionName') == name
           assert any(n.get(android+'name') == 'android.permission.INTERNET' for n in root.findall('uses-permission'))
           import os
-          if os.environ.get('GITHUB_REF_NAME') == 'backrooms-android-update-check':
+          if os.environ.get('GITHUB_REF_NAME') in ('backrooms-android-update-check', 'backrooms-afterlight'):
               metadata = {node.get(android+'name'): node.get(android+'value') for node in root.findall('./application/meta-data')}
               assert metadata.get('org.godotengine.plugin.v2.BackroomsPlayGamesNative') == 'com.godot.game.BackroomsPlayGamesPlugin'
               assert metadata.get('com.google.android.gms.games.APP_ID'), 'Play Games ID missing from bundle'
@@ -109,6 +112,10 @@ jobs:
           for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done
           grep -x 'assetPackInstallTime/assets/backrooms/main.tscn.remap' stage/bundle-contents.txt
           grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-LAB.txt' stage/bundle-contents.txt
+          grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-AFTERLIGHT.txt' stage/bundle-contents.txt
+          for p in route.gd.remap set.gd.remap surface.gdshader; do
+            grep -x "assetPackInstallTime/assets/backrooms/afterlight/$p" stage/bundle-contents.txt
+          done
           python3 tools/check_backrooms_bundle_alignment.py "$aab" stage/bundle-config.json
           cp "$aab" stage/
           cp backrooms/CREDITS-LAB.txt stage/

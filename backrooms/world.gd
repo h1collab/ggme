@@ -3,6 +3,8 @@ extends Node3D
 const RecorderProp=preload("res://backrooms/recorder_prop.gd")
 const Elevator324=preload("res://backrooms/c324.gd")
 const C324:=324
+const AfterRoute=preload("res://backrooms/afterlight/route.gd")
+const AfterSet=preload("res://backrooms/afterlight/set.gd")
 const BreakerProp=preload("res://backrooms/breaker_prop.gd")
 const Depths = preload("res://backrooms/liminal.gd")
 const Blackout = preload("res://backrooms/blackout0.gd")
@@ -84,6 +86,7 @@ var lobby_lightmap: ImageTexture
 var zero_event: Blackout
 var depths: Depths
 var c324: Elevator324
+var afterlight:AfterSet
 var decor := RandomNumberGenerator.new()
 
 func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false, mobile_safe:bool=false, recovery:bool=false) -> void:
@@ -92,6 +95,11 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 	recovery_profile=recovery
 	compat_lobby=mobile_safe and zone==0 and not preview
 	layout_seed=seed_value
+	if AfterRoute.index(zone)>=0:
+		afterlight=AfterSet.new(zone)
+		map=afterlight.plan
+		add_child(afterlight)
+		return
 	if zone==C324:
 		c324=Elevator324.new()
 		add_child(c324)
@@ -862,6 +870,7 @@ func slide(p: Vector2, d: Vector2, radius: float=.27) -> Vector2:
 	return p
 
 func walkable(p: Vector2, r: float=.27) -> bool:
+	if is_instance_valid(afterlight): return not afterlight.blocked(p,r)
 	if is_instance_valid(c324): return c324.walkable(p,r)
 	if is_instance_valid(depths): return not depths.blocked(p,r)
 	if zone==94:

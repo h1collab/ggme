@@ -20,6 +20,7 @@ const HEAD = preload("res://ferry/fonts/BebasNeue-Regular.ttf")
 const BODY = preload("res://ferry/fonts/SourceSans3-Regular.otf")
 const FIELD_ZONE := 94
 const C324:=World.C324
+const AfterRoute=World.AfterRoute
 const ArchiveClasses=preload("res://backrooms/archive_classes.gd")
 const RECORD_TOTAL:=Archive.RECORD_TOTAL
 const ALL_RECORDS:=(1<<RECORD_TOTAL)-1
@@ -49,7 +50,7 @@ const PAPER := Color("f2ebd7")
 const SAVE_PATH := "user://below-zero.cfg"
 const STARTUP_GUARD := "user://title-starting.flag"
 const INTRO_DURATION := 6.41
-enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE, ACHIEVEMENTS, SECRET_END }
+enum State { TITLE, INTRO, PLAY, PAUSE, READING, TRANSIT, END, ARCHIVE, LIFT, FUTURE, LOADING, CHASE_INTRO, MAP, STUDIO, C324_RIDE, C324_FINALE, CLASS_GUIDE, ACHIEVEMENTS, SECRET_END, AFTER_END, AFTER_CREDITS }
 
 var state:=State.STUDIO
 var studio:Studio
@@ -77,6 +78,10 @@ var survey_save_clock:=0.
 var survey_last:=Vector2.INF
 var campaign_done:=false
 var read_mask:=0
+var after_stage:=-1
+var after_step:=0
+var after_timer:=0.
+var after_complete:=false
 var c324_at_landing:=false
 var c324_film:Control
 var c324_speaker:Label
@@ -227,7 +232,7 @@ func _ready() -> void:
 	var interrupted:=ConfigFile.new()
 	if interrupted.load(TRANSFER_GUARD)==OK:
 		var destination:Variant=interrupted.get_value("transition","destination",-2)
-		if destination is int and destination in TRANSFER_DESTINATIONS: interrupted_destination=destination
+		if destination is int and destination in TRANSFER_DESTINATIONS+AfterRoute.IDS: interrupted_destination=destination
 	recovery_mode=interrupted_destination!=-2
 	if OS.has_feature("mobile"):
 		get_viewport().size_changed.connect(_mobile_budget)
@@ -353,7 +358,7 @@ func _load_save() -> void:
 	if c.load(SAVE_PATH)==OK:
 		layout_seed=clampi(int(c.get_value("survey","seed",0)),0,100000000)
 		explored.clear()
-		for stage in [0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT,C324]:
+		for stage in [0,1,2,FIELD_ZONE,Depths.POOL,Depths.COURT,C324]+AfterRoute.IDS:
 			var raw:Variant=c.get_value("survey","visited_"+str(stage),PackedInt32Array())
 			if raw is PackedInt32Array:
 				var known:Dictionary={}
@@ -377,6 +382,12 @@ func _load_save() -> void:
 		selected_music=bool(c.get_value("options","sound",true))
 		var finished_earlier:=bool(c.get_value("game","campaign_done",false))
 		campaign_done=finished_earlier and saved_stage==C324 and c324_at_landing
+		after_stage=int(c.get_value("afterlight","stage",-1)) if campaign_done else -1
+		var idx:=AfterRoute.index(after_stage)
+		if idx<0: after_stage=-1
+		after_step=AfterRoute.checkpoint(idx,int(c.get_value("afterlight","step",0))) if idx>=0 else 0
+		after_timer=0.
+		after_complete=idx==AfterRoute.IDS.size()-1 and after_step>=AfterRoute.READY[idx] and bool(c.get_value("afterlight","complete",false))
 		if finished_earlier and saved_stage==Depths.COURT:
 			# Old credits are a new-chapter checkpoint, not a finished Floor 1000 run.
 			saved_stage=C324
@@ -398,6 +409,10 @@ func _save() -> void:
 	c.set_value("game","c324_at_landing",c324_at_landing)
 	c.set_value("game","stage_mask",stored_mask)
 	c.set_value("game","campaign_done",campaign_done)
+	c.set_value("afterlight","stage",after_stage)
+	var after_index:=AfterRoute.index(after_stage)
+	c.set_value("afterlight","step",AfterRoute.checkpoint(after_index,after_step) if after_index>=0 else 0)
+	c.set_value("afterlight","complete",after_complete)
 	c.set_value("survey","seed",layout_seed)
 	for stage in explored:
 		var known:Dictionary=explored[stage]
@@ -425,6 +440,7 @@ func _reset_recording()->void:
 	field_secret_open=false
 	field_secret_signal=false
 	campaign_done=false
+	_reset_afterlight()
 	read_mask=0
 	c324_at_landing=false
 	chapter_one_done=false
@@ -466,6 +482,9 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 		for item in world.items:
 			if item.kind=="c324_record" and (unlocked & (1<<int(item.i)))!=0:
 				world.c324.set_record_collected(int(item.i))
+	if is_instance_valid(world.afterlight):
+		world.items=world.afterlight.items
+		world.spawn=world.afterlight.spawn
 	if is_instance_valid(world.depths):
 		world.items=world.depths.items
 		world.spawn=world.depths.spawn
@@ -498,6 +517,9 @@ func _build(level: int, reset: bool, reuse:bool=false, preview:bool=false) -> vo
 	_camera(0.0)
 
 func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
+	if AfterRoute.index(level)>=0:
+		_enter_afterlight(level)
+		return
 	_build(level,true,reuse)
 	if checkpoint:
 		saved_stage=level
@@ -607,7 +629,7 @@ func _mode(m: int) -> void:
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.CLASS_GUIDE,State.ACHIEVEMENTS,State.SECRET_END]
+	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.CLASS_GUIDE,State.ACHIEVEMENTS,State.SECRET_END,State.AFTER_END,State.AFTER_CREDITS]
 	c324_film.visible=state in [State.C324_RIDE,State.C324_FINALE]
 	if c324_film.visible:
 		c324_lens.set_shader_parameter("reduced_motion",reduced)
@@ -649,6 +671,17 @@ func _mode(m: int) -> void:
 		State.ARCHIVE: _archive_screen()
 		State.ACHIEVEMENTS: _achievements_screen()
 		State.SECRET_END: _secret_ending_screen()
+		State.AFTER_END:
+			_text("OUTBOUND COPY   /   RECEIVED  03:18",23,GOLD)
+			_text("AFTERLIGHT",85,PAPER,HEAD)
+			_text("DISPATCH  /  The recording made it through. All three names are here.",24,PAPER)
+			_text("YOU  /  Good. Play it for the next person.",24,PAPER)
+			_text("TRANSMISSION COMPLETE",20,GOLD)
+			_text("LEVELS ADAPTED FROM THE BACKROOMS WIKI   /   CC BY-SA 3.0",17,GOLD)
+			_button("WIKI LEVEL CREDITS",_afterlight_credits)
+			_button("RETURN TO FLOOR 1000 ENDING",func():_mode(State.END),true)
+			_button("MAIN MENU",_menu_exit)
+		State.AFTER_CREDITS: _afterlight_credits_screen()
 		State.CLASS_GUIDE:
 			_text("FIELD ARCHIVE   /   SURVIVAL INDEX",25,GOLD)
 			core.add_child(ArchiveClasses.legend())
@@ -664,6 +697,8 @@ func _mode(m: int) -> void:
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			if field_secret_signal:
 				_button("REPLAY SECOND CALL" if achievement_store.has_unlocked("you_never_left") else "ANSWER THE SECOND CALL",_start_secret_ending)
+			_button("AFTERLIGHT  /  "+("REPLAY CHAPTER" if after_complete else ("RESUME CHAPTER" if after_stage>=0 else "START CHAPTER")),_begin_afterlight,true)
+			if after_complete: _text("OUTBOUND COPY RECEIVED   /   THANK YOU, MAINTENANCE",19,GOLD)
 			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
@@ -725,7 +760,7 @@ func _echo_after_survey_back()->bool:
 	return state==State.PLAY and Time.get_ticks_msec()-survey_back_tick<340
 
 func _checkpoint_name() -> String:
-	if campaign_done: return "END OF RECORDING"
+	if campaign_done: return ("AFTERLIGHT  /  "+AfterRoute.LABELS[AfterRoute.index(after_stage)]) if AfterRoute.index(after_stage)>=0 and not after_complete else "END OF RECORDING"
 	if saved_stage==Depths.POOL or (saved_stage==FIELD_ZONE and field_done): return "LEVEL 37"
 	if saved_stage==Depths.COURT: return "LEVEL 188"
 	if saved_stage==C324: return "LEVEL C-324"
@@ -980,7 +1015,7 @@ func _pace_touch(dt:float)->void:
 		if sprint_intent>=.17: sprint_touch=true
 
 func _light_available()->bool:
-	return zone in [0,2,Depths.POOL,Depths.COURT]
+	return zone in [0,2,Depths.POOL,Depths.COURT]+AfterRoute.IDS
 
 func _film_action()->void:
 	match state:
@@ -1016,7 +1051,8 @@ func _notification(what: int) -> void:
 			State.ARCHIVE: _leave_archive()
 			State.CLASS_GUIDE: _mode(State.ARCHIVE)
 			State.ACHIEVEMENTS: _mode(achievements_from)
-			State.SECRET_END: _mode(State.END)
+			State.SECRET_END,State.AFTER_END: _mode(State.END)
+			State.AFTER_CREDITS: _mode(State.AFTER_END)
 			State.INTRO,State.LIFT,State.FUTURE,State.CHASE_INTRO: _film_action()
 
 
@@ -1051,7 +1087,8 @@ func _input(event: InputEvent) -> void:
 				State.ARCHIVE: _leave_archive()
 				State.CLASS_GUIDE: _mode(State.ARCHIVE)
 				State.ACHIEVEMENTS: _mode(achievements_from)
-				State.SECRET_END: _mode(State.END)
+				State.SECRET_END,State.AFTER_END: _mode(State.END)
+				State.AFTER_CREDITS: _mode(State.AFTER_END)
 				State.LIFT: _request_loading(FIELD_ZONE,_finish_chapter)
 				State.INTRO: _skip_intro()
 				State.FUTURE: _stop_future()
@@ -1226,6 +1263,7 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 	if zone==FIELD_ZONE and field_secret_open and world.field.bedroom.inside_secret(position2):
 		achievement_store.unlock("that_door_wasnt_there")
 	if is_instance_valid(world.depths): world.depths.tick(dt)
+	if is_instance_valid(world.afterlight): _tick_afterlight(dt)
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -1269,7 +1307,7 @@ func _camera(run: float) -> void:
 	cam.fov=lerpf(cam.fov,73. if reduced else 73.+pace*maxf(0.,(run-.55)/.45)*3.2,.085)
 	cam.position=Vector3(position2.x+side.x,world.ground(position2)+1.66+bob,position2.y+side.y)
 	cam.rotation=Vector3(pitch,yaw,sway)
-	torch.visible=torch_on and zone in [0,2,Depths.POOL,Depths.COURT] and state not in [State.INTRO,State.TITLE,State.END]
+	torch.visible=torch_on and _light_available() and state not in [State.INTRO,State.TITLE,State.END,State.AFTER_END]
 	torch.shadow_enabled=torch.visible and zone==0 and not cautious_lobby
 	torch.light_energy=2.35 if zone==0 else 1.68
 	torch.spot_angle=19. if zone==0 else 31.
@@ -1350,7 +1388,9 @@ func _interact() -> void:
 	var item:=_near()
 	if item.is_empty(): return
 	if item.has("recorder"): item.recorder.play_mechanism()
-	if zone==C324:
+	if is_instance_valid(world.afterlight):
+		_afterlight_action(item)
+	elif zone==C324:
 		_c324_action(item)
 	elif is_instance_valid(world.depths):
 		_depth_action(item)
@@ -1434,6 +1474,11 @@ func _recording(i: int) -> void:
 	_button("MARK AS READ  /  CONTINUE",func():_mark_record_read(i);_mode(State.PLAY),true)
 
 func _refresh() -> void:
+	if is_instance_valid(world) and is_instance_valid(world.afterlight):
+		_refresh_afterlight()
+		return
+	if objective_plate.offset_right!=385.:
+		_objective_width(false)
 	if zone==C324:
 		_refresh_c324()
 		return
@@ -1739,7 +1784,8 @@ func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 		Depths.COURT:["LEVEL 188","NIGHT OBSERVATION","Some of the windows answer back."],
 		C324:["LEVEL C-324","THE ELEVATOR","One passenger. One last stop."]
 	}
-	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
+	var ai:=AfterRoute.index(dest)
+	var entry:Array=["LEVEL "+AfterRoute.LABELS[ai],AfterRoute.TITLES[ai],"AFTERLIGHT   /   OUTBOUND COPY"] if ai>=0 else names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
 	load_job=job
 	load_built=false
 	load_lobby=prepare_lobby
@@ -2378,3 +2424,112 @@ func _tick_secret_ending(t:float)->void:
 		var alpha:=smoothstep(edge-.025,edge+.28,t)
 		secret_end_heading.modulate.a=alpha
 		secret_end_copy.modulate.a=alpha
+
+# Afterlight is optional and its checkpoints do not replace the original ending.
+func _reset_afterlight()->void:
+	after_stage=-1;after_step=0;after_timer=0.;after_complete=false
+	for id in AfterRoute.IDS: explored.erase(id)
+
+
+func _begin_afterlight()->void:
+	if not campaign_done: return
+	if after_complete: _reset_afterlight()
+	var dest:int=AfterRoute.IDS[0] if after_stage<0 else after_stage
+	_request_loading(dest,func():_enter_afterlight(dest))
+
+
+func _enter_afterlight(level:int)->void:
+	var ai:=AfterRoute.index(level)
+	if ai<0 or not campaign_done: return
+	if after_stage!=level: after_step=0
+	after_stage=level
+	after_timer=0.
+	after_step=AfterRoute.checkpoint(ai,after_step)
+	_build(level,false)
+	world.afterlight.update_progress(after_step,false)
+	var loops:=[4,8,2,1,5]
+	sound.ambient(loops[ai])
+	_mode(State.PLAY)
+	_camera(0.)
+	_note(AfterRoute.ARRIVALS[ai],6.2)
+	_save()
+
+
+func _tick_afterlight(dt:float)->void:
+	if after_timer<=0.: return
+	after_timer=maxf(0.,after_timer-dt)
+	if after_timer>0.: return
+	after_step=0
+	world.afterlight.update_progress(after_step,false)
+	_note("PRESSURE LOST / The amber intake can be restarted.",4.7)
+	sound.cue(1)
+
+
+func _afterlight_action(item:Dictionary)->void:
+	var ai:=world.afterlight.index
+	match str(item.kind):
+		"after_log":
+			_note(AfterRoute.CLUES[ai],10.0)
+			sound.cue(4)
+		"after_panel":
+			var result:=AfterRoute.activate(ai,int(item.i),after_step,after_timer,torch_on)
+			var before:=after_step
+			after_step=int(result.step);after_timer=float(result.timer)
+			world.afterlight.update_progress(after_step,after_timer>0.)
+			_note(str(result.message),5.5)
+			sound.cue(AfterRoute.CUES[ai] if result.ok else 1)
+			if before!=after_step: _save()
+		"after_exit":
+			if after_step<AfterRoute.READY[ai]:
+				_note("LOCKED / Read the local card and finish the panel controls.",4.5)
+				sound.cue(1)
+			elif ai==AfterRoute.IDS.size()-1:
+				after_complete=true
+				_save()
+				sound.cue(5)
+				_mode(State.AFTER_END)
+			else:
+				var dest:int=AfterRoute.IDS[ai+1]
+				_start_transit(dest,AfterRoute.OUTBOUND[ai])
+				return
+	if state==State.PLAY: _refresh_afterlight()
+
+
+func _objective_width(chapter_mode:bool)->void:
+	objective_plate.offset_right=440. if chapter_mode else 385.
+	var label_width:=385. if chapter_mode else 330.
+	chapter.offset_right=14.+label_width
+	objective.offset_right=14.+label_width
+
+
+func _refresh_afterlight()->void:
+	if objective_plate.offset_right!=440.: _objective_width(true)
+	var ai:=world.afterlight.index
+	chapter.text=AfterRoute.header(ai)
+	objective.text=AfterRoute.objective(ai,after_step,after_timer)
+	energy.value=stamina
+	energy.visible=stamina<.995
+	var item:=_near()
+	var action:=""
+	if not item.is_empty():
+		match str(item.kind):
+			"after_log": action="READ LOCAL CARD"
+			"after_exit": action="EXIT LEVEL" if after_step>=AfterRoute.READY[ai] else "CHECK EXIT"
+			"after_panel": action=AfterRoute.PROMPTS[ai][int(item.i)]
+	_set_prompt(action)
+
+func _afterlight_credits()->void:
+	_mode(State.AFTER_CREDITS)
+
+
+func _afterlight_credits_screen()->void:
+	_text("BACKROOMS WIKI   /   CC BY-SA 3.0",22,GOLD)
+	_text("LEVEL CREDITS",55,PAPER,HEAD)
+	var authors:=["Endrew1","Greggita Mahayfaio","u/M654zy","Discord13, Stretchsterz, ratscrapz","Greggita Mahayfaio; original: nerdykiddo4884"]
+	for i in AfterRoute.IDS.size():
+		var url:String="https://backrooms-wiki.wikidot.com/level-"+AfterRoute.LABELS[i]
+		var link:=_btn("LEVEL %s   /   %s"%[AfterRoute.LABELS[i],authors[i]],Vector2(490,36),false)
+		link.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+		link.pressed.connect(func():OS.shell_open(url))
+		core.add_child(link)
+	_button("BACK",func():_mode(State.AFTER_END),true)
