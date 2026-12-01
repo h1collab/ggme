@@ -165,7 +165,7 @@ func _palette() -> void:
 				m.set_shader_parameter("flat_carpet_scan",CARPET_SCAN)
 			if i==0: m.set_shader_parameter("room_finish",WALLPAPER)
 			if i==2: m.set_shader_parameter("room_finish",CEILING_TILE)
-		elif not recovery_profile and zone==1 and i in [3,4]:
+		elif not recovery_profile and zone in [1,2] and i in [3,4]:
 			_wall_maps(m,"hall_plaster" if i==3 else "hall_terrazzo")
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
@@ -224,11 +224,11 @@ func _env() -> void:
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color(["ebddba","b95d55","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
-	e.ambient_light_energy=[.27,.34,.52,.54][index] if index>=0 else .37
+	e.ambient_light_energy=[.27,.29,.41,.54][index] if index>=0 else .37
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
-	e.fog_density=[.006,.024,.022,.005][index] if index>=0 else .004
+	e.fog_density=[.006,.020,.013,.005][index] if index>=0 else .004
 	if zone==3:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
@@ -420,7 +420,7 @@ func _grid_row(y:int,h:float)->void:
 		var ch: String=map[y][x]
 		if ch=="#": continue
 		var p:=center(c)
-		_box(Vector3(p.x,-.11,p.y),Vector3(6,.20,6),1 if zone==0 else 3)
+		_box(Vector3(p.x,-.11,p.y),Vector3(6,.20,6),1 if zone==0 else 4)
 		_box(Vector3(p.x,h+.10,p.y),Vector3(6,.20,6),2)
 		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 			if not open(c+d):
@@ -431,6 +431,8 @@ func _grid_row(y:int,h:float)->void:
 					_lobby_skirt(edge,Vector2(thick.x,thick.z))
 				else:
 					_box(Vector3(edge.x-float(d.x)*.135,.10,edge.y-float(d.y)*.135),Vector3(thick.x+.105,.20,thick.z+.10),5)
+				if zone==2 and (x*3+y*5+absi(d.x))%4==0:
+					_garage_wall_services(edge,d)
 				if zone==0 and (x*9+y*5+absi(d.x))%5==0:
 					_lobby_outlet(edge,d)
 				if zone==0 and (x*11+y*7+absi(d.y))%13==1:
@@ -461,6 +463,22 @@ func _grid_row(y:int,h:float)->void:
 				spawn_yaw=PI
 			"A","B","C": _task(p,"ABC".find(ch))
 			"E": _exit(p)
+
+func _garage_wall_services(edge:Vector2,d:Vector2i)->void:
+	# Shallow protection plates and galvanized conduit fixed to the existing wall.
+	var normal:=Vector3(-d.x,0,-d.y)
+	var along:=Vector3(d.y,0,-d.x)
+	var base:=Vector3(edge.x,.0,edge.y)+normal*.137
+	var p:=base+along*1.52
+	_box(p+Vector3.UP*1.03,Vector3(.080,2.06,.080),8)
+	_box(p+Vector3.UP*1.11+normal*.037,Vector3(.21,.248,.18),5)
+	for h in [.66,1.58,1.94]:
+		_box(p+Vector3.UP*float(h),Vector3(.11,.044,.11),4)
+	var kick:=Vector3(.037,.37,1.24) if d.x else Vector3(1.24,.37,.037)
+	_box(base+Vector3.UP*.29,kick,5)
+	for offset in [-.52,.52]:
+		for h in [.18,.41]:
+			_box(base+along*float(offset)+Vector3.UP*float(h)+normal*.026,Vector3(.026,.028,.026),8)
 
 func _title_lobby()->void:
 	# A light, dedicated Level 0 set, with the same scanned materials as the campaign.
@@ -816,6 +834,10 @@ func _ward_door(side:float,z:float,k:int)->void:
 		_box(Vector3(side*2.365,1.624,z-.03),Vector3(.047,.414,.69),16)
 		_box(Vector3(side*2.339,1.624,z-.03),Vector3(.031,.294,.565),15)
 		_box(Vector3(side*2.318,1.704,z-.03),Vector3(.011,.014,.492),24)
+		for y in [1.50,1.73]:
+			_box(Vector3(side*2.319,y,z-.03),Vector3(.011,.016,.515),21)
+		for wire in range(-2,3):
+			_box(Vector3(side*2.322,1.622,z-.03+wire*.091),Vector3(.006,.214,.004),24)
 	_box(Vector3(side*2.367,.311,z),Vector3(.039,.262,1.14),16)
 	_box(Vector3(side*2.365,1.01,z+.45),Vector3(.043,.173,.096),16)
 	_box(Vector3(side*2.318,1.036,z+.391),Vector3(.126,.041,.145),20)

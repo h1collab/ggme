@@ -15,15 +15,31 @@ void vertex(){p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;n=normalize(MODEL_NORMAL_MATR
 void fragment(){
 	vec3 an=abs(normalize(n));
 	vec2 q=an.y>.6?p.xz:(an.x>an.z?p.zy:p.xy);
-	vec2 f=fract(q/(kind==3?1.12:.375));
-	float grout=smoothstep(.023,.067,min(min(f.x,1.-f.x),min(f.y,1.-f.y)));
-	float aa=clamp(length(fwidth(q))*8.,0.,1.);
-	float joint=mix(grout,.88,aa);
-	float tone=mix(.93,1.05,hash12(floor(q/.375)));
-	float grain=hash12(floor(q*180.))*.021*(1.-clamp(length(fwidth(q))*75.,0.,1.));
-	float net=lightnet(p.xz*3.2+p.y*.97,TIME*.56);
-	float cast=kind==1?net*.24:(kind==0?net*.045*(1.-smoothstep(.08,2.4,p.y)):.0);
+	float pitch=kind==3?1.12:.375;
+	vec2 ij=floor(q/pitch);
+	vec2 local=fract(q/pitch);
+	float footprint=length(fwidth(q));
+	float tile_gap=min(min(local.x,1.-local.x),min(local.y,1.-local.y))*pitch;
+	float chipped=(.0015+.002*hash12(ij+1.93))*sin(q.x*51.+q.y*42.);
+	float glaze=smoothstep(.003,.011+footprint*.43,tile_gap+chipped);
+	float bevel=smoothstep(.005,.017+footprint*.6,tile_gap);
+	float joint=mix(glaze,.92,clamp(footprint*8.,0.,1.));
+	float tone=mix(.92,1.075,hash12(ij));
+	float grain=hash12(floor(q*180.))*.038*(1.-clamp(footprint*75.,0.,1.));
+	float net=lightnet(p.xz*3.2+p.y*.97,TIME*.49);
+	float wet_edge=(1.-smoothstep(.10,.82,p.y))*float(an.y<.6);
+	float cast=kind==1?net*.22:(kind==0?net*.058*(1.-smoothstep(.08,2.4,p.y)):.0);
 	vec3 base=tint.rgb;
+	if(kind==0 || kind==1){
+		float calcium=(1.-smoothstep(.007,.03,abs(p.y-.05+sin(q.x*7.)*.013)))*wet_edge;
+		base=mix(base,base*vec3(.68,.77,.71),wet_edge*.19);
+		base=mix(base,base*1.12,calcium*.29);
+		vec3 tangent=an.x>an.z?vec3(0.,0.,1.):vec3(1.,0.,0.);
+		vec3 forward=an.y>.6?vec3(0.,0.,1.):vec3(0.,1.,0.);
+		vec2 d=(local-.5)*8.;
+		vec3 profile=(tangent*d.x+forward*d.y)*(1.-bevel)*glaze*(1.-smoothstep(.02,.10,footprint));
+		NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(profile*.046,0.)).xyz);
+	}
 	if(kind==4){
 		float stain=1.-smoothstep(.027,.103,abs(p.y+.109)+sin(q.x*11.)*.012);
 		base=mix(base,vec3(.163,.223,.191),stain*.51);
@@ -34,9 +50,9 @@ void fragment(){
 		ROUGHNESS=.24+.24*pooled;
 		SPECULAR=.63;
 	} else {
-		ROUGHNESS=kind<=1?.27:.69;
+		ROUGHNESS=kind<=1?mix(.80,mix(.35,.25,wet_edge),glaze):.69;
 		SPECULAR=kind<=1?.53:.36;
 	}
-	ALBEDO=base*(.68+joint*.32)*(tone-grain);
+	ALBEDO=base*(.57+joint*.43)*(tone-grain);
 	EMISSION=base*(.085+cast);
 }

@@ -323,6 +323,15 @@ func _roadside() -> void:
 			_box(Vector3(p.x,h+.31,p.y),Vector3(.115,.62,.115),Color("b6aa93"))
 			_box(Vector3(p.x,h+.51,p.y+.062),Vector3(.092,.105,.021),Color("796c52"))
 
+	# Reflector collars, rust-dark fasteners and bare shoulders follow terrain height.
+	for z in [-18.,-37.,-59.,-82.]:
+		for side in [-1.,1.]:
+			var p:=Vector2(road_center(z)+side*3.46,z)
+			var h:=elevation(p)
+			_box(Vector3(p.x,h+.10,z),Vector3(.135,.16,.135),Color("78705d"))
+			_box(Vector3(p.x,h+.51,z+.074),Vector3(.051,.067,.007),Color("ae774f"))
+			_box(Vector3(p.x,h+.571,z+.069),Vector3(.016,.017,.007),Color("4b4033"))
+
 func _road_gravel() -> void:
 	var src:=RandomNumberGenerator.new()
 	src.seed=599429
@@ -436,10 +445,10 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	dusk=move_toward(dusk,desired,dt*.17)
 	sky_mat.set_shader_parameter("dusk",dusk)
 	geometry_grass.update_for(p,dusk,clock)
-	sun.light_energy=lerpf(.72,.43,dusk)
+	sun.light_energy=lerpf(.84,.49,dusk)
 	sun.light_color=Color("eae7df").lerp(Color("e7c7a4"),dusk)
 	scene_env.ambient_light_color=Color("d1dae0").lerp(Color("a6b6ca"),dusk)
-	scene_env.ambient_light_energy=lerpf(.59,.43,dusk)
+	scene_env.ambient_light_energy=lerpf(.49,.39,dusk)
 	scene_env.fog_light_color=Color("929d9c").lerp(Color("73777e"),dusk)
 	scene_env.fog_density=lerpf(.74,.88,dusk)
 	if is_instance_valid(bedroom): bedroom.animate(dt,dusk)

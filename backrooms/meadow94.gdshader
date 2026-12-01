@@ -78,11 +78,20 @@ void fragment(){
 	float seal=(1.-smoothstep(.016,.055+min(.04,length(footprint)*.06),seam))
 		*smoothstep(.61,.73,value(vec2(p.x*.58,p.y*.26)))*detail_fade;
 	asphalt*=1.-seal*.29;
+	// Broken hairline cracks split off the old repairs, not a repeated decal.
+	float crack_line=abs(sin(p.y*1.51+dx*.79+value(p*vec2(1.7,.58))*6.2));
+	float cracked=(1.-smoothstep(.011,.050+length(footprint)*.11,crack_line))
+		*smoothstep(.52,.75,value(p*vec2(.82,.43)))*detail_fade;
+	asphalt*=1.-cracked*.24;
+	float edge_dust=smoothstep(1.9,2.6,dst)*road*brush;
+	asphalt=mix(asphalt,dirt*.47,edge_dust*.29);
 	float painted=abs(dx+.024*(rag-.5));
 	float paint_width=.057+(brush-.5)*.028;
 	float line=(1.-smoothstep(paint_width,paint_width+max(.011,length(footprint)*.28),painted))*road;
 	float scuffed=(.56+.20*brush+.20*mottled)*(1.-smoothstep(.78,.98,asphalt_grit)*.8*detail_fade);
-	vec3 color=mix(ground,asphalt,road);
+	float shade=smoothstep(.43,.69,value(p*.037+vec2(.13,.41)));
+	// Slow spatial variation reads as open-sky cloud shadow, not a grid of props.
+	vec3 color=mix(ground,asphalt,road)*(1.-shade*.20);
 	ALBEDO=mix(color,vec3(.40,.305,.112)*(.71+.36*mottled),line*scuffed);
 	vec3 normal_world=normalize(world_normal+vec3(noise_map.x,0.,-noise_map.y)*mix(.22,.17,road)*(.30+.70*detail_fade));
 	NORMAL=normalize((VIEW_MATRIX*vec4(normal_world,0.0)).xyz);

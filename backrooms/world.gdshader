@@ -189,7 +189,7 @@ if(zone==1){
         vec2 cell=floor(q/.64);
         vec2 t=min(fract(q/.64),1.-fract(q/.64))*.64;
         float groove=1.-smoothstep(.003,.008+min(.027,aaf*.31),min(t.x,t.y));
-        float wet=smoothstep(.43,.76,noise2(q*vec2(1.07,.49)))*(.54+.46*noise2(q*3.1));
+        float wet=smoothstep(.39,.73,noise2(q*vec2(1.07,.49)))*(.54+.46*noise2(q*3.1));
         float chip=(noise2(q*vec2(103.,111.))-.50)*micro;
         float speck=smoothstep(.62,.85,noise2(q*123.))*micro;
         shade=tint*(.75+.20*hash21(cell)+.15*mottles(q)+speck*.15+chip*.27);
@@ -208,7 +208,7 @@ if(zone==1){
             shade=mix(scan*1.30,vec3(gray)*1.19,.66)*(.94+.15*mottles(q)+chip*.13-deposit+worn_path)*(1.-seam*.17);
             scanned_normal=(texture(wall_bump,uv).xy*2.-1.)*.40;
             normal_bump=chip*.0014-seam*.00075;
-            sheen=clamp(.70-.32*wet+deposit-worn_path,.30,.81);
+            sheen=clamp(.72-.40*wet+deposit-worn_path,.28,.84);
         }
     } else if(surface==2){
         vec2 tile=(q+vec2(0.,4.))/vec2(.80,1.28);
@@ -230,10 +230,43 @@ if(zone==1){
         sheen=.31;
     }
 }
+if(zone==2){
+    float traffic=noise2(q*vec2(.65,.21));
+    float abrasion=smoothstep(.57,.84,traffic);
+    if(surface==3 || surface==4){
+        bool horizontal=an.y>.65;
+        vec2 st=(horizontal?vec2(q.x,-q.y):vec2(q.x,-p.y))*(horizontal?.71:.55)+vec2(.19,.27);
+        float gray=use_wall_scan?dot(texture(wall_scan,st).rgb,vec3(.31,.59,.10)):.51;
+        vec2 spall=vec2(noise2(q*vec2(4.5,1.2)),noise2(q*vec2(22.,9.)));
+        float patches=smoothstep(.54,.84,spall.x*.65+spall.y*.35);
+        if(horizontal){
+            vec2 slab=min(fract((q+.01)/3.),1.-fract((q+.01)/3.))*3.;
+            float joint=mask(min(slab.x,slab.y),.004,max(.004,aaf*.25));
+            float oil=smoothstep(.56,.82,noise2(q*vec2(1.33,.68))*.68+traffic*.32);
+            float rubber=smoothstep(.64,.83,noise2(q*vec2(3.83,.48)))*abrasion;
+            shade=tint*(.70+gray*.39+patches*.09 + fleck*.14 - joint*.29);
+            shade=mix(shade,shade*vec3(.47,.52,.49),oil*.50+rubber*.19);
+            sheen=mix(.88,.47,oil);
+            normal_bump=-joint*.0008;
+        }else{
+            float wall_tide=(1.-smoothstep(.07,.6+traffic*.53,p.y))*patches;
+            float form=mask(abs(fract(p.y/1.26)-.5)*1.26,.003,max(.003,aaf*.21));
+            float efflorescence=smoothstep(.70,.86,spall.y)*(1.-smoothstep(.16,1.23,p.y));
+            shade=tint*(.81+gray*.31+.13*patches-form*.15);
+            shade=mix(shade,shade*vec3(.62,.67,.55),wall_tide*.66);
+            shade+=tint*efflorescence*.11;
+            sheen=.88;
+        }
+        if(use_wall_scan) scanned_normal=(texture(wall_bump,st).xy*2.-1.)*(horizontal?.25:.30);
+    }else if(surface==5){
+        float paint_chip=smoothstep(.64,.87,mottles(q*4.3));
+        shade=mix(shade,shade*vec3(.55,.65,.63),paint_chip*.32);
+    }
+}
 ALBEDO=shade;
 ROUGHNESS=sheen;
 if(zone==0 || zone==1){SPECULAR=zone==1?.42:.34;}
-if(zone==0 || zone==1){
+if(zone==0 || zone==1 || zone==2){
     vec3 vx=dFdx(VERTEX),vy=dFdy(VERTEX);
     vec3 rx=cross(vy,NORMAL),ry=cross(NORMAL,vx);
     float det=dot(vx,rx);
@@ -246,12 +279,21 @@ if(zone==0 || zone==1){
         vec3 bump=tangent*scanned_normal.x+vec3(0.,scanned_normal.y,0.);
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
     }
-    if(zone==1 && surface==4 && use_wall_scan && n.y>.55){
+    if((zone==1 || zone==2) && surface==4 && use_wall_scan && n.y>.55){
         vec3 bump=vec3(scanned_normal.x,0.,-scanned_normal.y);
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump,0.)).xyz);
     }
 }
 EMISSION=shade*lamp*pool*(zone==2?.26:.32);
+if(zone==2){
+    vec2 cell=floor(p.xz/6.+.5);
+    vec2 local=p.xz-cell*6.;
+    float switched=abs(mod(cell.x+cell.y*2.,4.)-1.)>.3?1.:0.;
+    float fixture=switched*exp(-dot(local,local)*.17);
+    float incidence=.38+.62*clamp(n.y,0.,1.);
+    float spill=fixture*incidence*(n.y<-.7?.34:1.);
+    EMISSION=shade*vec3(.79,.94,.87)*(.12+spill*.64);
+}
 if(zone==0){
     vec3 wall_normal=normalize(n);
     vec3 offset_position=p+wall_normal*.16;
@@ -271,7 +313,7 @@ if(zone==0){
     float second=min(124.,first+6.);
     float direct=hall_lamp(p,normalize(n),first);
     if(second>first){direct+=hall_lamp(p,normalize(n),second)*.82;}
-    vec3 red=vec3(1.,.36,.25);
+    vec3 red=vec3(1.,.31,.24);
     EMISSION=shade*(red*(.056+direct*1.11)+vec3(.022,.014,.012));
     if(surface==4 && n.y>.65){EMISSION+=vec3(.36,.12,.08)*hall_reflection(p,sheen,CAMERA_POSITION_WORLD);}
 }

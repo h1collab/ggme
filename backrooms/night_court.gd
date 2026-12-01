@@ -62,10 +62,15 @@ static func _windows(d,s:float)->void:
 	for index in 8:
 		var ed:float=13.-float(index)*4.28
 		d._box(Vector3(x,1.75,ed),Vector3(.31,2.12,.114 if index%2 else .19),"night_frame")
+		d._box(Vector3(x-s*.166,1.75,ed),Vector3(.027,2.08,.043),"iron")
+		for height in [.82,2.68]:
+			d._box(Vector3(x-s*.189,height,ed),Vector3(.018,.021,.022),"night_frame")
 		if index<7:
 			var z:=ed-2.14
 			var plane:=_quad(d,Vector3(x+s*.073,1.748,z),Vector2(4.17,2.03),-s*PI/2.)
 			plane.material_override=material
+			for y in [.80,2.72]:
+				d._box(Vector3(x-s*.093,y,z),Vector3(.038,.021,4.14),"iron")
 			for y in [.89,1.04]:
 				d._box(Vector3(x-s*.155,y,z),Vector3(.052,.041,4.15),"night_frame")
 	var image_name:="court_night.jpg" if s<0. else "court_facade.jpg"

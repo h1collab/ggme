@@ -62,7 +62,7 @@ func _environment() -> void:
 	dim_room.background_color=Color("a7c8cc" if zone==POOL else "060b16")
 	dim_room.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	dim_room.ambient_light_color=Color("d0eeec" if zone==POOL else "a6b8ce")
-	dim_room.ambient_light_energy=.67 if zone==POOL else .23
+	dim_room.ambient_light_energy=.55 if zone==POOL else .22
 	dim_room.fog_enabled=true
 	dim_room.fog_light_color=Color("9fbcc0" if zone==POOL else "0b1420")
 	dim_room.fog_density=.010 if zone==POOL else .004
@@ -170,6 +170,8 @@ func _pools()->void:
 					_box(Vector3(edge.x,-.225,edge.y),Vector3(.080,.45,6.) if direction.x else Vector3(6.,.45,.080),"skirt")
 					var bank:=edge+Vector2(direction)*.077
 					_box(Vector3(bank.x,.014,bank.y),Vector3(.228,.035,5.985) if direction.x else Vector3(5.985,.035,.228),"coping")
+					var seam:=bank+Vector2(direction)*.121
+					_box(Vector3(seam.x,.006,seam.y),Vector3(.028,.012,5.92) if direction.x else Vector3(5.92,.012,.028),"steel")
 					bank+=Vector2(direction)*.275
 					_box(Vector3(bank.x,.003,bank.y),Vector3(.210,.007,5.4) if direction.x else Vector3(5.4,.007,.210),"coping")
 
@@ -228,14 +230,48 @@ func _arch(center:Vector2,angle:float)->void:
 	for side in [-1.,1.]:
 		_part(arch,Vector3(side*2.43,1.20,0),Vector3(.68,2.40,.56),"tile")
 		_part(arch,Vector3(side*2.43,.18,0),Vector3(.75,.35,.60),"tile_blue")
-	for i in 14:
-		var a:=PI*float(i+.5)/14.
-		var part:=_part(arch,Vector3(cos(a)*2.43,2.18+sin(a)*2.11,0),Vector3(.60,.55,.57),"tile")
-		part.rotation.z=a
+	# Continuous elliptical vault: separate curved intrados and flat ring faces.
+	# Its supporting pier footprints below are unchanged.
+	var vault:=SurfaceTool.new()
+	vault.begin(Mesh.PRIMITIVE_TRIANGLES)
+	vault.set_material(mats["tile"])
+	for i in 48:
+		var a:=PI*float(i)/48.
+		var b:=PI*float(i+1)/48.
+		var u:=_vault_point(a,.0,-.28)
+		var v:=_vault_point(b,.0,-.28)
+		var w:=_vault_point(b,.0,.28)
+		var x:=_vault_point(a,.0,.28)
+		var na:=Vector3(-cos(a)/2.11,-sin(a)/1.88,0.).normalized()
+		var nb:=Vector3(-cos(b)/2.11,-sin(b)/1.88,0.).normalized()
+		_vault_quad(vault,[u,v,w,x],[na,nb,nb,na],false)
+		for face in [-1.,1.]:
+			var z:=float(face)*.28
+			var normal:=Vector3(0,0,face)
+			_vault_quad(vault,[_vault_point(a,0.,z),_vault_point(b,0.,z),
+				_vault_point(b,.53,z),_vault_point(a,.53,z)],[normal,normal,normal,normal],face<0.)
+	var skin:=MeshInstance3D.new()
+	skin.mesh=vault.commit()
+	arch.add_child(skin)
 	if absf(angle)<.1:
 		for side in [-1.,1.]: blocks.append(Rect2(center+Vector2(side*2.43-.34,-.28),Vector2(.68,.56)))
 	else:
 		for side in [-1.,1.]: blocks.append(Rect2(center+Vector2(-.28,side*2.43-.34),Vector2(.56,.68)))
+
+func _vault_point(angle:float,outer:float,z:float)->Vector3:
+	return Vector3(cos(angle)*(2.11+outer),2.18+sin(angle)*(1.88+outer),z)
+
+func _vault_quad(st:SurfaceTool,pts:Array,normals:Array,reverse:bool)->void:
+	var order:=[0,2,1,0,3,2] if reverse else [0,1,2,0,2,3]
+	var a:Vector3=pts[order[0]]
+	var b:Vector3=pts[order[1]]
+	var c:Vector3=pts[order[2]]
+	# Godot's front face winding is clockwise. Match the desired surface normal.
+	if (c-a).cross(b-a).dot(normals[order[0]])<0.:
+		order.reverse()
+	for idx in order:
+		st.set_normal(normals[idx])
+		st.add_vertex(pts[idx])
 
 func _panel(p:Vector2,label:String,which:String,i:int)->void:
 	var pivot:=Node3D.new();add_child(pivot);pivot.position=Vector3(p.x,0.,p.y)

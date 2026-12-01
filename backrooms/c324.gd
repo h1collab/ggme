@@ -146,7 +146,8 @@ func _materials()->void:
 	_m["tile"]=_finish("939088",.82,.0,_image(TERRAZZO),Vector3(.65,.65,.65))
 	_m["car_ceiling"]=_finish("696d69",.68,.22)
 	_m["reflector"]=_finish("b1b5b0",.39,.24)
-	_m["light"]=_emit("e0eddf",1.20)
+	_m["light"]=_emit("e0eddf",1.10)
+	_m["light"].emission_texture=_diffuser_mask()
 	_light_tiles=_m["light"]
 	_m["logo"]=_finish("262722",.82)
 	_m["yellow"]=_finish("a99264",.78)
@@ -184,6 +185,13 @@ func _build_car()->void:
 			_box(Vector3(side*4.981,1.82,at-.40),Vector3(.012,2.13,.013),"seam")
 			_box(Vector3(side*4.981,2.86,at+.39),Vector3(.027,.043,.15),"trim")
 		_box(Vector3(side*4.964,2.78,middle),Vector3(.05,.022,length-.3),"trim")
+	# Replace the perfectly blank kick plates with countersunk fastener rows and a recessed lower gasket.
+	for side:float in [-1.,1.]:
+		_box(Vector3(side*4.927,.054,middle),Vector3(.035,.045,length-.09),"seam")
+		for z in [-.84,1.18,3.20,5.22,7.24]:
+			for y in [.23,.70]:
+				_box(Vector3(side*4.919,y,z),Vector3(.013,.026,.026),"edge")
+				_box(Vector3(side*4.911,y,z),Vector3(.008,.003,.017),"track")
 	for strip in 8:
 		_box(Vector3(-3.75+strip*1.07,2.973,middle),Vector3(.016,.023,length),"trim")
 	for row in 4:
@@ -444,11 +452,28 @@ func _brushed_texture()->ImageTexture:
 	for y in 128: strokes[y]=rng.randf_range(-.105,.075)
 	for y in 128:
 		for x in 64:
-			var v:=.75+strokes[y]+.041*sin(float(x)*.098+float(y%17)*.12)
+			var v:=.76+strokes[y]*.69+.041*sin(float(x)*.098+float(y%17)*.12)
 			v+=.032*sin(float(y)*.49+float(x)*.145)+rng.randf_range(-.024,.024)
-			image.set_pixel(x,y,Color(v,v*.986,v*.969))
+			# Long tool marks and broad hand-burnished lanes, without a repeated bright stripe.
+			var wiped:=smoothstep(.55,.92,.5+.50*sin(float(y)*.093+sin(float(x)*.102)*.53))
+			var scratch:=.066 if y%31==9 and x in range(7,46) else 0.
+			v+=.052*wiped-scratch
+			image.set_pixel(x,y,Color(v,v*.988,v*.977))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+func _diffuser_mask()->Texture2D:
+	var im:=Image.create(48,48,false,Image.FORMAT_RGBA8)
+	for y in 48:
+		for x in 48:
+			var u:float=(float(x)+.5)/48.
+			var v:float=(float(y)+.5)/48.
+			var edge:=minf(minf(u,1.-u),minf(v,1.-v))
+			var tube:=.5+.5*cos((u-.5)*TAU*2.)
+			var translucency:=lerpf(.62,.95,smoothstep(.015,.16,edge))+.033*tube
+			im.set_pixel(x,y,Color(translucency,translucency,translucency))
+	im.generate_mipmaps()
+	return ImageTexture.create_from_image(im)
 
 func _make_dawn()->StandardMaterial3D:
 	var gradient:=Gradient.new()
