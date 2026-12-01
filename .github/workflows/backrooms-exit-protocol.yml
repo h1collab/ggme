@@ -68,6 +68,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == "backrooms-android-update-check" ]]; then
+            PYTHONPATH=tools python3 -c 'from apply_backrooms_play_games import load_config; p, i = load_config(); assert p == "288040303013" and len(i) == 10, "Configure the live Play Games project and ten achievement IDs before building"'
+          fi
           python3 tools/apply_backrooms_play_games.py
           XDG_DATA_HOME="$HOME/.local/share" godot --headless --path . --export-release "Google Play AAB" build/backrooms-exit-protocol-unsigned.aab | tee "$RUNNER_TEMP/aab-build.log"
           test -s build/backrooms-exit-protocol-unsigned.aab
@@ -96,6 +99,11 @@ jobs:
           assert root.get(android+'versionCode') == code
           assert root.get(android+'versionName') == name
           assert any(n.get(android+'name') == 'android.permission.INTERNET' for n in root.findall('uses-permission'))
+          import os
+          if os.environ.get('GITHUB_REF_NAME') == 'backrooms-android-update-check':
+              metadata = {node.get(android+'name'): node.get(android+'value') for node in root.findall('./application/meta-data')}
+              assert metadata.get('org.godotengine.plugin.v2.BackroomsPlayGamesNative') == 'com.godot.game.BackroomsPlayGamesPlugin'
+              assert metadata.get('com.google.android.gms.games.APP_ID'), 'Play Games ID missing from bundle'
           PY
           unzip -Z1 "$aab" > stage/bundle-contents.txt
           for abi in arm64-v8a x86_64; do grep -x "base/lib/$abi/libgodot_android.so" stage/bundle-contents.txt; done

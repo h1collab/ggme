@@ -147,6 +147,7 @@ var field_secret_signal:=false
 var back_echo:=false
 var achievements_from:=State.TITLE
 var achievement_store:AchievementStore
+var play_games_status:Label
 var achievement_panel:PanelContainer
 var achievement_title:Label
 var achievement_queue:Array[String]=[]
@@ -615,6 +616,7 @@ func _mode(m: int) -> void:
 	archive_ui.mode(1 if state in [State.ARCHIVE,State.READING,State.CLASS_GUIDE] else (2 if state==State.END else -1))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color=Color(0,0,0,0)
+	play_games_status=null
 	for c in core.get_children():
 		core.remove_child(c); c.queue_free()
 	match state:
@@ -1141,6 +1143,8 @@ func _process(dt: float) -> void:
 			_update_aimed_name()
 	age+=dt;state_time+=dt
 	_tick_achievement_notice(dt)
+	if state==State.ACHIEVEMENTS and is_instance_valid(play_games_status):
+		_refresh_play_games_status()
 	_check_transfer(dt)
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
 		world.pulse_hall(age,reduced)
@@ -2219,9 +2223,19 @@ func _achievements_screen()->void:
 		stack.add_child(detail)
 		grid.add_child(plaque)
 	var play_games:=get_node_or_null("/root/BackroomsPlayGames")
+	if OS.has_feature("android"):
+		play_games_status=_text("",19,Color("bdc4b8"))
+		_refresh_play_games_status()
 	if play_games!=null and play_games.call("is_configured"):
 		_button("GOOGLE PLAY ACHIEVEMENTS",func():play_games.call("open_achievements"))
 	_button("BACK",func():_mode(achievements_from),true)
+
+func _refresh_play_games_status()->void:
+	var bridge:=get_node_or_null("/root/BackroomsPlayGames")
+	if bridge==null: return
+	var status:="GOOGLE PLAY  /  %s"%str(bridge.call("status_text"))
+	if play_games_status.text!=status:
+		play_games_status.text=status
 
 func _create_achievement_notice()->void:
 	achievement_panel=PanelContainer.new()

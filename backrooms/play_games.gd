@@ -3,7 +3,7 @@ extends Node
 ## Android configuration or account is required to earn or keep a local reward.
 
 const NATIVE_NAME := &"BackroomsPlayGamesNative"
-const RETRY_SECONDS := 60.0
+const RETRY_SECONDS := 5.0
 var _native: Object
 var _achievements: Node
 
@@ -32,16 +32,23 @@ func is_configured() -> bool:
 	return is_instance_valid(_native) and bool(_native.call(&"isConfigured"))
 
 
+func status_text() -> String:
+	if not is_configured():
+		return "Not configured in this build"
+	if not _native.has_method(&"getStatus"):
+		return "Status unavailable in this build"
+	return str(_native.call(&"getStatus"))
+
+
 func open_achievements() -> bool:
 	if not is_configured():
 		return false
-	_sync()
 	_native.call(&"openAchievements")
 	return true
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN] and is_node_ready():
 		_sync()
 
 
@@ -53,5 +60,4 @@ func _sync() -> void:
 	if not is_instance_valid(_native) or not is_instance_valid(_achievements):
 		return
 	var earned: Array = _achievements.call(&"unlocked_ids")
-	if not earned.is_empty():
-		_native.call(&"syncUnlocked", ",".join(PackedStringArray(earned)))
+	_native.call(&"syncUnlocked", ",".join(PackedStringArray(earned)))
