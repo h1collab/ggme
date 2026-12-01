@@ -20,7 +20,8 @@ var geometry_grass: Grass
 var sky_mat: ShaderMaterial
 var scene_env: Environment
 var sun: DirectionalLight3D
-var shadow_actor: Node3D
+const Researcher=preload("res://backrooms/researcher_ppe.gd")
+var shadow_actor:Researcher
 var distant_castle: Castle
 var bedroom: House
 var facades:Array[Facade]=[]
@@ -404,14 +405,11 @@ func _landmarks() -> void:
 	distant_castle.rotation.y=.20
 	distant_castle.assemble(_photo_material("roof",Color("63736f")))
 	add_child(distant_castle)
-	shadow_actor=Node3D.new();add_child(shadow_actor)
-	var head:=_box(Vector3(0,1.66,0),Vector3(.35,.37,.33),Color("3d3328"))
-	var torso:=_box(Vector3(0,1.11,0),Vector3(.51,.62,.28),Color("473526"))
-	var arm:=_box(Vector3(-.32,1.12,0),Vector3(.13,.49,.16),Color("473526"))
-	var arm2:=_box(Vector3(.32,1.12,0),Vector3(.13,.49,.16),Color("473526"))
-	var leg:=_box(Vector3(-.14,.43,0),Vector3(.14,.81,.16),Color("3e372b"))
-	var leg2:=_box(Vector3(.14,.43,0),Vector3(.14,.81,.16),Color("3e372b"))
-	for m in [head,torso,arm,arm2,leg,leg2]: m.reparent(shadow_actor)
+	shadow_actor=Researcher.new()
+	shadow_actor.visible=false
+	add_child(shadow_actor)
+	shadow_actor.static_shadows(false)
+
 
 func inside_house(p: Vector2) -> bool:
 	return is_instance_valid(bedroom) and bedroom.contains(p)
@@ -445,7 +443,9 @@ func _atmosphere(dt: float,p: Vector2,found: int,clock: float) -> void:
 	if is_instance_valid(bedroom): bedroom.animate(dt,dusk)
 	if is_instance_valid(distant_castle): distant_castle.update_dusk(dusk)
 	shadow_actor.visible=found>=2 and dusk>=.33
-	var tempo:=floorf(clock*4.)*.25
+	if not shadow_actor.visible: return
+	var tempo:=floorf(clock*8.)*.125
 	var q:=Vector2(12.0+sin(tempo*.8)*3.2,-70+cos(tempo*.69)*1.3)
 	shadow_actor.position=Vector3(q.x,elevation(q),q.y)
-	shadow_actor.rotation.y=sin(tempo*2.3)*.27
+	shadow_actor.rotation.y=.35+sin(tempo*.92)*.27
+	shadow_actor.pose(tempo, .65 if absf(cos(tempo*.8))>.36 else 0.,false)

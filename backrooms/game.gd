@@ -5,6 +5,10 @@ const Title=preload("res://backrooms/title_front.gd")
 const Survey=preload("res://backrooms/survey_map.gd")
 const Loading = preload("res://backrooms/loading_board.gd")
 const Hints = preload("res://backrooms/pc_hints.gd")
+const FocusName = preload("res://backrooms/focus_name.gd")
+const Researcher = preload("res://backrooms/researcher_ppe.gd")
+const LAB_LENS = preload("res://backrooms/lab_lens.gdshader")
+const LAB_CONTACT = preload("res://backrooms/lab_contact.gdshader")
 const Depths = preload("res://backrooms/liminal.gd")
 const Future = preload("res://backrooms/future94.gd")
 const VHS = preload("res://backrooms/vhs94.gdshader")
@@ -20,7 +24,17 @@ const RECORD_TOTAL:=Archive.RECORD_TOTAL
 const ALL_RECORDS:=(1<<RECORD_TOTAL)-1
 const LEGACY_RECORDS:=31
 const C324_RIDE_LENGTH:=13.4
-const C324_FINALE_LENGTH:=11.5
+const C324_FINALE_LENGTH:=12.75
+const C324_CUTS:=[3.05,5.55,8.50]
+const C324_BEAT_TIMES:=[0.35,2.80,5.55,8.50,10.72]
+const C324_SPEAKERS:=["NORA  /  LAST TRANSMISSION","MIRA  /  SERVICE MEMO","ELIAS  /  CAR MANIFEST","NORA  /  LAST TRANSMISSION","CAR 324  /  AUTOMATED ANNOUNCEMENT"]
+const C324_LINES:=[
+	"I can keep the signal open until the top. After that, keep looking forward.",
+	"There’s a stripe at the real landing. I left it there so nobody would miss the door.",
+	"I left the stop set for whoever came next. It wasn’t meant for me.",
+	"That light is real. If the car goes quiet, don’t wait for us.",
+	"Floor 1000. Brake latched. Landing unlocked."
+]
 const STAGES := [
 	{"code":"LEVEL 0","name":"THE YELLOW ROOMS"},
 	{"code":"LEVEL !","name":"RUN FOR YOUR LIFE"},
@@ -63,7 +77,11 @@ var survey_last:=Vector2.INF
 var campaign_done:=false
 var read_mask:=0
 var c324_at_landing:=false
-var c324_console_archive:=false
+var c324_film:Control
+var c324_speaker:Label
+var c324_dialogue:Label
+var c324_record_cache:=0
+var c324_cleared_sill:=false
 var c324_first_line:Label
 var c324_second_line:Label
 var depth_progress:=0
@@ -173,6 +191,8 @@ var core: VBoxContainer
 var objective: Label
 var subtitle: Label
 var marker: Label
+var aimed_name: Label
+var aim_clock:=0.0
 var chapter: Label
 var progress: ProgressBar
 var energy: ProgressBar
@@ -292,10 +312,11 @@ func _arm_transfer(dest:int)->void:
 
 func _check_transfer(dt:float)->void:
 	if not transfer_guard_active: return
-	# Cutscenes, pause, map and loading don't count as a stable rendered destination.
-	# Keep the on-disk marker even after the lobby starts fading in.
+	# C-324 is a playable campaign destination entirely presented as a film.
+	# Other cutscenes, pause, map and loading do not clear a transfer guard.
 	var valid_scene:=is_instance_valid(world) or (state==State.TITLE and mobile_title and title_front.visible)
-	if app_suspended or not valid_scene or state not in [State.PLAY,State.TITLE]:
+	var c324_destination:=zone==C324 and state in [State.C324_RIDE,State.C324_FINALE]
+	if app_suspended or not valid_scene or (state not in [State.PLAY,State.TITLE] and not c324_destination):
 		guarded_for=0.
 		guard_frames=0
 		guard_last_frame=-1
@@ -330,7 +351,7 @@ func _load_save() -> void:
 		reduced=bool(c.get_value("options","reduced_motion",false))
 		unlocked=int(c.get_value("game","archive_mask",0)) & ALL_RECORDS
 		read_mask=int(c.get_value("game","archive_read_mask",0)) & unlocked
-		c324_at_landing=bool(c.get_value("game","c324_at_landing",false)) and (read_mask & ALL_RECORDS)==ALL_RECORDS
+		c324_at_landing=bool(c.get_value("game","c324_at_landing",false)) and saved_stage==C324
 		stored_mask=int(c.get_value("game","stage_mask",0)) & 7
 		selected_music=bool(c.get_value("options","sound",true))
 		var finished_earlier:=bool(c.get_value("game","campaign_done",false))
@@ -379,7 +400,6 @@ func _reset_recording()->void:
 	campaign_done=false
 	read_mask=0
 	c324_at_landing=false
-	c324_console_archive=false
 	chapter_one_done=false
 	zero_cleared=false
 
@@ -465,6 +485,9 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 		if zone==Depths.POOL: world.depths.flow.use_audio(sound.get_loop(7))
 	sound.ambient(9 if zone==1 else (5 if zone==FIELD_ZONE else (7 if zone==Depths.POOL else (8 if zone==Depths.COURT else (4 if zone==C324 else zone+1)))))
 	stage_card=2.6
+	if level==C324:
+		_resume_c324_cinema()
+		return
 	_mode(State.PLAY)
 	match level:
 		0: _note("YOU  /  Dispatch? My radio isn't receiving anything.",4.5)
@@ -473,12 +496,6 @@ func _enter(level: int, checkpoint: bool=true, reuse:bool=false) -> void:
 		FIELD_ZONE: _note("NORA  /  Follow the paved road. Check the three relays by the numbered houses.",6.)
 		Depths.POOL: _note("YOU  /  The station dropped me into a pool. The voice is coming from the pipes.",5.4)
 		Depths.COURT: _note("NORA  /  You're inside the observation hall. Find the night-shift directory.",6.)
-		C324:
-			var simply_open:=c324_at_landing and _all_records_read()
-			world.c324.set_floor(1000 if simply_open else 997)
-			world.c324.set_door(1. if simply_open else 0.)
-			_note("CAR 324  /  Floor 1000. Step beyond the sill." if simply_open else "NORA  /  This is as far as my voice goes. Find out what the passengers left you.",6.4)
-			_refresh()
 
 func _continue() -> void:
 	if campaign_done: _mode(State.END)
@@ -548,12 +565,18 @@ func _mode(m: int) -> void:
 	progress_label.visible=playable and zone==1
 	energy.visible=playable and zone!=1 and stamina<.995
 	marker.visible=playable
+	aimed_name.hide()
+	aim_clock=0.
 	chapter_plate.visible=state in [State.INTRO,State.TRANSIT,State.LIFT,State.CHASE_INTRO]
 	chapter_plate.text="03:17   /   TERMINAL" if state==State.INTRO else ("SECTOR TRANSFER" if state==State.TRANSIT else ("LEVEL !   /   SIGNAL LOST" if state==State.CHASE_INTRO else "LIFT 01   /   SPEAKER CIRCUIT"))
 	for band in transfer_bands: band.hide()
 	shade.visible=state not in [State.PLAY,State.FUTURE]
 	shade.color=Color(.025,.031,.026,.80)
-	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.C324_FINALE,State.CLASS_GUIDE]
+	modal.visible=state in [State.READING,State.PAUSE,State.END,State.ARCHIVE,State.CLASS_GUIDE]
+	c324_film.visible=state in [State.C324_RIDE,State.C324_FINALE]
+	if c324_film.visible:
+		c324_lens.set_shader_parameter("reduced_motion",reduced)
+		for line in [c324_speaker,c324_dialogue,c324_first_line,c324_second_line]: line.modulate.a=0.
 	if state!=State.TITLE: title_front.hide()
 	archive_ui.mode(1 if state in [State.ARCHIVE,State.READING,State.CLASS_GUIDE] else (2 if state==State.END else -1))
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -591,26 +614,20 @@ func _mode(m: int) -> void:
 			_text("FIELD ARCHIVE   /   SURVIVAL INDEX",25,GOLD)
 			core.add_child(ArchiveClasses.legend())
 			_button("BACK TO RECORDS",func():_mode(State.ARCHIVE),true)
-		State.C324_RIDE:
-			shade.hide()
-		State.C324_FINALE:
-			shade.color=Color(0,0,0,0)
-			c324_first_line=_text("They never made it out.",43,PAPER)
-			c324_second_line=_text("But because of them, you did.",43,PAPER)
-			c324_first_line.modulate.a=0.
-			c324_second_line.modulate.a=0.
+		State.C324_RIDE,State.C324_FINALE:
+			shade.color=Color("050709")
 		State.END:
 			shade.color=Color(.018,.026,.022,.93)
 			_text("FIELD ARCHIVE   /   SIGNAL LOST",24,GOLD)
 			_text("TO BE CONTINUED",91,PAPER,HEAD)
-			_text("LEVEL C-324  /  FLOOR 1000   •   %d OF %d READ"%[_read_count(),RECORD_TOTAL],23,Color("c4d4bd"))
+			_text("LEVEL C-324  /  FLOOR 1000",23,Color("c4d4bd"))
+			_text("RESEARCH SUIT  /  SKP_GAMES  ·  CC BY 4.0",15,Color("a7a998"))
 			_button("REVIEW FIELD ARCHIVE",func():_archive(State.END),true)
 			_button("MAIN MENU",_menu_exit)
 		_: pass
 	if is_instance_valid(loading) and state!=State.LOADING: loading.dismiss()
 	if state!=State.MAP: survey.hide()
 	if state==State.PLAY: _refresh()
-	if not state in [State.ARCHIVE,State.CLASS_GUIDE]: c324_console_archive=false
 
 func _toggle_audio_option()->void:
 	selected_music=not selected_music
@@ -716,7 +733,7 @@ func _archive_screen() -> void:
 		_record_lines(archive_page)
 		if (read_mask & (1<<archive_page))==0:
 			_button("MARK AS READ",func():_mark_record_read(archive_page);_mode(State.ARCHIVE),true)
-	if c324_console_archive and (unlocked & LEGACY_RECORDS)!=LEGACY_RECORDS:
+	if _can_recover_c324_records():
 		_button("RECOVER EARLIER RECORDINGS",_recover_c324_records)
 	var controls:=HBoxContainer.new()
 	controls.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -730,7 +747,6 @@ func _archive_screen() -> void:
 	back.pressed.connect(_leave_archive)
 
 func _leave_archive()->void:
-	c324_console_archive=false
 	_mode(archive_from)
 
 func _record_lines(i: int) -> void:
@@ -848,7 +864,10 @@ func _interface() -> void:
 	subtitle_card.minimum_size_changed.connect(_dialogue_layout)
 	_dialogue_layout()
 	marker=_label_at(hud,Vector2(.5,.5),Rect2(-10,-11,20,22),26,PAPER)
-	marker.text="·"
+	marker.text="◦"
+	aimed_name=_label_at(hud,Vector2(.5,.5),Rect2(-225,18,450,27),23,FocusName.WHITE)
+	aimed_name.add_theme_constant_override("outline_size",7)
+	aimed_name.hide()
 	progress=_bar(hud,Vector2(.5,0),Rect2(-147,91,294,7),Color("f38e68"))
 	progress_label=_label_at(hud,Vector2(.5,0),Rect2(-149,49,298,36),21,Color("fff0c4"))
 	energy=_bar(hud,Vector2(.5,1),Rect2(-85,-22,170,6),Color("d6c089"))
@@ -883,6 +902,7 @@ func _interface() -> void:
 	loading=Loading.new();_fill(loading,ui)
 	survey=Survey.new();_fill(survey,ui);survey.hide()
 	studio=Studio.new();_fill(studio,ui)
+	_c324_film_interface(ui)
 
 func _panel(color: Color,border: Color,padding: int=0) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
@@ -1070,6 +1090,11 @@ func _toggle_light() -> void:
 
 func _process(dt: float) -> void:
 	if app_suspended: return
+	if state==State.PLAY:
+		aim_clock-=dt
+		if aim_clock<=0.:
+			aim_clock=.045
+			_update_aimed_name()
 	age+=dt;state_time+=dt
 	_check_transfer(dt)
 	if zone==1 and state in [State.PLAY,State.CHASE_INTRO,State.TRANSIT]:
@@ -1149,9 +1174,6 @@ func _play_tick(move: Vector2,running: bool,dt: float) -> void:
 		if position2.y>124.55: _start_transit(2,"The steel door closes. The voice cuts off.")
 	if zone==2: _patrol(dt,running and moved>.002)
 	if is_instance_valid(world.depths): world.depths.tick(dt)
-	if zone==C324 and c324_at_landing and _all_records_read() and world.c324.crossed_threshold(position2):
-		_camera(.55)
-		_finish_c324()
 	if state!=State.PLAY: return
 	_camera(1.0 if running else .55)
 	_refresh()
@@ -1244,6 +1266,13 @@ func _retry(msg: String) -> void:
 	sound.cue(2)
 	stage_card=1.8
 	_note(msg,4.1)
+
+func _update_aimed_name() -> void:
+	var value:=FocusName.pick(cam,world,position2,unlocked) if is_instance_valid(world) and zone!=1 else ""
+	if aimed_name.text!=value: aimed_name.text=value
+	var changed:=not value.is_empty()
+	aimed_name.visible=changed
+	marker.modulate=Color.WHITE if changed else Color(.94,.94,.92,.78)
 
 func _near() -> Dictionary:
 	var best:=2.62
@@ -1632,7 +1661,7 @@ func _request_loading(dest:int,job:Callable,prepare_lobby:bool=false)->void:
 		FIELD_ZONE:["LEVEL 94","MOTION","A town caught between daylight and dusk."],
 		Depths.POOL:["LEVEL 37","SUBLIMITY","Every sound comes back through the water."],
 		Depths.COURT:["LEVEL 188","NIGHT OBSERVATION","Some of the windows answer back."],
-		C324:["LEVEL C-324","THE ELEVATOR","Read the records the other passengers left behind."]
+		C324:["LEVEL C-324","THE ELEVATOR","One passenger. One last stop."]
 	}
 	var entry:Array=names.get(dest,["UNKNOWN LEVEL","NO SIGNAL","Searching for a destination."])
 	load_job=job
@@ -1811,8 +1840,9 @@ func _stop_future() -> void:
 	sound.ambient(5)
 	sound.indoor_mix(in_bedroom)
 	_mode(State.PLAY)
+	cam.fov=73.
 	_camera(0.)
-	_note("YOU  /  That was my jacket. The tape is dated tomorrow.",4.8)
+	_note("YOU  /  That was my suit. The tape is dated tomorrow.",4.8)
 
 func _future_tick(t: float) -> void:
 	if t>=Future.LENGTH:
@@ -1834,102 +1864,232 @@ func _future_tick(t: float) -> void:
 	if t>12.1: future_caption.text="RADIO  /  You left this tape for yourself."
 	dim.color=Color(0,0,0,clampf(maxf(1.-t/.45,(t-(Future.LENGTH-.70))/.70),0.,1.))
 
-func _c324_action(item:Dictionary)->void:
-	match item.kind:
-		"c324_record":
-			_unlock_record(int(item.i))
-			world.c324.set_record_collected(int(item.i))
-			_recording(int(item.i))
-		"c324_console":
-			if c324_at_landing:
-				_note("CAR 324  /  The landing is open. You can step out.",4.)
-			elif _all_records_read():
-				_start_c324_ride()
-			else:
-				c324_console_archive=true
-				_archive(State.PLAY,_first_unread_record())
-
-func _first_unread_record()->int:
-	for i in RECORD_TOTAL:
-		if (unlocked & (1<<i))!=0 and (read_mask & (1<<i))==0: return i
-	for i in range(5,RECORD_TOTAL):
-		if (unlocked & (1<<i))==0: return i
-	return 0
+func _can_recover_c324_records()->bool:
+	return (unlocked & LEGACY_RECORDS)!=LEGACY_RECORDS and (archive_from==State.END or (archive_from==State.TITLE and saved_stage==C324))
 
 func _recover_c324_records()->void:
-	if zone!=C324 or not c324_console_archive or state!=State.ARCHIVE: return
+	if state!=State.ARCHIVE or not _can_recover_c324_records(): return
 	unlocked|=LEGACY_RECORDS
 	_save()
 	sound.cue(4)
-	_archive(State.PLAY,_first_unread_record())
+	_archive(archive_from,archive_page)
+
+func _c324_action(item:Dictionary)->void:
+	# Keeps a normal archive interaction usable in a developer free-roam
+	# preview. The campaign never enters PLAY or waits on an interaction here.
+	if item.kind=="c324_record":
+		_unlock_record(int(item.i))
+		world.c324.set_record_collected(int(item.i))
+		_recording(int(item.i))
 
 func _refresh_c324()->void:
 	energy.visible=false
 	chapter.text="LEVEL C-324   /   THE ELEVATOR"
-	objective.text=("STEP OUT   /   FLOOR 1000" if c324_at_landing else ("USE THE RELAY TO REACH FLOOR 1000" if _all_records_read() else "READ ALL RECORDS   /   %d OF %d"%[_read_count(),RECORD_TOTAL]))
+	objective.text="FLOOR 1000" if c324_at_landing else "CAR 324"
 	var item:=_near()
-	if item.is_empty():
-		_set_prompt("")
-	elif item.kind=="c324_console":
-		_set_prompt("ARM THE LANDING RELAY" if _all_records_read() and not c324_at_landing else ("REVIEW FIELD ARCHIVE" if not c324_at_landing else "CHECK RELAY"))
+	_set_prompt("READ RECORD %02d"%(int(item.i)+1) if item.get("kind","")=="c324_record" else "")
+
+var c324_researcher:Researcher
+var c324_key:OmniLight3D
+var c324_lens:ShaderMaterial
+
+func _c324_film_interface(parent:Control)->void:
+	c324_film=Control.new()
+	c324_film.name="C324CinematicCaptions"
+	_fill(c324_film,parent)
+	var lens:=ColorRect.new()
+	lens.name="CinematicLens"
+	_fill(lens,c324_film)
+	c324_lens=ShaderMaterial.new()
+	c324_lens.shader=LAB_LENS
+	lens.material=c324_lens
+	for i in 2:
+		var black:=ColorRect.new()
+		black.name="LowerLetterbox" if i==1 else "UpperLetterbox"
+		_fill(black,c324_film)
+		black.color=Color("07090b")
+		if i==0:
+			black.anchor_bottom=0.
+			black.offset_bottom=44.
+		else:
+			black.anchor_top=1.
+			black.offset_top=-122.
+	c324_speaker=_c324_caption("Speaker", "",-111.,-82.,19,Color("e3c991"))
+	c324_dialogue=_c324_caption("Dialogue","",-80.,-23.,29,PAPER)
+	c324_first_line=_c324_caption("FirstEndingLine","They never made it out.",-108.,-68.,34,PAPER)
+	c324_second_line=_c324_caption("SecondEndingLine","But because of them, you did.",-65.,-25.,34,PAPER)
+	c324_film.hide()
+
+func _c324_caption(node_name:String,text:String,top:float,bottom:float,pixels:int,tone:Color)->Label:
+	var label:=Label.new()
+	label.name=node_name
+	_fill(label,c324_film)
+	label.anchor_left=.105;label.anchor_right=.895
+	label.anchor_top=1.;label.anchor_bottom=1.
+	label.offset_top=top;label.offset_bottom=bottom
+	label.text=text
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_override("font",BODY)
+	label.add_theme_font_size_override("font_size",pixels)
+	label.add_theme_color_override("font_color",tone)
+	return label
+
+func _resume_c324_cinema()->void:
+	# Stage is already saved by entry. A kill during the ride replays the
+	# ride; a kill after the doors open replays the walkout and its captions.
+	position2=World.Elevator324.SPAWN
+	yaw=0.;pitch=0.
+	if c324_at_landing:
+		world.c324.set_floor(1000)
+		world.c324.set_door(1.)
+		_start_c324_walkout()
 	else:
-		_set_prompt("READ RECORD %02d"%(int(item.i)+1))
+		_start_c324_ride()
 
 func _start_c324_ride()->void:
-	if zone!=C324 or state!=State.PLAY or c324_at_landing or not _all_records_read(): return
+	if zone!=C324 or c324_at_landing: return
 	world.c324.set_floor(997)
 	world.c324.set_door(0.)
+	torch.hide()
 	sound.cue(6)
-	dialogue_flag=-1
+	_prepare_c324_researcher()
+	c324_record_cache=0
+	dialogue_flag=-2
 	_mode(State.C324_RIDE)
 	_c324_ride(0.)
 
+func _prepare_c324_researcher()->void:
+	if is_instance_valid(c324_researcher) and c324_researcher.get_parent()==world.c324: return
+	c324_researcher=Researcher.new()
+	world.c324.add_child(c324_researcher)
+	c324_researcher.position=Vector3(-2.87,.008,6.92)
+	c324_researcher.rotation.y=-2.24
+	c324_researcher.static_shadows(false)
+	c324_key=OmniLight3D.new()
+	c324_key.position=Vector3(.68,2.38,-1.31)
+	c324_key.light_color=Color("f6d5aa")
+	c324_key.light_energy=1.38
+	c324_key.omni_range=3.35
+	c324_key.omni_attenuation=1.23
+	c324_researcher.add_child(c324_key)
+	var foot_shadow:=MeshInstance3D.new()
+	var shape:=PlaneMesh.new()
+	shape.size=Vector2(1.38,.94)
+	foot_shadow.mesh=shape
+	var tint:=ShaderMaterial.new()
+	tint.shader=LAB_CONTACT
+	foot_shadow.material_override=tint
+	foot_shadow.position.y=.008
+	foot_shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c324_researcher.add_child(foot_shadow)
+	c324_researcher.hide()
+
+func _discover_c324_passenger_notes(t:float)->void:
+	# A cinematic glimpse discovers a record but never checks or marks it read.
+	# Updating all earlier beats also preserves dossiers on low frame rates.
+	var visible_mask:=0
+	if t>=2.8: visible_mask|=1<<Archive.C324_BLUE
+	if t>=5.55: visible_mask|=1<<Archive.C324_TALLY
+	if t>=8.5: visible_mask|=1<<Archive.C324_LAST
+	if visible_mask==c324_record_cache: return
+	c324_record_cache=visible_mask
+	if (unlocked & visible_mask)!=visible_mask:
+		unlocked|=visible_mask
+		_save()
+
+func _c324_ride_view(t:float,vibration:float)->void:
+	var eye:Vector3
+	var look:Vector3
+	var fov:float
+	if t<C324_CUTS[0]:
+		var move:=smoothstep(0.,3.05,t)
+		eye=Vector3(.32,1.56,2.49).lerp(Vector3(-.18,1.67,1.82),move)
+		look=Vector3(-.48,1.18,-1.85).lerp(Vector3(-.77,2.09,-1.85),move)
+		fov=65.
+	elif t<C324_CUTS[1]:
+		var move:=smoothstep(3.05,5.55,t)
+		eye=Vector3(-2.41,1.55,.61).lerp(Vector3(-2.60,1.51,.39),move)
+		look=Vector3(-3.17,.54,-1.49).lerp(Vector3(-2.75,1.81,-1.63),move)
+		fov=59.
+	elif t<C324_CUTS[2]:
+		var move:=smoothstep(5.55,8.5,t)
+		eye=Vector3(-.73,1.59,4.87).lerp(Vector3(-1.07,1.51,5.38),move)
+		look=Vector3(-1.72,1.28,7.56)
+		fov=63.
+	else:
+		var move:=smoothstep(8.5,C324_RIDE_LENGTH,t)
+		eye=Vector3(.33,1.66,1.79).lerp(Vector3(0,1.66,World.Elevator324.SPAWN.y),move)
+		look=Vector3(.04,1.85,-5.5).lerp(Vector3(0,1.66,-10.),move)
+		fov=lerpf(62.,64.,move)
+	if not reduced: eye.y+=cos(t*20.)*.008*vibration
+	_c324_camera(eye,look,fov)
+
+func _c324_camera(eye:Vector3,look:Vector3,fov:float)->void:
+	cam.fov=fov
+	cam.position=eye
+	cam.look_at(look,Vector3.UP)
+	torch.hide()
+
 func _c324_ride(t:float)->void:
-	var stop:=0 if t<2.8 else (1 if t<5.55 else (2 if t<8.5 else (3 if t<10.75 else 4)))
-	var fraction:=smoothstep(10.9,13.25,t)
+	if is_instance_valid(c324_researcher):
+		c324_researcher.visible=t>=5.55 and t<8.5
+		if c324_researcher.visible: c324_researcher.pose(t-5.55,0.,true)
+	var stop:=0 if t<2.8 else (1 if t<5.55 else (2 if t<8.5 else (3 if t<10.72 else 4)))
+	var fraction:=smoothstep(10.85,13.15,t)
+	_discover_c324_passenger_notes(t)
 	if stop!=dialogue_flag:
 		dialogue_flag=stop
 		world.c324.set_floor([997,998,999,1000,1000][stop])
 		sound.cue([4,7,9,6,12][stop])
-	_say([
-		"MIRA'S RECORD  /  If you're looking at the blue stripe, you're standing in the right place.",
-		"ELIAS'S RECORD  /  The counter missed a stop. We made it wait long enough for the next person.",
-		"NORA'S RECORD  /  Leave the ground button alone. The relay will hold the car on the landing.",
-		"CAR 324  /  Floor 1000. Waiting for the brake.",
-		"CAR 324  /  Brake latched. Landing unlocked."
-	][stop])
+		c324_speaker.text=C324_SPEAKERS[stop]
+		c324_dialogue.text=C324_LINES[stop]
+	var from:float=C324_BEAT_TIMES[stop]
+	var to:float=C324_BEAT_TIMES[stop+1] if stop<C324_BEAT_TIMES.size()-1 else C324_RIDE_LENGTH
+	var alpha:=smoothstep(from,from+.28,t)*(1.-smoothstep(to-.29,to,t))
+	c324_speaker.modulate.a=alpha
+	c324_dialogue.modulate.a=alpha
 	var vibration:=smoothstep(1.05,2.1,t)*(1.-smoothstep(8.25,9.95,t))
 	world.c324.set_ride_intensity(vibration if not reduced else 0.)
 	world.c324.set_door(fraction)
-	var center:=smoothstep(0.,2.15,t)
-	var view:=position2.lerp(World.Elevator324.SPAWN,center)
-	cam.position=Vector3(view.x,1.66+(0. if reduced else cos(t*25.)*.009*vibration),view.y)
-	cam.rotation=Vector3(lerpf(pitch,-.07,center),lerp_angle(yaw,0.,center),0.)
-	if t>=C324_RIDE_LENGTH:
-		world.c324.set_floor(1000)
-		world.c324.set_door(1.)
-		world.c324.set_ride_intensity(0.)
-		c324_at_landing=true
-		_save()
-		position2=World.Elevator324.SPAWN
-		yaw=0.;pitch=0.
-		_mode(State.PLAY)
-		_camera(0.)
-		_note("CAR 324  /  Walk out when you're ready.",4.9)
-
-func _finish_c324()->void:
-	if zone!=C324 or state!=State.PLAY or not c324_at_landing or not _all_records_read() or not world.c324.crossed_threshold(position2): return
-	# Keep the open landing checkpoint until both lines have played.
+	_c324_ride_view(t,vibration)
+	var darkness:=1.-smoothstep(.06,.68,t)
+	for cut in C324_CUTS:
+		darkness=maxf(darkness,.96*(1.-smoothstep(.0,.21,absf(t-cut))))
+	shade.color=Color(.010,.014,.017,darkness)
+	if t<C324_RIDE_LENGTH: return
+	world.c324.set_floor(1000)
+	world.c324.set_door(1.)
 	world.c324.set_ride_intensity(0.)
-	sound.cue(5)
+	c324_at_landing=true
+	_save()
+	_start_c324_walkout()
+
+func _start_c324_walkout()->void:
+	if zone!=C324 or not c324_at_landing: return
+	position2=World.Elevator324.SPAWN
+	c324_cleared_sill=false
 	_mode(State.C324_FINALE)
 	_c324_finale(0.)
 
 func _c324_finale(t:float)->void:
-	shade.color=Color(.010,.013,.014,smoothstep(.35,3.8,t)*.955)
-	c324_first_line.modulate.a=smoothstep(1.8,4.35,t)*(1.-smoothstep(9.4,11.4,t))
-	c324_second_line.modulate.a=smoothstep(4.05,6.65,t)*(1.-smoothstep(9.4,11.4,t))
-	if t>=C324_FINALE_LENGTH:
+	var step:=smoothstep(.16,4.62,t)
+	var settle:=smoothstep(4.62,8.3,t)
+	var z:=lerpf(World.Elevator324.SPAWN.y,-4.95,step)-settle*.9
+	position2=Vector2(0.,z)
+	var stride_curve:=step*PI*9.5
+	var walk_bob:=sin(stride_curve)*.034*sin(step*PI) if not reduced else 0.
+	var walk_sway:=sin(stride_curve*.5)*.021*sin(step*PI) if not reduced else 0.
+	_c324_camera(Vector3(walk_sway,1.66+walk_bob,z),Vector3(0,1.66,-12.),lerpf(64.,67.,step))
+	if not c324_cleared_sill and world.c324.crossed_threshold(position2):
+		c324_cleared_sill=true
+		sound.cue(5)
+	var v:=smoothstep(7.5,12.15,t)
+	shade.color=Color(.010,.013,.014,v)
+	c324_first_line.modulate.a=smoothstep(3.52,5.15,t)*(1.-smoothstep(11.25,12.65,t)) if c324_cleared_sill else 0.
+	c324_second_line.modulate.a=smoothstep(5.7,7.33,t)*(1.-smoothstep(11.25,12.65,t)) if c324_cleared_sill else 0.
+	if t>=C324_FINALE_LENGTH and c324_cleared_sill:
 		campaign_done=true
 		_save()
 		_mode(State.END)

@@ -1,86 +1,86 @@
 extends Node3D
+## Future tape: three recorded angles using the live Level 94 bedroom and
+## road, a skinned researcher, and practical handheld light.
+const LENGTH:=14.2
+const STAMP_SECONDS:=3*3600+17*60+42
+const Researcher=preload("res://backrooms/researcher_ppe.gd")
+var actor:Researcher
+var lamp:SpotLight3D
+var fill:OmniLight3D
+var field:Node
 
-const LENGTH := 14.2
-const STAMP_SECONDS := 3*3600+17*60+42
-var actor: Node3D
-var limbs: Array[Node3D]=[]
-var lamp: SpotLight3D
-var field: Node
-
-func setup(source: Node) -> void:
+func setup(source:Node)->void:
 	field=source
-	actor=Node3D.new();add_child(actor)
-	actor.rotation.y=PI
-	var coat:=_material("465456")
-	var seams:=_material("293235")
-	var skin:=_material("a8836d")
-	var boots:=_material("222826")
-	_part(actor,Vector3(0,1.24,0),Vector3(.50,.67,.32),coat)
-	_part(actor,Vector3(0,1.65,-.015),Vector3(.246,.31,.236),skin)
-	_part(actor,Vector3(0,1.74,.025),Vector3(.257,.16,.241),seams)
-	_part(actor,Vector3(0,1.33,.176),Vector3(.32,.47,.15),seams)
-	_part(actor,Vector3(0,1.40,.251),Vector3(.24,.073,.01),_material("ded2a8"))
-	for i in 4:
-		var side: float=-1. if i%2==0 else 1.
-		var arm:=i<2
-		var pivot:=Node3D.new();actor.add_child(pivot);limbs.append(pivot)
-		pivot.position=Vector3(side*(.275 if arm else .13),1.47 if arm else .93,0)
-		pivot.rotation.z=side*.11 if arm else 0.
-		_part(pivot,Vector3(0,-.23,0),Vector3(.151 if arm else .215,.52,.17),coat if arm else seams)
-		_part(pivot,Vector3(0,-.51,-.008),Vector3(.115 if arm else .178,.25 if arm else .52,.17),skin if arm else seams)
-		if not arm: _part(pivot,Vector3(0,-.80,-.055),Vector3(.176,.27,.27),boots)
-		else: _part(pivot,Vector3(0,-.42,-.018),Vector3(.138,.275,.152),coat)
-	var flashlight:=CylinderMesh.new()
-	flashlight.top_radius=.038;flashlight.bottom_radius=.03;flashlight.height=.16
-	flashlight.material=boots
-	var shell:=MeshInstance3D.new();shell.mesh=flashlight;shell.rotation.x=-PI/2
-	shell.position=Vector3(0,-.57,-.065);limbs[1].add_child(shell)
-	lamp=SpotLight3D.new();lamp.position=shell.position+Vector3(0,0,-.11)
-	lamp.light_color=Color("d8e3dc");lamp.light_energy=2.2;lamp.spot_range=10.;lamp.spot_angle=23.
-	limbs[1].add_child(lamp)
+	actor=Researcher.new()
+	add_child(actor)
+	actor.static_shadows(false)
+	lamp=SpotLight3D.new()
+	lamp.light_color=Color("f1e2c1")
+	lamp.light_energy=2.2
+	lamp.spot_range=9.4
+	lamp.spot_angle=19.
+	lamp.spot_attenuation=1.36
+	lamp.light_specular=.6
+	lamp.shadow_enabled=false
+	actor.tool_mount.add_child(lamp)
+	fill=OmniLight3D.new()
+	fill.light_color=Color("d9e7ea")
+	fill.light_energy=.45
+	fill.omni_range=3.0
+	fill.light_specular=.31
+	fill.shadow_enabled=false
+	add_child(fill)
 
-func _material(hex: String) -> StandardMaterial3D:
-	var m:=StandardMaterial3D.new();m.albedo_color=Color(hex);m.roughness=.88
-	return m
+func _facing(delta:Vector2)->float:
+	return atan2(-delta.x,-delta.y)
 
-func _part(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
-	var shape:=SphereMesh.new()
-	shape.radial_segments=14;shape.rings=8;shape.material=mat
-	var part:=MeshInstance3D.new();part.mesh=shape;parent.add_child(part)
-	part.position=at;part.scale=size
-
-func frame(camera: Camera3D,t: float,still: bool) -> void:
-	var house: Vector3=field.bedroom.position
-	var motion:=0. if still else .027*sin(t*3.)
-	var actor_p:=Vector2(house.x,house.z)+Vector2(.08,.44+t*.29)
-	var walk_weight:=.65
-	var cam_p:=house+Vector3(1.72+motion,1.66+.015*t,.30)
-	var gaze:=house+Vector3(.01,1.39,.62+.30*t)
-	actor.rotation.y=PI
-	lamp.visible=t>=5.0
-	if t>=5.:
-		var v:=minf(1.,(t-5.)/6.6)
-		var along:=Vector2(house.x,house.z)+Vector2(.48+1.35*v,4.16+5.30*v)
-		actor_p=along
-		cam_p=Vector3(house.x-2.10+motion,field.elevation(Vector2(house.x-2.10,house.z+3.45))+1.62,house.z+3.45)
-		gaze=Vector3(along.x,field.elevation(along)+1.41,along.y)
-		walk_weight=(1.-smoothstep(.69,1.,v))*.68
-		actor.rotation.y=lerpf(-2.9,.15,smoothstep(.85,1.,v))
-	if t>=11.4:
-		var stop:=Vector2(house.x,house.z)+Vector2(1.83,9.46)
-		actor_p=stop
-		cam_p=Vector3(stop.x-1.60+motion,field.elevation(stop+Vector2(-1.60,2.26))+1.76,stop.y+2.26)
-		gaze=Vector3(stop.x,field.elevation(stop)+1.49,stop.y)
-		actor.rotation.y=.15
-		walk_weight=0.
-	var rise: float=field.eye_ground(actor_p)
-	actor.position=Vector3(actor_p.x,rise+absf(sin(t*6.8))*.045*walk_weight,actor_p.y)
-	for i in 4: limbs[i].rotation.x=sin(t*6.8+i*PI+(PI if i>1 else 0.))*.64*walk_weight
-	if t>=5.: limbs[1].rotation.x=-.92 if t>=11.4 else -.67
+func frame(camera:Camera3D,t:float,still:bool)->void:
+	var house:Vector3=field.bedroom.position
+	var base:=Vector2(house.x,house.z)
+	var motion:=0. if still else .023*sin(t*3.)+.005*cos(t*5.7)
+	var p:=base+Vector2(.06,.32+.33*t)
+	var cam_p:=house+Vector3(1.70+motion,1.74+.012*t,1.87+.081*t)
+	var target_y:=1.26
+	var heading:=PI+smoothstep(.65,3.8,t)*.38
+	var gait:=.65
+	var inspect:=false
+	var lens:=57.
+	if t>=5. and t<11.4:
+		var step:=clampf((t-5.)/6.4,0.,1.)
+		var path_from:=base+Vector2(.34,3.42)
+		var path_to:=base+Vector2(1.59,8.56)
+		p=path_from.lerp(path_to,step)
+		var track:=p+Vector2(-2.20+.40*step+motion,1.76-.68*step)
+		cam_p=Vector3(track.x,maxf(float(field.elevation(track))+1.68,float(field.eye_ground(p))+1.49),track.y)
+		heading=_facing(path_to-path_from)
+		gait=1.04
+		inspect=true
+		lens=51.
+		target_y=1.19
+	elif t>=11.4:
+		var step:=clampf((t-11.4)/(LENGTH-11.4),0.,1.)
+		p=base+Vector2(1.59,8.56)
+		var close:=p+Vector2(-1.26+motion,1.54-.37*step)
+		cam_p=Vector3(close.x,maxf(float(field.elevation(close))+1.67,float(field.eye_ground(p))+1.54)+.015*step,close.y)
+		heading=_facing(Vector2(-.83,1.2))
+		lens=48.
+		target_y=1.48
+		gait=0.
+		inspect=true
+	actor.position=Vector3(p.x,float(field.eye_ground(p)),p.y)
+	actor.rotation.y=heading
+	actor.pose(t,gait,inspect)
+	lamp.visible=inspect
+	# A dim fill, positioned at the camera side of the housing, exposes the
+	# respirator instead of painting a flat bright character over the shot.
+	var gaze:=actor.position+Vector3(0.,target_y,0.)
+	fill.position=gaze.lerp(cam_p,.43)+Vector3(0,.27,0.)
+	fill.light_energy=.61 if t>=11.4 else (.37 if inspect else .44)
+	camera.fov=lens
 	camera.position=cam_p
 	camera.look_at(gaze)
-	if not still: camera.rotate_object_local(Vector3.BACK,.009*sin(t*2.2))
+	if not still: camera.rotate_object_local(Vector3.BACK,.006*sin(t*2.2))
 
-func timestamp(t: float) -> String:
+func timestamp(t:float)->String:
 	var clock:=STAMP_SECONDS+floori(t)
-	return "%02d:%02d:%02d  AM\nMAR. 08 1991" %[clock/3600,(clock/60)%60,clock%60]
+	return "%02d:%02d:%02d  AM\nMAR. 08 1991"%[clock/3600,(clock/60)%60,clock%60]

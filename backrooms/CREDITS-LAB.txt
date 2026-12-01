@@ -1,0 +1,14 @@
+BACKROOMS: BELOW ZERO — LAB CUT
+Researcher asset: “Hazmat Suit Worker Character,” by SKP_GAMES
+https://sketchfab.com/3d-models/hazmat-suit-worker-character-aebb820813d24ef3bb244521fd0dac7e
+Available under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+The game adaptation adds a skeletal rig, movement, material and compositional
+adjustments, and uses the model in in-engine scenes. The creator does not endorse
+this game. The two-line finale was supplied by ZORIX.
+
+Level C-324 premise adapted from “Level C-324 — 电梯间” by Uluolos, The Backrooms Chinese Wiki:
+https://backrooms-wiki-cn.wikidot.com/level-c-324
+Source and derived narrative premise: Creative Commons Attribution-ShareAlike 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

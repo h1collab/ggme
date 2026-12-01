@@ -1,7 +1,7 @@
-name: Backrooms Android 16 C-324 and archive verification
+name: Backrooms Android 16 Lab Cut verification
 on:
   push:
-    branches: [backrooms-c324-landing]
+    branches: [backrooms-lab-cinematic]
 permissions:
   contents: read
   actions: read
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [c324]
+        lane: [lab-cinematic]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +64,8 @@ jobs:
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --resolution 864x396 --path . --script backrooms/smoke.gd -- --touch --require-photo94 --lobby-compatible 2>&1 | tee /tmp/backrooms-model-smoke.log
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' /tmp/backrooms-model-smoke.log
           XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_recorder_regression.gd
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_focus_test.gd
+          XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tools/backrooms_ppe_frames.gd
           mkdir -p "$HOME/.config/godot" build
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
@@ -81,9 +83,11 @@ jobs:
           unzip -Z1 "build/$APK_NAME.apk" | grep '^lib/x86_64/libgodot_android.so$'
           unzip -Z1 "build/$APK_NAME.apk" | grep 'assets/backrooms/main.tscn'
           unzip -Z1 "build/$APK_NAME.apk" > "$RUNNER_TEMP/fieldmodels-apk-paths.txt"
-          for asset in recorder_prop.gdc recorder_spill.gdshader breaker_prop.gdc skinstealer.gdc models/skinstealer.glb.import survey_map.gdc survey_grid.gdshader c324.gdc archive_classes.gdc; do
+          for asset in recorder_prop.gdc recorder_spill.gdshader breaker_prop.gdc skinstealer.gdc models/skinstealer.glb.import survey_map.gdc survey_grid.gdshader c324.gdc archive_classes.gdc focus_name.gdc researcher_ppe.gdc models/researcher_ppe.glb.import lab_lens.gdshader; do
             grep -Fx "assets/backrooms/$asset" "$RUNNER_TEMP/fieldmodels-apk-paths.txt"
           done
+          grep -Fx "assets/backrooms/CREDITS-LAB.txt" "$RUNNER_TEMP/fieldmodels-apk-paths.txt"
+          cp backrooms/CREDITS-LAB.txt build/
           (cd build && sha256sum "$APK_NAME.apk" > SHA256SUMS.txt)
       - name: Capture the actual elevator, archive, and ending
         working-directory: diagnostic-src
@@ -95,6 +99,8 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/qa-evidence/c324"
           XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a timeout 130 godot --audio-driver Dummy --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1008x567 --path . --script tools/backrooms_c324_frames.gd -- "$GITHUB_WORKSPACE/qa-evidence/c324" 2>&1 | tee "$GITHUB_WORKSPACE/qa-evidence/c324/render.log"
           ! grep -E 'SCRIPT ERROR|SHADER ERROR' "$GITHUB_WORKSPACE/qa-evidence/c324/render.log"
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a timeout 60 godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --path . --script tools/backrooms_focus_test.gd -- "$GITHUB_WORKSPACE/qa-evidence/c324/11-focus-name.png"
+          XDG_DATA_HOME="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a timeout 90 godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --path . --script tools/backrooms_ppe_frames.gd -- "$GITHUB_WORKSPACE/qa-evidence/level94-tape"
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools emulator system-images;android-36;google_apis;x86_64'
@@ -154,10 +160,10 @@ jobs:
           cp diagnostic-src/build/backrooms-below-zero.apk qa-input/native/
           sha256sum qa-input/native/backrooms-below-zero.apk >qa-evidence/tested-apk.sha256
           unzip -Z1 qa-input/native/backrooms-below-zero.apk | grep -x 'lib/x86_64/libgodot_android.so'
-          python3 tools/backrooms_c324_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.landing 1919 | tee qa-evidence/1919-result.log
-          "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.landing | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
+          python3 tools/backrooms_c324_qa.py qa-input/native/backrooms-below-zero.apk com.h1collab.backrooms.belowzero.labcut 1920 | tee qa-evidence/1920-result.log
+          "$ADB_BIN" -s "$SERIAL" shell dumpsys package com.h1collab.backrooms.belowzero.labcut | grep -F 'primaryCpuAbi=x86_64' | tee qa-evidence/abi.txt
           for mark in TITLE_PASS START_TAP CRT_PASS LEVEL_PASS MOVEMENT_PASS SOAK_PASS LEVEL1_PASS MAP0_PASS MAP1_PASS C324_PASS; do
-            grep -q "^$mark:" qa-evidence/1919-result.log
+            grep -q "^$mark:" qa-evidence/1920-result.log
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -167,8 +173,9 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: backrooms-below-zero-1.9.19-android
+          name: backrooms-below-zero-1.9.20-android
           path: |
             diagnostic-src/build/backrooms-below-zero.apk
             diagnostic-src/build/SHA256SUMS.txt
+            diagnostic-src/build/CREDITS-LAB.txt
           if-no-files-found: error

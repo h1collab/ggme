@@ -1,26 +1,16 @@
 # BACKROOMS: BELOW ZERO
 
-A first-person liminal horror game by ZORIX. Chapter 01: The Service Floor. Chapter 02: Level 94 (Motion).
+A first-person liminal horror game by ZORIX. The Lab Cut adds a subtitled finale inside C-324 and researcher footage in Level 94.
 
-A maintenance technician trips in a late-night service corridor and wakes up in
-the yellow rooms. Follow Nora's recordings, get through the red hospital hall,
-and restore the garage lift. Its next stop is an open-air neighborhood: find the three relays to use the broadcasting station. The new story still ends on **TO BE CONTINUED**.
-
-**Chapter order:** Level 0 → Level ! → Level 1 → Level 94. On a new installation, the title’s **Play Level 94** button jumps straight to the meadow. The game checkpoints each new
-level and saves the collected recordings and active breakers within that level.
-The Field Archive retains Nora’s three transcripts, the optional garage audit and the outgoing Station 94 signal.
-Use the pause menu or title menu to review previously recovered records. No internet connection is
-required to play.
+**Campaign:** Level 0 → Level ! → Level 1 → Level 94 → Level 37 → Level 188 → Level C-324.
+On a new installation, **Play Level 94** starts at the meadow checkpoint. The service door at the end of Level 188 leads to the C-324 film. It plays automatically, including the walk out of the lift on Floor 1000. Reading the optional Field Archive is not a requirement. The campaign still ends on **TO BE CONTINUED**. No internet connection is required to play. The researcher uses a licensed Sketchfab model; see [asset credits](backrooms/CREDITS-PPE.md).
 
 ## Play
 
-- Android: open the newest successful [Backrooms Android workflow](https://github.com/h1collab/ggme/actions/workflows/backrooms.yml?query=branch%3Abackrooms-below-zero). Download and unzip the artifact, then open the APK. The test build is arm64 and supports landscape. House 01 installs separately from earlier sideloads and does not inherit their device saves.
-- Touch: left stick moves, drag the right side to look, tap **USE** on an item,
-  and toggle **RUN** or **LIGHT**. Level ! starts with sprint enabled.
-- Desktop: open the root project in Godot 4.7.2 and press F6 only when editing
-  the Backrooms scene; use F5 to launch the game from the title. WASD moves,
-  mouse looks, E uses, Shift runs, F toggles light, and Esc pauses/skips intro.
-- The pause menu has audio and reduced camera-motion settings.
+- **Android:** Download and unzip the APK artifact from a successful [Lab Cut run](https://github.com/h1collab/ggme/actions/workflows/backrooms-c324-qa.yml?query=branch%3Abackrooms-lab-cinematic). The landscape build includes arm64 and x86_64. **Backrooms · Lab Cut** installs alongside earlier sideloads and keeps separate saves. Don't uninstall your old copy to try it.
+- **Touch:** Drag on the left to move, swipe on the right to look, and tap the interaction prompt to use objects. Aim the small center ring at a nearby prop to show its name. MAP opens a draggable, pinch-zoomable survey; gray areas remain unexplored.
+- **Desktop:** Open the root Godot 4.7.2 project and use F5. WASD moves, mouse looks, E interacts, Shift runs, F toggles light, M opens the map, and Esc pauses.
+- Audio and reduced-camera-motion options are available from the menu.
 
 ## Build and verify
 

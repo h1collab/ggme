@@ -142,11 +142,11 @@ def atlas(pid, playing, level):
     print(f'MAP{level}_PASS: touch open, drag, recenter, zoom, Back and same process',flush=True)
 
 def c324_walkout():
-    # Seed only the checkpoint at the open landing. Local smoke tests collecting and
-    # actually reading each document, transit from Level 188, and all lift stops.
+    # Supply a disposable entry checkpoint with zero archives found/read. After
+    # tapping Continue, take screenshots only: no skip, interaction, or movement.
     sh('am','force-stop',pkg)
-    local=out/'c324-floor-1000-checkpoint.cfg'
-    local.write_text('[game]\nstage=324\narchive_mask=255\narchive_read_mask=255\nc324_at_landing=true\n\n[options]\nsound=true\n')
+    local=out/'c324-story-entry-checkpoint.cfg'
+    local.write_text('[game]\nstage=324\narchive_mask=0\narchive_read_mask=0\nc324_at_landing=false\n\n[options]\nsound=true\n')
     locations=sh('run-as',pkg,'find','files','-name','below-zero.cfg').decode().splitlines()
     assert len(locations)==1,('Could not locate disposable emulator checkpoint',locations)
     save=locations[0]
@@ -154,92 +154,44 @@ def c324_walkout():
     s.run([adb,'-s',dev,'shell','run-as',pkg,'dd','of='+save],input=local.read_bytes(),check=True,timeout=20,capture_output=True)
     sh('run-as',pkg,'rm','-f',str(Path(save).with_name('level-transfer.cfg')))
     start()
-    for j in range(40):
+    for j in range(52):
         time.sleep(1)
         title=getshot(f'c324-title-{j:02d}')
         words=ocr(title).upper()
-        if 'CONTINUE' in words and 'BACKROOMS' in words:break
+        if 'CONTINUE' in words and 'BACKROOMS' in words:
+            if not click_words(title,'CONTINUE',(.05,.42,.37,.56)):
+                with Image.open(title) as frame:
+                    x,y=str(round(frame.width*.13)),str(round(frame.height*.507))
+                sh('input','touchscreen','swipe',x,y,x,y,'170')
+            break
         assert alive(),'C-324 checkpoint title process stopped'
     else: raise AssertionError('C-324 Continue not shown')
-    def key_at(p,x,y):
-        with Image.open(p) as frame:
-            w,h=frame.size
-        return str(round(x*w)),str(round(y*h))
     pid=alive()
-    def view_until(label, recognize, n=18):
-        for attempt in range(n):
-            time.sleep(.65 if attempt==0 else .8)
-            assert alive()==pid,(label,'process changed')
-            picture=getshot(f'c324-{label}-{attempt:02d}')
-            terms=ocr(picture).upper()
-            if recognize(terms):
-                (out/f'{tag}-c324-{label}.png').write_bytes(picture.read_bytes())
-                return picture
-        raise AssertionError((label,'did not render expected screen',terms))
-    def press(p,x,y):
-        at=key_at(p,x,y)
-        sh('input','touchscreen','swipe',*at,*at,'170')
-    def has_archive(terms):
-        return bool(re.search(r'8\s*OF\s*8\s*READ',terms)) and 'DIFFICULTY' in terms
-    # The condensed title font sometimes fuses FIELD ARCHIVE at native density.
-    # This point is inside the actual button bounds in the settled 1280x720 capture.
-    if not click_words(title,'ARCHIVE',(0.,.67,.35,.79)):
-        press(title,.17,.731)
-    archive=view_until('archive',has_archive)
-    assert click_words(archive,'DIFFICULTY'),('Cannot find survival difficulty button',ocr(archive))
-    legend=view_until('survival-index',lambda t:'SURVIVAL INDEX' in t or 'SURVIVALINDEX' in t.replace(' ',''))
-    with Image.open(legend) as image:
-        w,h=image.size
-        cards=ImageOps.grayscale(image.crop((int(w*.30),int(h*.25),int(w*.70),int(h*.76))))
-        cards=ImageEnhance.Contrast(cards).enhance(1.4)
-        enlarged=out/f'{tag}-c324-survival-ocr.png'
-        cards.resize((cards.width*3,cards.height*3),Image.Resampling.BICUBIC).save(enlarged)
-    words=ocr(enlarged).upper().replace(' ','')
-    assert all(t in words for t in ('DEADZONE','UNKNOWN','EXTREME')),('Survival classification cards did not render',words)
-    if not click_words(legend,'RECORDS',(.34,.62,.65,.76)):
-        press(legend,.50,.695)
-    back=view_until('back-to-archive',has_archive)
-    # Archive prose itself contains the word 'back'. Match only the real
-    # footer action, confirmed in the native archive capture (x=760, y=548).
-    if not click_words(back,'BACK',(.53,.73,.68,.84)):
-        press(back,.594,.760)
-    title=view_until('continue',lambda t:'CONTINUE' in t and 'BACKROOMS' in t)
-    if not click_words(title,'CONTINUE'):
-        press(title,.13,.507)
-    for j in range(34):
-        time.sleep(.9)
-        landing=getshot(f'c324-arrival-{j:02d}')
-        words=ocr(landing).upper().replace(' ','')
-        if '1000' in words and ('STEPOUT' in words or 'WALKOUTWHEN' in words):break
-        assert alive()==pid,'C-324 checkpoint process did not stay alive'
-    else: raise AssertionError('C-324 Floor 1000 objective absent')
-    (out/f'{tag}-c324-open-landing.png').write_bytes(landing.read_bytes())
-    # No story quote before taking a real step past the doors.
-    assert 'THEYNEVER' not in words
-    # A slow software GPU can advance less than a metre per wall-clock second.
-    # Walk until the objective disappears, rather than assuming one gesture
-    # covers four game metres. Never keep swiping once the fade has started.
-    def walk_forward(frame):
-        sh('input','touchscreen','swipe',*key_at(frame,.20,.78),*key_at(frame,.20,.23),'4300')
-    walk_forward(landing)
     saw_first=False
-    attempts=1
-    for j in range(42):
-        time.sleep(.5 if j else .25)
-        q=getshot(f'c324-finale-{j:02d}')
-        words=ocr(q).upper().replace(' ','')
-        if 'THEYNEVERMADEITOUT' in words: saw_first=True
-        if saw_first and 'BECAUSEOFTHEM' in words and 'YOUDID' in words:
-            (out/f'{tag}-c324-finale.png').write_bytes(q.read_bytes())
-            assert alive()==pid
-            print('C324_PASS: archive, survival index, loaded Floor 1000, real touchscreen walkout and both ending lines',flush=True)
+    saw_both=False
+    for j in range(105):
+        q=getshot(f'c324-film-{j:02d}')
+        words=ocr(q).upper().replace(' ','').replace('\n','')
+        assert alive()==pid,'C-324 cinematic process stopped'
+        if not saw_both and ('THEYNEVER' in words or 'BECAUSEOF' in words):
+            cropped=out/f'{tag}-c324-bottom-crop.png'
+            with Image.open(q) as frame:
+                w,h=frame.size
+                strip=frame.crop((int(w*.05),int(h*.68),int(w*.95),int(h*.99)))
+                strip.resize((strip.width*2,strip.height*2),Image.Resampling.BICUBIC).save(cropped)
+            bottom=ocr(cropped).upper().replace(' ','').replace('\n','')
+            if 'THEYNEVERMADEITOUT' in bottom:
+                saw_first=True
+                (out/f'{tag}-c324-first-line.png').write_bytes(q.read_bytes())
+            if saw_first and 'BECAUSEOFTHEM' in bottom and 'YOUDID' in bottom:
+                saw_both=True
+                (out/f'{tag}-c324-finale.png').write_bytes(q.read_bytes())
+        if saw_both and 'TOBECONTINUED' in words:
+            (out/f'{tag}-c324-end.png').write_bytes(q.read_bytes())
+            print('C324_PASS: native zero-read checkpoint, no interaction after Continue, both bottom quotes and TO BE CONTINUED',flush=True)
             return
-        if j in (2,6,12) and not saw_first and 'STEPOUT' in words and '1000' in words:
-            attempts+=1
-            print(f'C-324 objective still active after gesture, continuing forward ({attempts})',flush=True)
-            walk_forward(q)
-        assert alive()==pid,'C-324 ending process stopped'
-    raise AssertionError('Walkout did not display both requested lines')
+        time.sleep(.65)
+    raise AssertionError(('Automatic finish with bottom subtitles was not verified',saw_first,saw_both,words))
 
 def dismiss_tip():
     dest='/sdcard/backrooms-qa-window.xml'
