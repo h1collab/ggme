@@ -3,10 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://backrooms/lobby/carpet.gdshaderinc"
 uniform vec3 tint:source_color=vec3(.7,.65,.4);
 uniform int surface=0;
-uniform bool use_wall_scan=false;
-uniform sampler2D wall_scan:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D wall_bump:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform bool use_wall_bump=false;
+uniform sampler2D room_finish:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D flat_carpet_scan:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D lobby_fixtures:filter_nearest,repeat_disable;
 uniform float breaker_clock=-1.;
@@ -57,23 +54,24 @@ void fragment(){
 	float rough=.88;
 	float contact=0.;
 	if(surface==0){
-		float column=(uv.x+.108)/.537;
-		float seam=1.-smoothstep(.0012,.0045+af*.48,abs(fract(column)-.5)*.537);
-		float pattern=lobby_brocade(uv+vec2(.014*sin(uv.y*13.+uv.x*4.),0.),af);
-		float age=texture(carpet_data,vec2(uv.x*.19,pos.y*.29)+vec2(.11,.18)).g;
-		float damp=(1.-smoothstep(.035,.31+age*.48,pos.y))*(.09+age*.20);
-		color*=.987+.024*sin(floor(column)*7.77)-.089*pattern-.045*seam;
-		color=mix(color,color*vec3(.72,.66,.53),damp);
-		if(use_wall_scan){
-			vec2 scan=vec2(uv.x,-uv.y)*2.37+vec2(.07,.34);
-			float grain=texture(wall_scan,scan).g;
-			color*=.82+.37*grain;
-			if(use_wall_bump){
-				vec2 detail=(texture(wall_bump,scan).xy*2.-1.)*.22;
-				micro=vec3(axis.x>.5?0.:detail.x,detail.y,axis.x>.5?detail.x:0.);
-			}
-		}
-		contact = (1.-smoothstep(.06,.68,pos.y))*.27+smoothstep(2.78,3.06,pos.y)*.19;
+		vec2 wall_uv=vec2(uv.x,-uv.y);
+		float side_code=floor((axis.x>.5?pos.x:pos.z)*3.1+.5);
+		vec2 repeat_uv=wall_uv/vec2(1.63,1.59)+vec2(.332,fract(side_code*.071));
+		vec3 paper=texture(room_finish,repeat_uv).rgb;
+		float grain=texture(carpet_data,vec2(wall_uv.x*3.1,wall_uv.y*1.6)+vec2(.11,.18)).r;
+		float age=texture(carpet_data,vec2(wall_uv.x*.17,pos.y*.24)+vec2(.32,.43)).g;
+		float roll=(uv.x+.108)/.544;
+		float seam_center=abs(fract(roll)-.5)*.544;
+		float adhesive=1.-smoothstep(.0008,.0038+af*.23,seam_center);
+		float rubbed=(1.-smoothstep(.06,.68+age*.49,pos.y))*smoothstep(.48,.79,age);
+		float water=(1.-smoothstep(.04,.31+age*.39,pos.y))*smoothstep(.57,.86,age);
+		color*=.989 + (paper.r-.54)*.98 + (grain-.59)*.10 + .017*sin(floor(roll)*7.77) - adhesive*.064;
+		color=mix(color,color*vec3(.69,.61,.48),water*.52+rubbed*.19);
+		float slopes=1.-smoothstep(.017,.072,af);
+		vec2 detail=(paper.gb-.5)*.69*slopes;
+		micro=vec3(axis.x>.5?0.:detail.x,detail.y,axis.x>.5?detail.x:0.);
+		rough=mix(.89,.73,rubbed);
+		contact=(1.-smoothstep(.045,.31,pos.y))*.27+smoothstep(2.77,3.06,pos.y)*.13;
 	}else if(surface==1){
 		float compression;
 		color=lobby_carpet(uv,tint,compression);
@@ -85,19 +83,22 @@ void fragment(){
 		micro=vec3(slopes.x,0.,slopes.y);
 		rough=mix(.96,.82,compression);
 	}else if(surface==2){
-		vec2 cell=uv/.605;
-		vec2 grid=min(fract(cell),1.-fract(cell))*.605;
-		float edge=min(grid.x,grid.y);
-		float flange=(1.-smoothstep(.008,.015+af*.20,edge));
-		float bevel=(1.-smoothstep(.0015,.004+af*.16,edge));
-		float card=.5+.5*sin(dot(floor(cell),vec2(13.231,5.171)));
-		float warp=texture(carpet_data,uv*.61+vec2(.3,.6)).b;
-		float tile=(.926+.075*card+.039*warp)*(1.-.038*smoothstep(.22,.66,warp));
-		color*=mix(tile,1.14-bevel*.12,flange);
-		contact=wall_coverage(pos.xz)*.42;
+		// Troffers at whole grid centers: the rails run under the outer flange.
+		vec2 ceiling_uv=(uv+vec2(.30)) / 1.2 + vec2(.004,.003);
+		vec3 tile=texture(room_finish,ceiling_uv).rgb;
+		vec2 ij=floor((uv+.30)/.6);
+		float variation=.5+.5*sin(dot(ij,vec2(13.231,5.171)));
+		float leak=texture(carpet_data,uv*.14+vec2(.34,.61)).g;
+		float mineral=1.-smoothstep(.023,.081,af);
+		float stain=smoothstep(.57,.86,leak);
+		color*=.955+.063*variation+(tile.r-.54)*.89;
+		color=mix(color,color*vec3(.62,.54,.39),stain*.37);
+		micro=vec3(tile.g-.5,0.,tile.b-.5)*.58*mineral;
+		contact=wall_coverage(pos.xz)*.34;
 	}else if(surface==5){
 		float rub=texture(carpet_data,uv*vec2(1.3,5.7)).r;
-		color*=.83+.24*rub+.10*smoothstep(.05,.084,pos.y);
+		float seam=abs(fract(uv.x/2.39)-.5)*2.39;
+		color*=.81+.26*rub+.10*smoothstep(.052,.084,pos.y)-.09*(1.-smoothstep(.0012,.006+af*.30,seam));
 		rough=.65;
 	}
 	vec2 sample_at=(pos.xz+n.xz*.19)/6.;

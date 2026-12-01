@@ -16,6 +16,8 @@ const Field = preload("res://backrooms/field94.gd")
 const Skinstealer = preload("res://backrooms/skinstealer.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
+const WALLPAPER=preload("res://backrooms/lobby/paper_relief.webp")
+const CEILING_TILE=preload("res://backrooms/lobby/acoustic_tile.webp")
 const CARPET_SCAN=preload("res://backrooms/lobby/scan.webp")
 const CARPET=preload("res://backrooms/lobby/carpet.webp")
 const COMPAT=preload("res://backrooms/lobby_compat.gdshader")
@@ -142,7 +144,7 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 func _palette() -> void:
 	var sets := {
 		-1:["909784","5d655b","a7a899","8b9188","676d67","384046","bbc9c4","d8e1ba","747e6e"],
-		0:["c9ae68","bfad82","a18b5d","978357","8e845f","77664d","b5ac7a","fff5d3","6d634f"],
+		0:["cbb77d","b8aa86","b4a57f","978357","8e845f","77664d","b5ac7a","fff5d3","6d634f"],
 		1:["a18d85","6d5c5a","87807a","90837b","847a74","4f4946","a62f33","ff6954","55524c"],
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
@@ -161,12 +163,8 @@ func _palette() -> void:
 			m.set_shader_parameter("carpet_data",CARPET)
 			if i==1:
 				m.set_shader_parameter("flat_carpet_scan",CARPET_SCAN)
-			if i==0 and ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
-				m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
-				m.set_shader_parameter("use_wall_scan",true)
-				if not compat_lobby and ResourceLoader.exists(Photo.ROOT+"lobby_cover_n.jpg"):
-					m.set_shader_parameter("wall_bump",Photo.get_map("lobby_cover_n.jpg"))
-					m.set_shader_parameter("use_wall_bump",true)
+			if i==0: m.set_shader_parameter("room_finish",WALLPAPER)
+			if i==2: m.set_shader_parameter("room_finish",CEILING_TILE)
 		elif not recovery_profile and zone==1 and i in [3,4]:
 			_wall_maps(m,"hall_plaster" if i==3 else "hall_terrazzo")
 		materials[i]=m
@@ -490,10 +488,7 @@ func _title_lobby()->void:
 		var panel:Vector2=part[1]
 		_box(Vector3(ct.x,1.53,ct.y),Vector3(panel.x,3.06,panel.y),0)
 		_lobby_skirt(ct,panel)
-	for x in range(22):
-		_box(Vector3(x*.98,3.056,18.),Vector3(.014,.016,29.6),27)
-	for z in range(31):
-		_box(Vector3(11.,3.056,3.2+z*.98),Vector3(21.58,.016,.014),27)
+
 	var lights:=Image.create(15,11,false,Image.FORMAT_RGBA8)
 	for fixture in [Vector2(12,24),Vector2(12,18),Vector2(12,12),Vector2(18,18),Vector2(6,18),Vector2(18,6)]:
 		var x:float=fixture.x

@@ -35,6 +35,8 @@ func run()->void:
 		var scan:Texture2D=mat.get_shader_parameter("flat_carpet_scan")
 		verify(scan==World.CARPET_SCAN and scan.get_size()==Vector2(512.,512.) and scan.get_image().has_mipmaps(),"Shared compact scan has the mipmapped 3-channel floor information")
 		verify(mat.shader==World.COMPAT and scene.materials[0].shader==World.COMPAT,"Room lighting shared across Android, desktop and title")
+		verify(scene.materials[0].get_shader_parameter("room_finish")==World.WALLPAPER,"Wallpaper texture bound on all profiles")
+		verify(scene.materials[2].get_shader_parameter("room_finish")==World.CEILING_TILE,"Ceiling texture bound on all profiles")
 		verify(mat.get_shader_parameter("carpet_edges")==scene.lobby_contact_map,"Contact map bound before drawing")
 		verify(scene.lobby_contact_map.get_size()==Vector2(360,264),"Small single-channel contact map")
 	verify(contact(desk,Vector2(6.,3.22))>.65,"Contact falls under North wall")

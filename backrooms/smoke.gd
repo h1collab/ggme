@@ -149,13 +149,13 @@ func run() -> void:
 		check(game.world.compat_lobby and wall.shader==World.COMPAT and game.torch.visible and not game.torch.shadow_enabled,"Android keeps the flashlight without the expensive shadow pass")
 		game.torch_on=false
 		game._camera(0.)
-		if "--require-photo94" in OS.get_cmdline_user_args():
-			var scan:Variant=wall.get_shader_parameter("wall_scan")
-			check(scan!=null,"Android keeps the scanned wallpaper")
-			var carpet:Texture2D=game.world.materials[1].get_shader_parameter("carpet_data")
-			check(carpet==World.CARPET and carpet.get_size()==Vector2(512,512) and carpet.get_image().has_mipmaps(),"Android uses the shared small, mipmapped carpet texture instead of the wallpaper scan")
-			check(game.world.materials[1].get_shader_parameter("carpet_edges")==game.world.lobby_contact_map,"New carpet retains the staged contact map after the intro")
-	elif "--require-photo94" in OS.get_cmdline_user_args(): verify_wall_photo(game.world.materials[0],"lobby")
+		var carpet:Texture2D=game.world.materials[1].get_shader_parameter("carpet_data")
+		check(carpet==World.CARPET and carpet.get_size()==Vector2(512,512) and carpet.get_image().has_mipmaps(),"Android uses the shared small, mipmapped carpet texture")
+		check(game.world.materials[1].get_shader_parameter("carpet_edges")==game.world.lobby_contact_map,"New carpet retains the staged contact map after the intro")
+	var paper:=game.world.materials[0].get_shader_parameter("room_finish") as Texture2D
+	var panel:=game.world.materials[2].get_shader_parameter("room_finish") as Texture2D
+	check(paper==World.WALLPAPER and paper.get_width()==768 and paper.get_image().has_mipmaps(),"Dedicated wall film is loaded with distance filtering")
+	check(panel==World.CEILING_TILE and panel.get_width()==512 and panel.get_image().has_mipmaps(),"Acoustic panel detail is loaded with distance filtering")
 	var lamp_layout:=game.world.lobby_lightmap.get_image()
 	check(lamp_layout.get_size()==Vector2i(15,11) and game.world.materials[0].get_shader_parameter("lobby_fixtures")==game.world.lobby_lightmap,"Lobby surfaces are wired to the actual light layout")
 	for z in game.world.map.size():
@@ -721,7 +721,7 @@ func verify_interrupted_recording()->void:
 	check(retry.state==Game.State.PLAY and retry.zone==0 and retry.world.recovery_profile,"Recovery hands control to the same Level 0")
 	if retry.state==Game.State.PLAY:
 		if "--require-photo94" in OS.get_cmdline_user_args():
-			check(retry.world.materials[0].get_shader_parameter("wall_scan")!=null,"Recovery preserves original scanned wallpaper")
+			check(retry.world.materials[0].get_shader_parameter("room_finish")==World.WALLPAPER,"Recovery preserves dedicated wallpaper")
 		check(retry.world.map==World.Layout.grid(World.MAP_ZERO,World.Layout.LOBBY,retry.layout_seed),"Recovery preserves the exact seeded layout")
 		retry._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 		retry._check_transfer(2.0)
