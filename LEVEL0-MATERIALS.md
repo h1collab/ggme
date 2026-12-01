@@ -5,3 +5,10 @@ Based on the Afterlight branch. The reference image guided the palette and fixtu
 - A small R8 contact-occlusion map bakes from the wall/skirting positions once during level preparation and follows alternate map openings. The mobile-safe shader blends existing light pools; there are no new dynamic lights or always-on shadow render passes.
 - Narrow skirting, low-contrast vertical wallpaper weave, warmer T-bars and four-tube recessed fixtures match the reference better.
 - To regenerate the original asset: run `python tools/make_backrooms_carpet.py` with NumPy and Pillow. No external image files are needed for the carpet.
+
+## Photoreal pass
+The actual floor detail comes from Rohit Seervi's [Dirty Carpet](https://polyhaven.com/a/dirty_carpet) from Poly Haven, CC0. Derived texture: `backrooms/lobby/scan.webp`. Its packed channels contain cleaned pile luminance and tangent-normal XY, with the original roughness modulating micro-relief. The original variation map supplies low-frequency wear. The player's supplied reference remains unshipped.
+
+- Light spill uses the existing fixture grid and circuit timing, with surface-facing cosine and distance falloff, continuous sampling across open cell boundaries, and a recessed fixture's weaker ceiling bounce. Local dynamic lamps light props only; the player's real flashlight still lights the environment. No extra dynamic lights or full-screen post-processing.
+- The room geometry is independent of the look: all collision boundaries and entrances remain where they were. Full native Android performance needs a device run.
+- Optional reproduction: download the CC0 Diffuse, normal GL and Rough 1K JPGs as `Diffuse.jpg`, `nor_gl.jpg`, `Rough.jpg` respectively. The packer checks the original file hashes before using them.

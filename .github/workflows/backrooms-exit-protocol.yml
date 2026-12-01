@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_NAME" == "backrooms-android-update-check" || "$GITHUB_REF_NAME" == "backrooms-afterlight" || "$GITHUB_REF_NAME" == "backrooms-level0-materials" ]]; then
+          if [[ "$GITHUB_REF_NAME" == "backrooms-android-update-check" || "$GITHUB_REF_NAME" == "backrooms-afterlight" || "$GITHUB_REF_NAME" == "backrooms-level0-materials" || "$GITHUB_REF_NAME" == "backrooms-level0-photoreal" ]]; then
             PYTHONPATH=tools python3 -c 'from apply_backrooms_play_games import load_config; p, i = load_config(); assert p == "288040303013" and len(i) == 10, "Configure the live Play Games project and ten achievement IDs before building"'
           fi
           python3 tools/apply_backrooms_play_games.py
@@ -104,7 +104,7 @@ jobs:
           assert root.get(android+'versionName') == name
           assert any(n.get(android+'name') == 'android.permission.INTERNET' for n in root.findall('uses-permission'))
           import os
-          if os.environ.get('GITHUB_REF_NAME') in ('backrooms-android-update-check', 'backrooms-afterlight', 'backrooms-level0-materials'):
+          if os.environ.get('GITHUB_REF_NAME') in ('backrooms-android-update-check', 'backrooms-afterlight', 'backrooms-level0-materials', 'backrooms-level0-photoreal'):
               metadata = {node.get(android+'name'): node.get(android+'value') for node in root.findall('./application/meta-data')}
               assert metadata.get('org.godotengine.plugin.v2.BackroomsPlayGamesNative') == 'com.godot.game.BackroomsPlayGamesPlugin'
               assert metadata.get('com.google.android.gms.games.APP_ID'), 'Play Games ID missing from bundle'
@@ -114,7 +114,7 @@ jobs:
           grep -x 'assetPackInstallTime/assets/backrooms/main.tscn.remap' stage/bundle-contents.txt
           grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-LAB.txt' stage/bundle-contents.txt
           grep -x 'assetPackInstallTime/assets/backrooms/CREDITS-AFTERLIGHT.txt' stage/bundle-contents.txt
-          for p in carpet.gdshaderinc carpet.webp.import; do
+          for p in carpet.gdshaderinc carpet.webp.import scan.webp.import; do
             grep -x "assetPackInstallTime/assets/backrooms/lobby/$p" stage/bundle-contents.txt
           done
           for p in route.gd.remap set.gd.remap surface.gdshader; do

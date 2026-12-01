@@ -32,6 +32,9 @@ func run()->void:
 	for scene in [desk,compat,rerolled,title]:
 		var mat:ShaderMaterial=scene.materials[1]
 		verify(mat.get_shader_parameter("carpet_data")==World.CARPET,"Share one mipmapped carpet texture")
+		var scan:Texture2D=mat.get_shader_parameter("flat_carpet_scan")
+		verify(scan==World.CARPET_SCAN and scan.get_size()==Vector2(512.,512.) and scan.get_image().has_mipmaps(),"Shared compact scan has the mipmapped 3-channel floor information")
+		verify(mat.shader==World.COMPAT and scene.materials[0].shader==World.COMPAT,"Room lighting shared across Android, desktop and title")
 		verify(mat.get_shader_parameter("carpet_edges")==scene.lobby_contact_map,"Contact map bound before drawing")
 		verify(scene.lobby_contact_map.get_size()==Vector2(360,264),"Small single-channel contact map")
 	verify(contact(desk,Vector2(6.,3.22))>.65,"Contact falls under North wall")
@@ -44,6 +47,7 @@ func run()->void:
 		verify(scene.items.filter(func(item):return item.kind=="exit").size()==1,"Original exit intact")
 		scene.blackout_lights(3.)
 		verify(scene.materials[1].get_shader_parameter("breaker_clock")==3.,"Carpet responds to the existing blackout")
+		verify(scene.zero_lamps.all(func(record):return record.node.light_cull_mask==1),"Legacy emitters only light individual props")
 		verify(scene.zero_lamps.all(func(record):return not record.node.visible),"All physical fluorescent pools shut off")
 	print("LOBBY_MATERIAL_TEST: %d checks, %d failures"%[checks,failures])
 	quit(0 if failures==0 else 1)

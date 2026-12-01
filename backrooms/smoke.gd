@@ -274,6 +274,7 @@ func run() -> void:
 	check(not game.world.zero_event.triggered and not game.torch_on,"Start with lights on and flashlight put away")
 	walk(Vector2(6,18),false)
 	check(not game.world.zero_event.triggered,"Blackout does not start on first entering Level 0")
+	var baseline_ambient:float=game.world.breaker_env.ambient_light_energy
 	walk(Vector2(12.6,18),false)
 	var event:=game.world.zero_event
 	check(event.triggered and event.waves>0 and event.waves<5,"Stepping into the east corridor starts separate lamp groups")
@@ -301,7 +302,7 @@ func run() -> void:
 	game.yaw=-PI*.5
 	for i in 205: game._play_tick(Vector2.ZERO,false,1./60.)
 	check(event.dismissed and not event.face.visible and game.zero_cleared,"Sustained beam removes the smiler")
-	check(game.world.breaker_env.ambient_light_energy>.40,"Ceiling circuits restore after encounter")
+	check(baseline_ambient>.10 and is_equal_approx(game.world.breaker_env.ambient_light_energy,baseline_ambient) and game.world.zero_lamps.all(func(record):return record.node.visible),"Ambient and ceiling circuits restore to their pre-encounter state")
 	game._title()
 	check(game.title_front.primary.text=="CONTINUE" and game.title_front.actions.has("new"),"Existing recording gets Continue on the new title")
 	var checkpoint:=game.saved_stage

@@ -16,6 +16,7 @@ const Field = preload("res://backrooms/field94.gd")
 const Skinstealer = preload("res://backrooms/skinstealer.gd")
 const HALL_FACE=preload("res://backrooms/smiler_hall_reference.jpg")
 const HALL_FACE_SHADER=preload("res://backrooms/smiler_hall_reference.gdshader")
+const CARPET_SCAN=preload("res://backrooms/lobby/scan.webp")
 const CARPET=preload("res://backrooms/lobby/carpet.webp")
 const COMPAT=preload("res://backrooms/lobby_compat.gdshader")
 const SURFACE = preload("res://backrooms/world.gdshader")
@@ -141,7 +142,7 @@ func _init(level: int, seed_value:int=0, preview:bool=false, stagger:bool=false,
 func _palette() -> void:
 	var sets := {
 		-1:["909784","5d655b","a7a899","8b9188","676d67","384046","bbc9c4","d8e1ba","747e6e"],
-		0:["baa466","beac85","b7aa8a","978357","8e845f","635239","b5ac7a","fff5d3","6d634f"],
+		0:["c9ae68","bfad82","a18b5d","978357","8e845f","77664d","b5ac7a","fff5d3","6d634f"],
 		1:["a18d85","6d5c5a","87807a","90837b","847a74","4f4946","a62f33","ff6954","55524c"],
 		2:["77796d","5e6159","646861","686b62","66706c","414e50","aa8343","c6e5ed","393f39"],
 		3:["696b52","4f554b","747269","686b5a","595d51","515445","baa467","ffdb9b","42493f"],
@@ -150,28 +151,31 @@ func _palette() -> void:
 	var col: Array=sets[index]
 	for i in 9:
 		var m := ShaderMaterial.new()
-		m.shader=COMPAT if compat_lobby else SURFACE
+		m.shader=COMPAT if zone==0 else SURFACE
 		m.set_shader_parameter("tint",Color(col[i]))
-		if not compat_lobby:
+		if zone!=0:
 			m.set_shader_parameter("lamp",Color(["ffe1ad","ff654b","b6c4b0","ffe2a6"][index] if index>=0 else "d8e7d3"))
 			m.set_shader_parameter("zone",zone)
 		m.set_shader_parameter("surface",mini(i,5) if i<6 else (5 if i==8 else 3))
-		if (zone==0 and i==0) or (not recovery_profile and zone==1 and i in [3,4]):
-			if compat_lobby:
-				if ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
-					m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
-					m.set_shader_parameter("use_wall_scan",true)
-			else: _wall_maps(m,"lobby_cover" if zone==0 else ("hall_plaster" if i==3 else "hall_terrazzo"))
-		if zone==0 and i==1:
+		if zone==0:
 			m.set_shader_parameter("carpet_data",CARPET)
+			if i==1:
+				m.set_shader_parameter("flat_carpet_scan",CARPET_SCAN)
+			if i==0 and ResourceLoader.exists(Photo.ROOT+"lobby_cover.jpg"):
+				m.set_shader_parameter("wall_scan",Photo.get_map("lobby_cover.jpg"))
+				m.set_shader_parameter("use_wall_scan",true)
+				if not compat_lobby and ResourceLoader.exists(Photo.ROOT+"lobby_cover_n.jpg"):
+					m.set_shader_parameter("wall_bump",Photo.get_map("lobby_cover_n.jpg"))
+					m.set_shader_parameter("use_wall_bump",true)
+		elif not recovery_profile and zone==1 and i in [3,4]:
+			_wall_maps(m,"hall_plaster" if i==3 else "hall_terrazzo")
 		materials[i]=m
 	materials[9]=_flat(Color(col[7]),true)
 	if zone==0:
 		var fixture:=ShaderMaterial.new()
-		fixture.shader=COMPAT if compat_lobby else SURFACE
+		fixture.shader=COMPAT
 		fixture.set_shader_parameter("tint",Color(col[7]))
 		fixture.set_shader_parameter("surface",6)
-		if not compat_lobby: fixture.set_shader_parameter("zone",0)
 		materials[9]=fixture
 	materials[10]=_flat(Color("141519"))
 	materials[11]=_flat(Color("771b16"),true)
@@ -222,11 +226,11 @@ func _env() -> void:
 	e.background_color=Color(["302915","290e12","121b1a","191c15"][index] if index>=0 else "14181c")
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color=Color(["ebddba","b95d55","a1b8ac","cbba86"][index] if index>=0 else "d4e0d4")
-	e.ambient_light_energy=[.41,.34,.52,.54][index] if index>=0 else .37
+	e.ambient_light_energy=[.27,.34,.52,.54][index] if index>=0 else .37
 	e.fog_enabled=true
 	e.fog_light_color=e.background_color
 	e.fog_light_energy=1.0
-	e.fog_density=[.012,.024,.022,.005][index] if index>=0 else .004
+	e.fog_density=[.006,.024,.022,.005][index] if index>=0 else .004
 	if zone==3:
 		e.background_mode=Environment.BG_SKY
 		e.fog_sky_affect=0.
@@ -269,6 +273,7 @@ func _flush(limit:int=0) -> void:
 		for i in mm.instance_count: mm.set_instance_transform(i,batches[id][i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh=mm
+		if zone==0 and id in [0,1,2,5,9]: mi.layers=2
 		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if zone==0 and not compat_lobby and id in [0,2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		batches.erase(id)
@@ -299,19 +304,22 @@ func _label(at: Vector3, words: String, width: float, h: float, rot: float=0.0, 
 
 func _tube(x: float,z: float,y: float, long: bool=false, red: bool=false) -> void:
 	var s := Vector3(1.7,.10,.47) if not long else Vector3(.46,.11,1.83)
-	if zone==0 or red: s=Vector3(1.7,.112,.47) if not long else Vector3(.52,.128,1.86)
+	if red: s=Vector3(1.7,.112,.47) if not long else Vector3(.52,.128,1.86)
+	if zone==0: s=Vector3(1.77,.104,.612) if not long else Vector3(.612,.104,1.77)
 	_box(Vector3(x,y,z),s,16 if red else 5)
 	if zone==0 or red:
 		var open_face:=Vector3(s.x-.064,.025,s.z-.064)
 		_box(Vector3(x,y-.068,z),open_face,15)
 		if zone==0:
-			# Slim flanges and a center baffle, packed into the existing metal MultiMesh batch.
-			var trim:=Vector3(.022,.023,s.z*.93) if long else Vector3(s.x*.93,.023,.022)
-			var rib:=Vector3(.030,.019,s.z*.77) if long else Vector3(s.x*.77,.019,.030)
-			_box(Vector3(x,y-.083,z),rib,14)
+			# Thin silver rails and transverse louvers occlude the light strips at a grazing angle.
+			var trim:=Vector3(.034,.023,s.z*.98) if long else Vector3(s.x*.98,.023,.034)
 			for sign_side in [-1.,1.]:
-				var edge:=Vector3(sign_side*s.x*.464,0.,0.) if long else Vector3(0.,0.,sign_side*s.z*.464)
-				_box(Vector3(x,y-.076,z)+edge,trim,14)
+				var edge:=Vector3(sign_side*s.x*.468,0.,0.) if long else Vector3(0.,0.,sign_side*s.z*.468)
+				_box(Vector3(x,y-.069,z)+edge,trim,14)
+			for slot in [-.58,-.38,-.19,0.,.19,.38,.58]:
+				var center:=Vector3(x,y-.092,z+slot) if long else Vector3(x+slot,y-.092,z)
+				var fin:=Vector3(s.x*.862,.030,.011) if long else Vector3(.011,.030,s.z*.862)
+				_box(center,fin,14)
 		for side in ([-1.53,-.51,.51,1.53] if zone==0 else [-1.,1.]):
 			var across:=Vector3(side*s.x*.212,0,0) if long else Vector3(0,0,side*s.z*.212)
 			var width:=.048 if zone==0 else .106
@@ -342,6 +350,7 @@ func _light(pos: Vector3,c: Color, energy: float, reach: float) -> void:
 	add_child(l)
 	l.position=pos
 	if zone==0:
+		l.light_cull_mask=1 # Keep real light on props; room surfaces have topology-aware spill.
 		zero_lamps.append({"node":l,"energy":energy,"band":Blackout.band(Vector2(pos.x,pos.z))})
 	elif zone==1 and pos.z>=4. and (int(pos.z)-4)%6==0:
 		red_lamps.append(l)
@@ -372,7 +381,7 @@ func blackout_lights(clock: float) -> void:
 		light.light_energy=record.energy*gain
 		light.visible=gain>.002
 	var dimmed:=smoothstep(.13,2.24,clock)
-	breaker_env.ambient_light_energy=lerpf(.41,.019,dimmed)
+	breaker_env.ambient_light_energy=lerpf(.27,.015,dimmed)
 	breaker_env.fog_light_energy=lerpf(1.,.055,dimmed)
 
 func build_lobby_batch(rows:int=2)->bool:
@@ -457,7 +466,7 @@ func _grid_row(y:int,h:float)->void:
 
 func _title_lobby()->void:
 	# A light, dedicated Level 0 set, with the same scanned materials as the campaign.
-	breaker_env.ambient_light_energy=.35
+	breaker_env.ambient_light_energy=.27
 	breaker_env.fog_density=.007
 	materials[26]=_flat(Color("fff3d4"))
 	materials[26].shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -535,9 +544,10 @@ func _bake_carpet_contact()->void:
 				var value:=roundi(shade*shade*255.)
 				if value>data[row]: data[row]=value
 	lobby_contact_map=ImageTexture.create_from_image(Image.create_from_data(size.x,size.y,false,Image.FORMAT_R8,data))
-	var carpet:=materials[1] as ShaderMaterial
-	carpet.set_shader_parameter("carpet_edges",lobby_contact_map)
-	carpet.set_shader_parameter("carpet_bounds",Vector4(bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y))
+	for id in [0,1,2]:
+		var finish:=materials[id] as ShaderMaterial
+		finish.set_shader_parameter("carpet_edges",lobby_contact_map)
+		finish.set_shader_parameter("carpet_bounds",Vector4(bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y))
 	lobby_edges.clear()
 
 func _lobby_optics()->void:
